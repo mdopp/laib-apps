@@ -1,0 +1,3 @@
+IMAGE: ghcr.io/mdopp/modelltest:latest   # pinned to :<sha> on the box (a database: apps.md, Data)
+PROXY_SECRET: !secret MODELLTEST_PROXY_SECRET
+KEY: !secret MODELLTEST_KEY

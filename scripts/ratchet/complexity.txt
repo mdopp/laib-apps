@@ -1,0 +1,3 @@
+# scripts/ratchet.py complexity: functions over 10, the number is the McCabe score
+# written by `scripts/ratchet.py --update`; lowered in the PR that fixes one, raised only with --accept
+# total 0

@@ -1,0 +1,28 @@
+# A Werkstatt app (laib-app new; guide: /opt/werkstatt/guide/apps.md).
+name: modelltest
+template: {registry: laib-apps, name: modelltest, version: 1}
+# what it is for; a second service for one purpose is a HINWEIS
+provides: [modelltest]
+routes:
+  # <sites.host>.<domain>/modelltest/ (box.yml sites.host): no Strato record of its own; the app gets BASE_PATH=/modelltest
+  # internal = the home network only; public is the owner's decision.
+  # Authelia does the login (the app has none) for the LLDAP group; Caddy
+  # then sends X-Modelltest-Proxy, and the pages answer only with it.
+  - path: modelltest
+    port: 18741
+    exposure: internal
+    auth: one_factor
+    group: admins
+    proxySecret: MODELLTEST_PROXY_SECRET
+secrets:
+  # generated on the box on first apply, never in the repo
+  - name: MODELLTEST_PROXY_SECRET
+  - name: MODELLTEST_KEY            # the Werkstatt's bearer for POST /api/lauf and /api/fortschritt (laib DATA.md „modelltest“); the werkstatt template borrows it
+data:
+  - path: ${DATA_DIR}/modelltest
+    quiesce: true                   # SQLite (WAL): snapshotted before a new image
+health:
+  http: http://127.0.0.1:18741/healthz
+ports:
+  # beyond loopback for the Werkstatt's container (host.containers.internal), never the WLAN
+  - {port: 18741, lan: false}

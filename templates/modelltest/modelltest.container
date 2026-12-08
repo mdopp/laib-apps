@@ -1,0 +1,20 @@
+[Unit]
+Description=modelltest (a Werkstatt app): the page of the box's model tests
+
+[Container]
+Image=${IMAGE}
+# beyond loopback: the Werkstatt sends its results to this port (host.containers.internal); lan: false keeps the LAN out
+PublishPort=18741:8080
+Environment=PROXY_SECRET=${PROXY_SECRET}
+Environment=MODELLTEST_KEY=${KEY}
+# /modelltest on the path of box.yml sites.host: the app builds its links from it (laib#1330)
+Environment=BASE_PATH=${BASE_PATH}
+Volume=${DATA_DIR}/modelltest:/data:z
+UserNS=keep-id:uid=65532,gid=65532
+# a database: no AutoUpdate; the image moves by a proposal of IMAGE (apps.md, Data)
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

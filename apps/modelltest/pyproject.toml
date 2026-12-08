@@ -1,0 +1,9 @@
+# No dependencies: Python's standard library only. CI's apps.yml runs pytest here.
+[project]
+name = "modelltest"
+version = "1"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
