@@ -1,0 +1,6 @@
+# ruff reads this; the rules and ruff's version are pinned in scripts/ratchet.py (laib#1170).
+# Its presence says this repo is ratcheted as Python too (apps/modelltest).
+target-version = "py311"
+line-length = 140
+# the gates are laib's copies (scripts/copies.sh): linted where they come from, not here
+extend-exclude = ["scripts"]

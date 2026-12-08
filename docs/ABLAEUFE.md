@@ -23,3 +23,36 @@ scenario no test proves yet is in `scripts/ablaeufe-baseline.txt`, which
 only shrinks (laib's `docs/ABLAEUFE.md` is the example).
 
 ## Die Apps
+
+### A-1 Die Werkstatt schickt einen Lauf, die Seite zeigt ihn
+Wenn die Werkstatt nach einer Aufgabe oder am Ende eines Laufs den Lauf mit ihrem Schlüssel schickt,
+Dann steht er auf der Seite Modelltest mit seinen Punkten,
+Und schickt sie denselben Lauf noch einmal, ersetzt der neue den alten.
+
+### A-2 Ohne den Schlüssel wird nichts gespeichert
+Wenn jemand ohne den richtigen Schlüssel einen Lauf oder einen Fortschritt schickt, oder etwas, das kein Lauf ist,
+Dann lehnt die Seite ab und speichert nichts.
+
+### A-3 Was gerade läuft
+Wenn ein Modelltest läuft,
+Dann sieht ein Admin das Modell, die Einstellungen, „Aufgabe n von m“ und seit wann sie läuft,
+Und jede fertige Aufgabe mit Start, Ende, Dauer, Tokens, tok/s, Schritten, Weitergaben und Punkten,
+Und läuft eine Aufgabe länger als eine Stunde, sagt die Seite, dass der Lauf wohl hängt.
+
+### A-4 Vergleich und „Welches Modell für mich?“
+Wenn Läufe da sind,
+Dann zeigt die Seite je Suite eine Rangliste mit Balken (Punkte, Minuten, Tokens je Punkt) und Stärken und Schwächen,
+Und je Zweck das beste Modell, Gleichstand innerhalb der Streuung und ein schnelleres, das fast so gut ist,
+Und was nicht gemessen wurde, steht als „–“, nie als 0.
+
+### A-5 Filter
+Wenn ein Admin nach Suite, Denken, Websuche oder Art filtert,
+Dann zeigen Vergleich, Empfehlung und Verlauf nur die passenden Läufe.
+
+### A-6 Verlauf und ein Lauf im Ganzen
+Wenn ein Admin im Verlauf einen Lauf antippt,
+Dann sieht er jede Aufgabe jeder Probe mit ihren Zahlen und was ihr gefehlt hat.
+
+### A-7 Nur mit Anmeldung
+Wenn jemand die Seite nicht über die Anmeldung der Box öffnet,
+Dann bekommt er nichts zu sehen; die Links bleiben unter /modelltest/, und die Seite lädt nichts von außen.

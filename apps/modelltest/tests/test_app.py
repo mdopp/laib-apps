@@ -1,0 +1,240 @@
+import json
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import auswertung as aw  # noqa: E402
+import server  # noqa: E402
+from speicher import Speicher  # noqa: E402
+
+KEY, GEHEIM = "k" * 32, "p" * 32
+JETZT = 1796762900.0
+
+
+def aufgabe(suite, i, punkte, probe=0, **extra):
+    t = {"suite": suite, "id": i, "art": extra.pop("art", "code"), "probe": probe, "zeit_s": 120, "von": 1796762709,
+         "bis": 1796762829, "zuege": 9, "tokens": {"prompt": 19000, "antwort": 1000}, "bewertung": None}
+    if punkte is not None:
+        t["bewertung"] = {"punkte": punkte, "wie": "maschine", "details": {}}
+    t.update(extra)
+    return t
+
+
+def lauf(lid, modell, aufgaben, datum="2026-12-08T20:45:08+00:00", **extra):
+    e = {"format": 1, "id": lid, "datum": datum, "ende": None, "modell": modell, "think": None, "denken": None,
+         "skill": None, "web": "an", "modus": "agent", "suiten": {"schwer": {"version": "v2"}},
+         "preset": {"id": modell, "short": modell.upper(), "hash": "h-" + modell}, "vollstaendig": True, "aufgaben": aufgaben}
+    e.update(extra)
+    return e
+
+
+class Kopf(dict):
+    def get(self, k, d=None):
+        for kk, v in self.items():
+            if kk.lower() == k.lower():
+                return v
+        return d
+
+
+class Basis(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.speicher = Speicher(str(Path(self.tmp.name) / "m.db"))
+        self.app = server.App(self.speicher, KEY, GEHEIM, "/modelltest", uhr=lambda: JETZT)
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    def post(self, pfad, d, key=KEY):
+        k = Kopf({"Authorization": "Bearer " + key}) if key is not None else Kopf()
+        return self.app.antwort("POST", pfad, k, json.dumps(d).encode())
+
+    def get(self, pfad, geheim=GEHEIM):
+        st, typ, body = self.app.antwort("GET", pfad, Kopf({server.PROXY_HEADER: geheim}) if geheim else Kopf(), b"")
+        return st, body.decode()
+
+
+class Annehmen(Basis):
+    def test_a_run_sent_by_the_werkstatt_is_on_the_page(self):   # Ablauf A-1
+        st, _, _ = self.post("/api/lauf", lauf("20261208-204508-qwen4-q4-agent", "qwen4-q4", [aufgabe("schwer", "csv", 1.0)]))
+        self.assertEqual(st, 200)
+        st, html = self.get("/")
+        self.assertEqual(st, 200)
+        self.assertIn("QWEN4-Q4", html)
+        self.assertIn("1,00 von 1", html)
+
+    def test_the_same_run_again_replaces_it(self):   # Ablauf A-1
+        lid = "20261208-204508-qwen4-q4-agent"
+        self.post("/api/lauf", lauf(lid, "qwen4-q4", [aufgabe("schwer", "csv", None)], vollstaendig=False))
+        self.post("/api/lauf", lauf(lid, "qwen4-q4", [aufgabe("schwer", "csv", 0.5), aufgabe("schwer", "sql", 1.0)]))
+        self.assertEqual(len(self.speicher.laeufe()), 1)
+        self.assertEqual(len(self.speicher.lauf(lid)["aufgaben"]), 2)
+
+    def test_without_the_key_nothing_is_written(self):   # Ablauf A-2
+        d = lauf("20261208-204508-x-agent", "x", [])
+        self.assertEqual(self.post("/api/lauf", d, key="falsch")[0], 401)
+        self.assertEqual(self.post("/api/lauf", d, key=None)[0], 401)
+        self.assertEqual(self.post("/api/fortschritt", {"laeuft": True}, key="falsch")[0], 401)
+        self.assertEqual(self.speicher.laeufe(), [])
+        ohne = server.App(self.speicher, "", GEHEIM, "")
+        self.assertEqual(ohne.antwort("POST", "/api/lauf", Kopf({"Authorization": "Bearer "}), b"{}")[0], 503)
+
+    def test_what_is_not_a_run_is_refused(self):   # Ablauf A-2
+        self.assertEqual(self.post("/api/lauf", {"id": "../../x", "format": 1, "aufgaben": []})[0], 422)
+        self.assertEqual(self.post("/api/lauf", {"id": "20261208-204508-x", "format": 2, "aufgaben": []})[0], 422)
+        self.assertEqual(self.app.antwort("POST", "/api/lauf", Kopf({"Authorization": "Bearer " + KEY}), b"nein")[0], 400)
+        self.assertEqual(self.post("/api/fortschritt", [1])[0], 400)
+
+
+class Zugang(Basis):
+    def test_pages_answer_only_through_the_login(self):   # Ablauf A-7
+        for p in ("/", "/stand.json", "/lauf/20261208-204508-x", "/gestaltung.css"):
+            self.assertEqual(self.get(p, geheim=None)[0], 403, p)
+            self.assertEqual(self.get(p, geheim="falsch")[0], 403, p)
+        self.assertEqual(self.app.antwort("GET", "/healthz", Kopf(), b"")[0], 200)
+        ohne = server.App(self.speicher, KEY, "", "")
+        self.assertEqual(ohne.antwort("GET", "/", Kopf({server.PROXY_HEADER: ""}), b"")[0], 403)
+
+    def test_links_stay_on_the_path(self):   # Ablauf A-7
+        self.post("/api/lauf", lauf("20261208-204508-q-agent", "q", [aufgabe("schwer", "csv", 1.0)]))
+        _, html = self.get("/")
+        self.assertIn("href='/modelltest/gestaltung.css'", html)
+        self.assertIn("href='/modelltest/lauf/20261208-204508-q-agent'", html)
+        self.assertIn("data-stand='/modelltest/stand.json'", html)
+        self.assertNotIn("http://", html.split("<script>")[0])
+        self.assertNotIn("https://", html)
+
+    def test_a_models_words_are_escaped(self):   # Ablauf A-7
+        self.post("/api/lauf", lauf("20261208-204508-q-agent", "<script>x</script>",
+                                    [aufgabe("schwer", "<img>", 0.0, fehler="<b>kaputt</b>")], preset={}))
+        _, html = self.get("/")
+        self.assertNotIn("<script>x</script>", html)
+        _, html = self.get("/lauf/20261208-204508-q-agent")
+        self.assertIn("&lt;b&gt;kaputt&lt;/b&gt;", html)
+
+    def test_only_colours_of_gestaltung(self):   # Ablauf A-7
+        import re
+        import seite
+        self.assertIsNone(re.search(r"#[0-9a-fA-F]{3,8}\b|rgb\(|hsl\(", seite.STIL + seite.SKRIPT))
+
+
+class Fortschritt(Basis):
+    def test_the_running_task_and_the_finished_ones(self):   # Ablauf A-3
+        lid = "20261208-204508-bonsai-agent"
+        self.post("/api/lauf", lauf(lid, "bonsai", [aufgabe("schwer", "csv", None, wechsel=[
+            {"von": "bonsai", "nach": "qwen4-q4", "signal": "pruefe_rot", "warten_s": 3.5, "laden_s": 40.0}])]))
+        self.post("/api/fortschritt", {"laeuft": True, "lauf": lid, "modell": "bonsai", "bedingungen": "agent · Denken hoch",
+                                       "n": 2, "von": 13, "aufgabe": {"suite": "schwer", "id": "sql", "probe": 0,
+                                                                      "seit": "2026-12-08T20:50:00+00:00"},
+                                       "start": "2026-12-08T20:45:08+00:00"})
+        st, body = self.get("/stand.json")
+        j = json.loads(body)
+        self.assertEqual((j["laeuft"], j["n"], j["von"], j["aufgabe"]["id"]), (True, 2, 13, "sql"))
+        x = j["fertig"][0]
+        self.assertEqual((x["zeit_s"], x["tokens_lesen"], x["tokens_schreiben"], x["zuege"]), (120, 19000, 1000, 9))
+        self.assertEqual(x["wechsel"][0]["nach"], "qwen4-q4")
+        self.assertIsNone(x["punkte"])        # an agentic run scores at its end
+        self.assertFalse(j["haengt"])
+        _, html = self.get("/")
+        self.assertIn("Aufgabe 2 von 13", html)
+
+    def test_a_task_past_an_hour_is_said(self):   # Ablauf A-3
+        self.post("/api/fortschritt", {"laeuft": True, "lauf": "x", "n": 1, "von": 2,
+                                       "aufgabe": {"suite": "schwer", "id": "a", "probe": 0, "seit": JETZT - 2 * 3600}})
+        self.assertTrue(json.loads(self.get("/stand.json")[1])["haengt"])
+
+    def test_nothing_running(self):   # Ablauf A-3
+        self.assertEqual(json.loads(self.get("/stand.json")[1]), {"laeuft": False})
+        self.assertIn("Gerade läuft kein Modelltest", self.get("/")[1])
+        self.post("/api/fortschritt", {"laeuft": False, "lauf": "x", "modell": "q", "ende": "2026-12-08T21:00:00+00:00"})
+        self.assertFalse(json.loads(self.get("/stand.json")[1])["laeuft"])
+
+
+class Vergleich(Basis):
+    def laeufe(self):
+        gut = [aufgabe("schwer", i, 1.0, zeit_s=600) for i in ("a", "b", "c")]
+        schnell = [aufgabe("schwer", i, p, zeit_s=60) for i, p in (("a", 1.0), ("b", 1.0), ("c", 0.8))]
+        schwach = [aufgabe("schwer", i, 0.0, zeit_s=60, art="sql") for i in ("a", "b", "c")]
+        return [lauf("20261208-100000-gross-agent", "gross", gut), lauf("20261208-110000-klein-agent", "klein", schnell),
+                lauf("20261208-120000-mini-agent", "mini", schwach),
+                lauf("20261201-120000-alt-agent", "alt", gut, datum="2026-12-01T12:00:00+00:00", suiten={"schwer": {"version": "v1"}})]
+
+    def test_ranked_by_points_at_todays_version(self):   # Ablauf A-4
+        rang = aw.vergleich(self.laeufe())["schwer"]
+        self.assertEqual([z["lauf"]["modell"] for z in rang["rang"]], ["gross", "klein", "mini"])
+        self.assertEqual([z["lauf"]["modell"] for z in rang["aelter"]], ["alt"])
+
+    def test_which_model_for_me(self):   # Ablauf A-4
+        emp = aw.empfehlung(aw.vergleich(self.laeufe()))[0]
+        self.assertEqual(emp["best"]["lauf"]["modell"], "gross")
+        self.assertEqual(emp["schneller"]["lauf"]["modell"], "klein")   # 93 % of the points in a tenth of the time
+        for x in self.laeufe():
+            self.post("/api/lauf", x)
+        _, html = self.get("/")
+        self.assertIn("Welches Modell für mich?", html)
+        self.assertIn("Schneller und fast so gut: <b>KLEIN</b>", html)
+        self.assertIn("<svg class=bb", html)
+
+    def test_a_run_over_part_of_a_suite_is_ranked_apart(self):   # Ablauf A-4
+        teil = lauf("20261208-130000-teil-agent", "teil", [aufgabe("schwer", "a", 1.0, zeit_s=10)])
+        rang = aw.vergleich(self.laeufe() + [teil])
+        self.assertEqual([z["lauf"]["modell"] for z in rang["schwer"]["rang"]], ["gross", "klein", "mini", "teil"])
+        self.assertTrue(rang["schwer"]["rang"][-1]["teil"])
+        emp = aw.empfehlung(rang)[0]
+        self.assertEqual((emp["best"]["lauf"]["modell"], emp["schneller"]["lauf"]["modell"]), ("gross", "klein"))
+
+    def test_a_near_tie_is_said_as_one(self):   # Ablauf A-4
+        a = lauf("20261208-100000-a-agent", "a", [aufgabe("schwer", "x", 1.0), aufgabe("schwer", "x", 0.0, probe=1)])
+        b = lauf("20261208-110000-b-agent", "b", [aufgabe("schwer", "x", 0.5), aufgabe("schwer", "x", 0.5, probe=1)])
+        emp = aw.empfehlung(aw.vergleich([a, b]))[0]
+        self.assertEqual([g["lauf"]["modell"] for g in emp["gleich"]], ["b"])
+
+    def test_strengths_and_weaknesses_by_kind(self):   # Ablauf A-4
+        st = aw.staerken(aw.vergleich(self.laeufe()))
+        self.assertEqual(st[aw.schluessel(self.laeufe()[2])]["schwach"][0][0], "SQL")
+        self.assertEqual(st[aw.schluessel(self.laeufe()[0])]["stark"][0][0], "Code mit Tests")
+
+    def test_not_measured_is_a_dash_never_zero(self):   # Ablauf A-4
+        x = aufgabe("schwer", "a", 1.0)
+        del x["tokens"], x["zuege"]
+        s = aw.summe(lauf("20261208-100000-q-agent", "q", [x]), "schwer")
+        self.assertIsNone(s["tokens"])
+        self.assertIsNone(s["zuege"])
+        self.assertIsNone(s["schreiben"])
+
+    def test_filters(self):   # Ablauf A-5
+        for x in self.laeufe():
+            self.post("/api/lauf", x)
+        self.post("/api/lauf", lauf("20261208-130000-ohne-agent", "ohne", [aufgabe("schwer", "a", 1.0)], web="aus", denken="hoch"))
+        _, html = self.get("/?web=aus")
+        self.assertIn("OHNE", html)
+        self.assertNotIn("KLEIN", html)
+        _, html = self.get("/?denken=hoch")
+        self.assertIn("OHNE", html)
+        self.assertNotIn("GROSS", html)
+        _, html = self.get("/?suite=haushalt")
+        self.assertIn("Kein Lauf passt zu diesem Filter", html)
+        self.assertEqual(self.get("/?suite=<x>")[0], 200)   # an unknown value is no filter
+
+
+class Verlauf(Basis):
+    def test_history_and_one_run_in_full(self):   # Ablauf A-6
+        x = lauf("20261208-204508-route_a_b-agent", "route:a>b", [aufgabe("schwer", "csv", 0.5, websuchen=2, bewertung={
+            "punkte": 0.5, "wie": "maschine", "details": {"falsch": ["Zeile 3"]}})], route=["a", "b"], vollstaendig=False,
+            abbruch="abgebrochen nach 1 von 4 Aufgaben")
+        self.post("/api/lauf", x)
+        _, html = self.get("/")
+        self.assertIn("a → b", html)
+        self.assertIn("unvollständig", html)
+        st, html = self.get("/lauf/20261208-204508-route_a_b-agent")
+        self.assertEqual(st, 200)
+        for s in ("abgebrochen nach 1 von 4 Aufgaben", "falsch: Zeile 3", "19 000 / 1 000", "2 min 0 s", "Websuchen"):
+            self.assertIn(s, html)
+        self.assertEqual(self.get("/lauf/gibt-es-nicht")[0], 404)
+
+
+if __name__ == "__main__":
+    unittest.main()
