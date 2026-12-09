@@ -381,6 +381,7 @@ def _eins(z: dict, a: dict, h: dict, ks: list) -> dict:
         return sum(f(k) for k in ks) / len(ks)
     return {"name": z["name"], "claude": _claude(z), "zeit": m(lambda k: a[k]["zeit_s"]) / 60, "punkte": m(lambda k: a[k]["punkte"]),
             "richtig": m(lambda k: _richtig(a[k])), "abgabe": m(lambda k: a[k]["weitergeben"]),
+            "verpasst": m(lambda k: not a[k]["weitergeben"] and a[k]["punkte"] < 1),
             "mit": h and {"zeit": m(lambda k: a[k]["zeit_s"] + (h[k]["zeit_s"] if a[k]["weitergeben"] else 0)) / 60,
                           "punkte": m(lambda k: (h[k] if a[k]["weitergeben"] else a[k])["punkte"])}}
 

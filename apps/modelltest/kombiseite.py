@@ -55,7 +55,7 @@ def karten_html(ks: list[dict]) -> str:
                           ("Zeit je Antwort", f"{zahl(k['dauer_s'] / 60, 1)} min" if k["dauer_s"] is not None else FEHLT),
                           ("so sicher war es sich (0–100)", _sicher(k))))
                       + "</dl></div>")
-    return (f"<h2 id=modelle>Merkt ein Modell, wann es Hilfe braucht? Jedes Modell im Einzelnen</h2><p class=klein>"
+    return (f"<h3 id=modelle>Jedes Modell im Einzelnen</h3><p class=klein>"
             f"{e(landkarte.LESEN)}</p>" + "".join(karten))
 
 
@@ -111,8 +111,8 @@ def paare_html(bild: dict) -> str:
     if not bild["modelle"]:
         return (f"<div class=card><p><b>Noch zu wenige Aufgaben.</b> Für das Bild müssen alle Modelle mindestens "
                 f"{kb.MIN_AUFGABEN} gleiche Aufgaben gelöst haben; bisher sind es {bild['n']}.</p></div>")
-    return (f"<p>Kreis: das Modell allein, Pfeil: wenn es an {e(bild['helfer'])} abgibt, grau: Claude zum Vergleich. Gut ist oben "
-            f"links.</p><div class=card>{bilder.paare(bild)}<p class='klein muted'>{bild['n']} Aufgaben, die alle Modelle gelöst "
+    return (f"<p>Kreis: das Modell allein, Pfeil: wenn es an {e(bild['helfer'])} abgibt; grün bis rot: wie oft es Falsches "
+            f"behält, ohne etwas zu sagen; grau: Claude. Gut ist oben links.</p><div class=card>{bilder.paare(bild)}<p class='klein muted'>{bild['n']} Aufgaben, die alle Modelle gelöst "
             "haben</p></div>")
 
 
@@ -154,15 +154,16 @@ def je_art_html(arten: list[dict]) -> str:
 
 
 def bilder_html(laeufe: list[dict]) -> str:
-    """the overview's three pictures, one line each: the map, the self-assessment per kind, the pairs"""
+    """the overview's two pictures, one line each: the pairs, the self-assessment per kind (owner 2026-12-09)"""
     r = kb.auswerten(laeufe)
-    karte = (f"<p>Gut ist oben links und grün: viele Punkte, gibt selten unnötig ab, behält Falsches selten.</p><div class=card>"
-             f"{landkarte.bild(r['kalibrierung'])}</div>" if r["kalibrierung"] else LEER)
-    return (STIL + bilder.STIL + f"<h2 id=kalibrierung>Merkt ein Modell, wann es Hilfe braucht?</h2>{karte}"
-            + art_html(r["je_gruppe"]) + "<h2 id=kombination>Welches Paar schafft fast alles?</h2>" + paare_html(r["paarbild"]))
+    return (STIL + bilder.STIL + "<h2 id=kombination>Welches Paar schafft fast alles?</h2>" + paare_html(r["paarbild"])
+            + art_html(r["je_gruppe"]))
 
 
 def zahlen_html(laeufe: list[dict], suite: str = "") -> str:
     """the details page's part: each model's 2×2 and every pair"""
     r = kb.auswerten(laeufe, suite)
-    return STIL + (karten_html(r["kalibrierung"]) if r["kalibrierung"] else LEER) + kombination_html(r)
+    karte = (f"<h2 id=kalibrierung>Merkt ein Modell, wann es Hilfe braucht?</h2><p>Gut ist oben links und grün: viele Punkte, gibt selten unnötig ab, "
+             f"behält Falsches selten.</p><div class=card>{landkarte.bild(r['kalibrierung'])}</div>" + karten_html(r["kalibrierung"])
+             if r["kalibrierung"] else LEER)
+    return STIL + bilder.STIL + karte + kombination_html(r)

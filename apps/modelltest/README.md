@@ -8,7 +8,7 @@ wird, jede fertige Aufgabe, den Vergleich und welches Modell wofür passt.
   `MODELLTEST_KEY` as a bearer, to this app's own port (`http://host.containers.internal:18741`, never through Caddy).
 - The pages (`/`, `/details`, `/lauf/<id>`, `/stand.json`) answer only with the route's proxy secret: Authelia,
   group admins. The overview (`/`, owner 2026-12-09) holds only the live line while a test runs, one line per use,
-  and three pictures; everything else is on `/details` (filters, per-suite charts, each model's 2×2, every pair, all
+  and two pictures (the pairs, the self-assessment per kind); everything else is on `/details` (the router map, filters, per-suite charts, each model's 2×2, every pair, all
   runs). An old link to an anchor or with filters lands there.
 - Code: `server.py` (the doors), `speicher.py` (SQLite in WAL, `/data/modelltest.db`), `auswertung.py` (the
   numbers, the model test's own rules), `seite.py` (the pages, one inline script), `kombination.py` and

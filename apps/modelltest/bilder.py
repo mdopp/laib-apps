@@ -6,6 +6,7 @@ import math
 
 from seite import e, zahl
 
+ROT_AB = 0.55                       # „behält Falsches“ from here on is fully red
 ZEILE, ZEICHEN = 12.5, 5.3          # a label line's height and a character's width at 10.5 in the viewBox
 
 
@@ -68,6 +69,26 @@ def strecke(x1: float, y1: float, x2: float, y2: float) -> list[tuple]:
     return [(x1 + (x2 - x1) * i / n - 2, y1 + (y2 - y1) * i / n - 2, 4, 4) for i in range(n + 1)]
 
 
+def farbe(v: float | None) -> str:
+    """green (--ok) over amber (--warn) to red (--bad) for 0 … ROT_AB and more; a neutral grey without a value"""
+    if v is None:
+        return "var(--faint)"
+    t = min(max(v / ROT_AB, 0.0), 1.0)
+    if t <= 0.5:
+        return f"color-mix(in srgb, var(--warn) {t * 200:.0f}%, var(--ok))"
+    return f"color-mix(in srgb, var(--bad) {(t - 0.5) * 200:.0f}%, var(--warn))"
+
+
+def legende(x0: float, y: float) -> str:
+    """the colour scale: kept a wrong answer without a word, % of the tasks"""
+    teile = [f"<text x='{x0}' y='{y}'>Farbe: behielt Falsches, ohne etwas zu sagen (% der Aufgaben)</text>"]
+    for i, v in enumerate((0, 11, 22, 33, 44, 55)):
+        x = x0 + i * 50
+        teile.append(f"<rect x='{x}' y='{y + 6}' width='44' height='10' rx='2' style='fill:{farbe(v / 100)}'/>"
+                     f"<text x='{x + 22}' y='{y + 27}' text-anchor=middle>{v}{'+' if v == 55 else ''}</text>")
+    return "".join(teile)
+
+
 def _text(x: float, y: float, zeilen: list[str], klasse: str = "pl") -> str:
     out = f"<text class={klasse} x='{x + 2:.1f}' y='{y + ZEILE - 2:.1f}'><tspan font-weight='600'>{e(zeilen[0])}</tspan>"
     return out + "".join(f"<tspan x='{x + 2:.1f}' dy='{ZEILE:.1f}'>{e(z)}</tspan>" for z in zeilen[1:]) + "</text>"
@@ -75,7 +96,7 @@ def _text(x: float, y: float, zeilen: list[str], klasse: str = "pl") -> str:
 
 STIL = """<style>
 .bild text{fill:var(--muted);font-size:10px}.bild .pl{fill:var(--ink);font-size:10.5px}.bild .ax{stroke:var(--line)}
-.bild .kreis{fill:var(--accent);fill-opacity:.75;stroke:var(--ink);stroke-width:.8}.bild .ref{fill:var(--faint);stroke:var(--muted)}
+.bild .kreis{fill-opacity:.85;stroke:var(--ink);stroke-width:.8}.bild .ref{fill:var(--faint);stroke:var(--muted)}
 .bild .groesse{fill:none;stroke:var(--muted)}.bild .pfeil{stroke:var(--ink);stroke-width:1.6;fill:none}.bild .spitze{fill:var(--ink)}
 .bild .leit{stroke:var(--faint);stroke-width:.6}.bild .g{fill:var(--ok)}.bild .r{fill:var(--bad)}.bild .w{fill:var(--warn)}
 .bild .inn{fill:var(--card);font-size:9.5px;font-weight:600}
@@ -88,7 +109,7 @@ STIL = """<style>
 # --- 1. pairs over time ------------------------------------------------------------------
 
 B, H = 360, 520
-L, R, OBEN, U = 34, 8, 12, 112
+L, R, OBEN, U = 34, 8, 12, 158
 PB, PH = B - L - R, H - OBEN - U
 
 
@@ -129,7 +150,7 @@ def _groessen(claude: str) -> str:
         teile.append(f"<circle class=groesse cx='{x:.1f}' cy='{y + 8:.1f}' r='{r:.1f}'/>"
                      f"<text x='{x + r + 4:.1f}' y='{y + 11:.1f}'>{round(v * 100)} %</text>")
         x += 2 * r + 50
-    return "".join(teile)
+    return "".join(teile) + legende(L, y + 68)
 
 
 def _zeile2(d: dict, helfer: str | None) -> str:
@@ -158,7 +179,8 @@ def paare(bild: dict) -> str:
             teile.append(f"<line class=pfeil x1='{sx:.1f}' y1='{sy:.1f}' x2='{tx:.1f}' y2='{ty:.1f}' marker-end='url(#spitze)'/>")
             belegt += strecke(sx, sy, tx, ty)
     for d in sorted(ms, key=lambda d: -d["r"]):
-        teile.append(f"<circle class='{'ref' if d['claude'] else 'kreis'}' cx='{d['cx']:.1f}' cy='{d['cy']:.1f}' r='{d['r']:.1f}'>"
+        teile.append(f"<circle class='{'ref' if d['claude'] else 'kreis'}' cx='{d['cx']:.1f}' cy='{d['cy']:.1f}' r='{d['r']:.1f}'"
+                     + ("" if d["claude"] else f" style='fill:{farbe(d['verpasst'])}'") + ">"
                      f"<title>{e(d['name'])}: {round(d['punkte'] * 100)} % allein, {zahl(d['zeit'], 1)} min, schätzt sich "
                      f"{round(d['richtig'] * 100)} % richtig ein</title></circle>")
     alle, ms = ms, [d for d in ms if not d["claude"]]   # Claude's dots are named in the legend, not in the plane
