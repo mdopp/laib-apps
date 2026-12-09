@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
+import aufgaben
 import auswertung as aw
 import planen
 import seite
@@ -46,6 +47,7 @@ def gleiche_herkunft(kopf) -> bool:
 class App:
     def __init__(self, speicher: Speicher, key: str, proxy_secret: str, base: str, uhr=time.time):
         self.speicher, self.key, self.proxy_secret, self.base, self.uhr = speicher, key, proxy_secret, base, uhr
+        self.homes = os.environ.get("HOMES_URL", "").strip()
 
     def antwort(self, methode: str, pfad: str, kopf, koerper: bytes) -> tuple[int, str, bytes]:
         """(status, content type, body) for one request; kopf is case-insensitive (http.client's headers)"""
@@ -61,6 +63,9 @@ class App:
             return 403, "text/plain; charset=utf-8", "Bitte über die Seiten der Box öffnen und anmelden.\n".encode()
         if p == "/planen":
             return self.planen(methode, kopf, koerper, teile.query)
+        if p == "/aufgaben":
+            return self.html(aufgaben.seite(self.speicher.gemerkt("katalog")[0], self.speicher.laeufe(), self.base,
+                                            aufgaben.homes_von(kopf, self.homes)))
         return self.lesen(p, teile.query)
 
     def lesen(self, p: str, query: str) -> tuple[int, str, bytes]:
