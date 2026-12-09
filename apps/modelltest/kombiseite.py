@@ -67,7 +67,8 @@ def art_html(rows: list[dict]) -> str:
     if not rows:
         return ""
     return ("<h2 id=art>Wie gut schätzt sich ein Modell ein – je nach Art der Aufgabe</h2><p>Grün: weiß, ob es abgeben sollte. "
-            "Rot: behält Falsches und sagt nichts. Gelb: gibt unnötig ab.</p><div class=card>" + bilder.je_art(rows, kb.GRUPPEN) + "</div>")
+            "Rot: behält Falsches und sagt nichts. Gelb: gibt unnötig ab. Grundlage: alle Arten, je Modell alle seine Aufgaben "
+            "(Zahl rechts).</p><div class=card>" + bilder.je_art(rows, kb.GRUPPEN) + "</div>")
 
 
 # --- 2. combinations ---------------------------------------------------------------
@@ -113,7 +114,7 @@ def paare_html(bild: dict) -> str:
                 f"{kb.MIN_AUFGABEN} gleiche Aufgaben gelöst haben; bisher sind es {bild['n']}.</p></div>")
     return (f"<p>Kreis: das Modell allein, Pfeil: wenn es an {e(bild['helfer'])} abgibt; grün bis rot: wie oft es Falsches "
             f"behält, ohne etwas zu sagen; grau: Claude. Gut ist oben links.</p><div class=card>{bilder.paare(bild)}"
-            f"<p class='klein muted'>{bild['n']} Aufgaben, die alle Modelle gelöst haben"
+            f"<p class='klein muted'>Grundlage: alle Arten, {bild['n']} gleiche Aufgaben"
             + (f". Noch nicht dabei, zu wenige gleiche Aufgaben: {e(', '.join(bild['ohne']))}" if bild["ohne"] else "") + "</p></div>")
 
 

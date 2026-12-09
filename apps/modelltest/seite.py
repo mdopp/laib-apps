@@ -176,10 +176,12 @@ def wofuer_html(rows: list[dict]) -> str:
     for r in rows:
         b, c, a = r["best"], r["claude"], r["anders"]
         z = (f"noch zu wenige Aufgaben ({r['n']} von {aw.MIN_AUFGABEN})" if not b else
-             f"<b>{e(b['name'])}</b> {round(b['punkte'] * 100)} % · {e(zeit(b['zeit']))} · {r['n']} Aufgaben")
+             f"<b>{e(b['name'])}</b> {round(b['punkte'] * 100)} % · {e(zeit(b['zeit']))} · {r['n']} Aufgaben: {e(r['basis'])}")
         z += f" <span class=muted>· {e(c['name'])} {round(c['punkte'] * 100)} %</span>" if c else ""
         z += (f"<br><span class='klein muted'>{e(a['name'])}: {round(a['punkte'] * 100)} % auf {a['n']} Aufgaben, "
               f"{e(zeit(a['zeit']))}</span>") if a else ""
+        z += ("<br><span class='klein muted'>noch nicht vollständig: " + e(", ".join(f"{n} ({k} von {v})" for n, k, v in r["fehlt"]))
+              + "</span>") if r["fehlt"] else ""
         out.append(f"<li><span class='klein muted'>{e(r['zweck'])}</span><br>{z}</li>")
     return ("<p>Je Zweck das beste Modell der Box, so eingestellt wie im Alltag: Punkte, Zeit je Aufgabe, auf wie vielen "
             f"Aufgaben; grau Claude zum Vergleich.</p><ul class=wofuer>{''.join(out)}</ul>")
