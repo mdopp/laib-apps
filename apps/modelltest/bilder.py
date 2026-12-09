@@ -28,38 +28,41 @@ def _abstand(box: tuple, cx: float, cy: float) -> float:
 
 
 def _orte(cx: float, cy: float, r: float, w: float, h: float, weit: int) -> list[tuple]:
-    """places for a w×h label around a mark, nearest first: right, left or centred, up to weit units up or down"""
+    """places for a w×h label around a mark, nearest first: right, left, centred, further away anywhere"""
+    xs = (cx + r + 3, cx - r - 3 - w, cx - w / 2) + (tuple(range(int(cx - weit - w), int(cx + weit), 6)) if weit > 6 else ())
     orte = []
     for dy in range(-weit, weit + 1, 3):
-        for x in (cx + r + 3, cx - r - 3 - w, cx - w / 2):
+        for x in xs:
             y = cy - h / 2 + dy
             orte.append((math.hypot(x + w / 2 - cx, y + h / 2 - cy), x, y))
     return [(x, y) for _, x, y in sorted(orte)]
 
 
 def setzen(marken: list[dict], belegt: list[tuple], rahmen: tuple) -> dict:
-    """every mark's label {cx, cy, r, w, h}: those that fit beside their own mark first, the most crowded first; the
-    rest nearest, never closer to another mark than to its own (so no label reads as a neighbour's). Returns
-    index → (x, y, beside it)"""
+    """every mark's label {cx, cy, r, w, h} (w 0: none, Claude's): beside its mark first, the most crowded first, then
+    further, always clearly nearer its own mark than any other (owner 2026-12-09). Returns index → (x, y, beside it)"""
     out = {}
 
     def gut(i, box, streng=True):
         m = marken[i]
         eigen = _abstand(box, m["cx"], m["cy"]) - m["r"]
         return _frei(box, belegt, rahmen) and (not streng or all(
-            _abstand(box, n["cx"], n["cy"]) - n["r"] > max(eigen, 0) + 4 for j, n in enumerate(marken) if j != i))
+            _abstand(box, n["cx"], n["cy"]) - n["r"] > max(eigen, 0) + 12 for j, n in enumerate(marken) if j != i))
 
-    for weit, nah, streng in ((6, True, True), (160, False, True), (300, False, False)):
-        offen = [i for i in range(len(marken)) if i not in out]
-        moegl = {i: [o for o in _orte(**marken[i], weit=weit) if gut(i, (*o, marken[i]["w"], marken[i]["h"]), streng)] for i in offen}
-        for i in sorted(offen, key=lambda i: len(moegl[i])):
+    def vorsprung(i, o):   # how much nearer its own mark than the nearest other one
+        m, box = marken[i], (*o, marken[i]["w"], marken[i]["h"])
+        return min(_abstand(box, n["cx"], n["cy"]) - n["r"] for j, n in enumerate(marken) if j != i) - _abstand(box, m["cx"], m["cy"])
+
+    for weit, nah, streng in ((6, True, True), (80, False, True), (360, False, True), (360, False, False)):
+        offen = [i for i, m in enumerate(marken) if i not in out and m["w"]]
+        orte = {i: [o for o in _orte(**marken[i], weit=weit) if gut(i, (*o, marken[i]["w"], marken[i]["h"]), streng)] for i in offen}
+        for i in sorted(offen, key=lambda i: len(orte[i])):
             m = marken[i]
-            o = next((o for o in _orte(m["cx"], m["cy"], m["r"], m["w"], m["h"], weit) if gut(i, (*o, m["w"], m["h"]), streng)), None)
+            frei = [o for o in orte[i] if gut(i, (*o, m["w"], m["h"]), streng)]
+            o = (frei[:1] if streng else sorted(frei, key=lambda o: -vorsprung(i, o))[:1] or [None])[0] if frei else None
             if o:
                 out[i] = (*o, nah)
                 belegt.append((*o, m["w"], m["h"]))
-    for i, m in enumerate(marken):   # no place at all: beside it on the right, overlapping rather than missing
-        out.setdefault(i, (m["cx"] + m["r"] + 3, m["cy"] - m["h"] / 2, True))
     return out
 
 
@@ -98,7 +101,7 @@ STIL = """<style>
 .bild text{fill:var(--muted);font-size:10px}.bild .pl{fill:var(--ink);font-size:10.5px}.bild .ax{stroke:var(--line)}
 .bild .kreis{fill-opacity:.85;stroke:var(--ink);stroke-width:.8}.bild .ref{fill:var(--faint);stroke:var(--muted)}
 .bild .groesse{fill:none;stroke:var(--muted)}.bild .pfeil{stroke:var(--ink);stroke-width:1.6;fill:none}.bild .spitze{fill:var(--ink)}
-.bild .leit{stroke:var(--faint);stroke-width:.6}.bild .g{fill:var(--ok)}.bild .r{fill:var(--bad)}.bild .w{fill:var(--warn)}
+.bild .leit{stroke:var(--muted);stroke-width:1.2}.bild .g{fill:var(--ok)}.bild .r{fill:var(--bad)}.bild .w{fill:var(--warn)}
 .bild .inn{fill:var(--card);font-size:9.5px;font-weight:600}
 .legende{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);font-size:var(--text-s);color:var(--muted);margin:var(--space-1) 0}
 .legende i{display:inline-block;width:.9em;height:.9em;border-radius:2px;margin-right:.35em;vertical-align:-.1em}.legende .g{background:var(--ok)}
@@ -108,8 +111,8 @@ STIL = """<style>
 
 # --- 1. pairs over time ------------------------------------------------------------------
 
-B, H = 360, 520
-L, R, OBEN, U = 34, 8, 12, 158
+B, H = 360, 540
+L, R, OBEN, U = 34, 8, 32, 158
 PB, PH = B - L - R, H - OBEN - U
 
 
@@ -165,12 +168,12 @@ def paare(bild: dict) -> str:
     x_max = math.ceil(roh / schritt(roh)) * schritt(roh)
     px = lambda v: L + v / x_max * PB              # noqa: E731
     py = lambda v: OBEN + (1 - v) * PH             # noqa: E731
-    rahmen = (L + 1, OBEN, PB - 1, PH)
+    rahmen = (L + 1, 2, PB - 1, PH + OBEN - 2)   # a label may stand above the 100 line
     teile = _achsen(x_max) + ["<defs><marker id=spitze viewBox='0 0 8 8' refX='7' refY='4' markerWidth='7' markerHeight='7' "
                               "orient=auto><path class=spitze d='M0,0 L8,4 L0,8 z'/></marker></defs>"]
     belegt = []
     for d in ms:
-        d["cx"], d["cy"], d["r"] = px(d["zeit"]), py(d["punkte"]), _radius(d["richtig"])
+        d["cx"], d["cy"], d["r"] = px(d["zeit"]), py(d["punkte"]), 5 if d["claude"] else _radius(d["richtig"])
         belegt.append((d["cx"] - d["r"], d["cy"] - d["r"], 2 * d["r"], 2 * d["r"]))
         if d["mit"]:
             tx, ty = px(d["mit"]["zeit"]), py(d["mit"]["punkte"])
@@ -183,15 +186,18 @@ def paare(bild: dict) -> str:
                      + ("" if d["claude"] else f" style='fill:{farbe(d['verpasst'])}'") + ">"
                      f"<title>{e(d['name'])}: {round(d['punkte'] * 100)} % allein, {zahl(d['zeit'], 1)} min, schätzt sich "
                      f"{round(d['richtig'] * 100)} % richtig ein</title></circle>")
-    alle, ms = ms, [d for d in ms if not d["claude"]]   # Claude's dots are named in the legend, not in the plane
+    alle = ms   # Claude's dots are named in the legend, not in the plane, but no label may sit nearer them
     for d in ms:
-        d["zeilen"] = [f"{d['name']} {round(d['punkte'] * 100)} %", _zeile2(d, bild["helfer"])]
-    marken = [{"cx": d["cx"], "cy": d["cy"], "r": d["r"], "w": _breite(d["zeilen"]), "h": len(d["zeilen"]) * ZEILE} for d in ms]
+        d["zeilen"] = [] if d["claude"] else [f"{d['name']} {round(d['punkte'] * 100)} %", _zeile2(d, bild["helfer"])]
+    marken = [{"cx": d["cx"], "cy": d["cy"], "r": d["r"], "w": _breite(d["zeilen"]) if d["zeilen"] else 0,
+               "h": len(d["zeilen"]) * ZEILE} for d in ms]
     for i, (x, y, nah) in setzen(marken, belegt, rahmen).items():
         d, w, h = ms[i], marken[i]["w"], marken[i]["h"]
-        if not nah:
-            teile.append(f"<line class=leit x1='{d['cx']:.1f}' y1='{d['cy']:.1f}' x2='{min(max(d['cx'], x), x + w):.1f}' "
-                         f"y2='{y if y > d['cy'] else y + h:.1f}'/>")
+        if not nah:   # from the circle's edge to the label's nearest point
+            ex, ey = min(max(d["cx"], x), x + w), min(max(d["cy"], y), y + h)
+            f = d["r"] / (math.hypot(ex - d["cx"], ey - d["cy"]) or 1)
+            teile.append(f"<line class=leit x1='{d['cx'] + (ex - d['cx']) * f:.1f}' y1='{d['cy'] + (ey - d['cy']) * f:.1f}' "
+                         f"x2='{ex:.1f}' y2='{ey:.1f}'/>")
         teile.append(_text(x, y, d["zeilen"]))
     teile.append(_groessen(", ".join(f"{d['name']} {round(d['punkte'] * 100)} %" for d in alle if d["claude"])))
     return (f"<svg class='sv bild' viewBox='0 0 {B} {H}' role=img aria-label='Paare: Punkte gegen Zeit'>{''.join(teile)}</svg>")

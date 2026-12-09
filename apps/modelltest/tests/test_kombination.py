@@ -1,6 +1,7 @@
 """laib#1509: per task how sure the model was and whether it wanted someone else to do it; per model whether it
 knows (the 2×2); every pair A>B simulated from single runs; per kind who starts and who helps."""
 import json
+import math
 import re
 import sys
 import tempfile
@@ -12,6 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 import auswertung as aw  # noqa: E402
 import bilder  # noqa: E402
 import kombination as kb  # noqa: E402
+import kombiseite as kbs  # noqa: E402
 import seite  # noqa: E402
 import server  # noqa: E402
 from speicher import Speicher  # noqa: E402
@@ -273,6 +275,50 @@ class Bilder(unittest.TestCase):
         for i, (x, y, w, h) in enumerate(boxen):
             for bx, by, bw, bh in boxen[i + 1:]:
                 self.assertTrue(x + w <= bx or bx + bw <= x or y + h <= by or by + bh <= y)
+
+    def test_every_label_sits_nearer_its_own_circle_than_any_other(self):   # owner 2026-12-09, his tablet
+        def m(name, zeit, punkte, richtig=0.8, mit=None, claude=False):
+            return {"name": name, "claude": claude, "zeit": zeit, "punkte": punkte, "richtig": richtig, "verpasst": 0.2,
+                    "abgabe": 0.3 if mit else 0.0, "mit": mit and {"zeit": mit[0], "punkte": mit[1]}}
+        def echt(*zeilen):   # the box's runs up to 18:31 and 19:16 on 2026-12-09, as the owner's tablet showed them
+            return [m(n, z, p, r, mit, c) for n, z, p, r, c, mit in zeilen]
+        tablet = echt(("Qwen 4 Q3", 3.46, 0.77, 0.77, False, (3.88, 0.85)), ("Qwen 4 Q4", 2.2, 0.84, 0.54, False, None),
+                      ("Bonsai 27B", 1.63, 0.72, 0.46, False, (2.75, 0.76)), ("Gemma 4 12B", 0.68, 0.68, 0.46, False, (0.73, 0.69)),
+                      ("Claude Sonnet", 0.21, 0.92, 0.46, True, None), ("Claude Opus", 0.3, 0.92, 0.77, True, None),
+                      ("Qwen 3.6", 1.29, 0.87, 0.77, False, None), ("Qwen 3.8 27B", 3.73, 0.68, 0.38, False, (5.08, 0.76)))
+        spaeter = echt(("Qwen 4 Q3", 3.23, 0.73, 0.73, False, (3.59, 0.8)), ("Qwen 4 Q4", 2.05, 0.82, 0.6, False, None),
+                       ("Bonsai 27B", 1.53, 0.74, 0.47, False, (2.5, 0.77)), ("Gemma 4 12B", 0.66, 0.67, 0.4, False, (0.71, 0.68)),
+                       ("Claude Sonnet", 0.21, 0.93, 0.47, True, None), ("Claude Opus", 0.32, 0.93, 0.8, True, None),
+                       ("Qwen 3.6", 1.24, 0.85, 0.73, False, None), ("Qwen 3.8 27B", 3.77, 0.72, 0.4, False, (4.99, 0.76)))
+        frueher = [m("Claude Opus", 0.3, 0.94, 0.5, claude=True), m("Claude Sonnet", 0.35, 0.93, 0.5, claude=True),
+                   m("Qwen 3.6", 1.4, 0.89), m("Qwen 4 Q4", 2.0, 0.87), m("Bonsai 27B", 1.9, 0.78, 0.6, (2.4, 0.8)),
+                   m("Gemma 4 12B", 0.7, 0.67, 0.5, (0.9, 0.73)), m("Qwen 4 Q3", 3.9, 0.75, 0.9, (4.4, 0.88))]
+        bilder_ = [tablet, spaeter, frueher]
+        for ms in bilder_:
+            svg = bilder.paare({"n": 12, "helfer": "Qwen 4 Q4", "modelle": ms})
+            kreise = {t.split(":")[0]: (float(x), float(y), float(r)) for x, y, r, t in
+                      re.findall(r"<circle class='(?:kreis|ref)' cx='([\d.]+)' cy='([\d.]+)' r='([\d.]+)'[^>]*><title>([^<]+)", svg)}
+            for x, y, inhalt in re.findall(r"<text class=pl x='([\d.]+)' y='([\d.]+)'>(.*?)</text>", svg):
+                zeilen = re.findall(r">([^<]+)<", inhalt + "<")
+                box = (float(x) - 2, float(y) - bilder.ZEILE + 2, bilder._breite(zeilen), bilder.ZEILE * len(zeilen))   # as _text
+                name = zeilen[0].rsplit(" ", 2)[0]
+                d = {k: bilder._abstand(box, cx, cy) - r for k, (cx, cy, r) in kreise.items()}
+                if ms is not frueher:   # the box's real pictures: always nearest its own circle
+                    self.assertTrue(all(v > d[name] + 4 for k, v in d.items() if k != name), (bilder_.index(ms), name, d))
+                elif any(v <= d[name] for k, v in d.items() if k != name):   # too crowded: a line from its own circle to it
+                    cx, cy, r = kreise[name]
+                    self.assertTrue(any(abs(math.hypot(float(a) - cx, float(b) - cy) - r) < 1 and bilder._abstand(box, float(c), float(f)) < 1
+                                        for a, b, c, f in re.findall(r"<line class=leit x1='([\d.]+)' y1='([\d.]+)' x2='([\d.]+)' "
+                                                                     r"y2='([\d.]+)'", svg)), name)
+
+    def test_a_model_new_to_the_test_waits_not_the_picture(self):   # 2026-12-09: one run of 3 tasks hid it
+        neu = lauf("20261209-110000-neu", "neu", [karte(i, 1.0, False, 90, 60) for i in "012"])
+        zs = self.rows()
+        zs.update(kb.zeilen([neu]))
+        b = kb.paarbild(zs)
+        self.assertEqual((b["n"], b["ohne"]), (12, ["Neu"]))
+        self.assertNotIn("Neu", [d["name"] for d in b["modelle"]])
+        self.assertIn("Noch nicht dabei, zu wenige gleiche Aufgaben: Neu", kbs.paare_html(b))
 
     def test_under_ten_common_tasks_no_picture(self):
         klein = lauf("20261209-080000-klein", "klein", [karte(i, 1.0, True) for i in "abc"])

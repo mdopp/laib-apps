@@ -389,10 +389,13 @@ def _eins(z: dict, a: dict, h: dict, ks: list) -> dict:
 def paarbild(zs: dict) -> dict:
     """the pairs picture: per box model alone (time, points, how often its assessment was right) and with handing on
     to the helper (HELFER) (its time added on the handed-on tasks); Claude a reference dot, never a helper"""
-    alle = [z for z in _alltag(zs) if any(x["weitergeben"] is not None for x in _alle(z))]
+    alle, ohne = [z for z in _alltag(zs) if any(x["weitergeben"] is not None for x in _alle(z))], []
+    while len(_gemeinsam(alle)) < MIN_AUFGABEN and len(alle) > 2:   # a model new to the test waits, not the picture
+        ohne.append(max(alle, key=lambda z: (len(_gemeinsam([y for y in alle if y is not z])), -len(_gemeinsam([z])))))
+        alle = [z for z in alle if z is not ohne[-1]]
     ks = _gemeinsam(alle)
     if len(ks) < MIN_AUFGABEN:
-        return {"n": len(ks), "modelle": [], "helfer": None}
+        return {"n": len(ks), "modelle": [], "helfer": None, "ohne": []}
     m = lambda f: sum(f(k) for k in ks) / len(ks)   # noqa: E731
     haus = [z for z in alle if not _claude(z)]
     helfer_z = next((z for z in haus if z["modell"] == HELFER), None) \
@@ -404,7 +407,7 @@ def paarbild(zs: dict) -> dict:
         if d["claude"] or z is helfer_z or not d["abgabe"]:
             d["mit"] = None
         out.append(d)
-    return {"n": len(ks), "modelle": out, "helfer": helfer_z["name"] if helfer_z else None}
+    return {"n": len(ks), "modelle": out, "helfer": helfer_z["name"] if helfer_z else None, "ohne": [z["name"] for z in ohne]}
 
 
 def je_gruppe(zs: dict) -> list[dict]:

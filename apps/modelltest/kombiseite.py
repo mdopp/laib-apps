@@ -112,8 +112,9 @@ def paare_html(bild: dict) -> str:
         return (f"<div class=card><p><b>Noch zu wenige Aufgaben.</b> Für das Bild müssen alle Modelle mindestens "
                 f"{kb.MIN_AUFGABEN} gleiche Aufgaben gelöst haben; bisher sind es {bild['n']}.</p></div>")
     return (f"<p>Kreis: das Modell allein, Pfeil: wenn es an {e(bild['helfer'])} abgibt; grün bis rot: wie oft es Falsches "
-            f"behält, ohne etwas zu sagen; grau: Claude. Gut ist oben links.</p><div class=card>{bilder.paare(bild)}<p class='klein muted'>{bild['n']} Aufgaben, die alle Modelle gelöst "
-            "haben</p></div>")
+            f"behält, ohne etwas zu sagen; grau: Claude. Gut ist oben links.</p><div class=card>{bilder.paare(bild)}"
+            f"<p class='klein muted'>{bild['n']} Aufgaben, die alle Modelle gelöst haben"
+            + (f". Noch nicht dabei, zu wenige gleiche Aufgaben: {e(', '.join(bild['ohne']))}" if bild["ohne"] else "") + "</p></div>")
 
 
 def kombination_html(r: dict) -> str:
