@@ -41,8 +41,8 @@ class App:
         p = teile.path
         if methode == "GET" and p == "/healthz":
             return 200, "text/plain", b"ok\n"
-        if methode == "POST" and p in ("/api/lauf", "/api/fortschritt"):
-            return self.annehmen(p, kopf, koerper)
+        if (api := self.api(methode, p, kopf, koerper)) is not None:
+            return api
         if methode != "GET":
             return 405, "text/plain; charset=utf-8", "Nur Lesen.\n".encode()
         if not gleich(kopf.get(PROXY_HEADER, ""), self.proxy_secret):
@@ -72,12 +72,34 @@ class App:
     def html(text: str) -> tuple[int, str, bytes]:
         return 200, "text/html; charset=utf-8", text.encode()
 
-    def annehmen(self, p: str, kopf, koerper: bytes) -> tuple[int, str, bytes]:
+    def api(self, methode: str, p: str, kopf, koerper: bytes) -> tuple[int, str, bytes] | None:
+        """the Werkstatt's door: a run, the progress, a run sent by mistake; None for every other request"""
+        if methode == "POST" and p in ("/api/lauf", "/api/fortschritt"):
+            return self.annehmen(p, kopf, koerper)
+        if methode == "DELETE" and p.startswith("/api/lauf/"):
+            return self.loeschen(unquote(p[len("/api/lauf/"):]), kopf)
+        return None
+
+    def schluessel_falsch(self, kopf) -> tuple[int, str, bytes] | None:
         if not self.key:
             return 503, "application/json", b'{"fehler": "MODELLTEST_KEY fehlt"}'
         auth = kopf.get("Authorization", "")
         if not auth.startswith("Bearer ") or not gleich(auth[7:].strip(), self.key):
             return 401, "application/json", b'{"fehler": "falscher Schluessel"}'
+        return None
+
+    def loeschen(self, lid: str, kopf) -> tuple[int, str, bytes]:
+        """DELETE /api/lauf/<id>, the Werkstatt's key only: a run it sent by mistake goes again"""
+        if (nein := self.schluessel_falsch(kopf)) is not None:
+            return nein
+        if not LAUF_ID.match(lid):
+            return 400, "application/json", b'{"fehler": "keine Lauf-ID"}'
+        return (200, "application/json", b'{"ok": true}') if self.speicher.lauf_loeschen(lid) else \
+            (404, "application/json", b'{"fehler": "kein solcher Lauf"}')
+
+    def annehmen(self, p: str, kopf, koerper: bytes) -> tuple[int, str, bytes]:
+        if (nein := self.schluessel_falsch(kopf)) is not None:
+            return nein
         try:
             d = json.loads(koerper)
         except ValueError:
@@ -118,6 +140,9 @@ def handler(app: App):
 
         def do_POST(self):  # noqa: N802
             self._los("POST")
+
+        def do_DELETE(self):  # noqa: N802
+            self._los("DELETE")
 
         def log_message(self, fmt, *args):   # no query strings or bodies in the log
             pass
