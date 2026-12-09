@@ -6,4 +6,5 @@ COPY server.py speicher.py auswertung.py seite.py gestaltung.css ./
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 65532:65532
 EXPOSE 8080
-ENTRYPOINT ["python3", "-I", "/app/server.py"]
+# not -I: it implies -P, which drops /app from sys.path, and server.py imports its neighbours (the red install of 2026-12-08)
+ENTRYPOINT ["python3", "/app/server.py"]
