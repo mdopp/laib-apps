@@ -53,11 +53,8 @@ class App:
             stand, empfangen = self.speicher.stand()
             lauf = self.speicher.lauf(stand["lauf"]) if stand and isinstance(stand.get("lauf"), str) else None
             return 200, "application/json", json.dumps(aw.live(stand, empfangen, lauf, self.uhr()), ensure_ascii=False).encode()
-        if p == "/":
-            f = seite.filter_von({k: v[0] for k, v in parse_qs(teile.query).items()})
-            stand, empfangen = self.speicher.stand()
-            j = aw.live(stand, empfangen, None, self.uhr())
-            return self.html(seite.uebersicht(self.speicher.laeufe(), j, f, self.base))
+        if p in ("/", "/details"):
+            return self.html(self.seite(p, teile.query))
         if p.startswith("/lauf/"):
             lid = unquote(p[len("/lauf/"):])
             x = self.speicher.lauf(lid) if LAUF_ID.match(lid) else None
@@ -67,6 +64,15 @@ class App:
                                                                      self.base).encode()
             return self.html(seite.lauf_seite(x, self.base))
         return 404, "text/plain; charset=utf-8", "Nicht gefunden.\n".encode()
+
+    def seite(self, p: str, query: str) -> str:
+        """the overview, or the details page (also for an old overview link with filters: they are there now)"""
+        stand, empfangen = self.speicher.stand()
+        j = aw.live(stand, empfangen, None, self.uhr())
+        if p == "/" and not query:
+            return seite.uebersicht(self.speicher.laeufe(), j, self.base)
+        f = seite.filter_von({k: v[0] for k, v in parse_qs(query).items()})
+        return seite.details(self.speicher.laeufe(), j, f, self.base)
 
     @staticmethod
     def html(text: str) -> tuple[int, str, bytes]:

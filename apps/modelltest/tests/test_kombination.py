@@ -150,12 +150,12 @@ class Seite(unittest.TestCase):
     def tearDown(self):
         self.tmp.cleanup()
 
-    def seite(self):
-        st, _, body = self.app.antwort("GET", "/", {server.PROXY_HEADER: "p" * 32}, b"")
+    def seite(self, pfad="/"):
+        st, _, body = self.app.antwort("GET", pfad, {server.PROXY_HEADER: "p" * 32}, b"")
         self.assertEqual(st, 200)
         return body.decode()
 
-    def test_the_overview_says_who_knows_which_pair_and_per_kind_marked_as_computed(self):
+    def daten(self):
         ids = [str(i) for i in range(10)]
         klein = lauf("20261209-080000-klein", "klein", [karte(i, 1.0 if int(i) < 7 else 0.0, int(i) >= 7, 80, 60) for i in ids])
         gross = lauf("20261209-090000-gross", "gross", [karte(i, 1.0, False, 90, 600) for i in ids])
@@ -165,17 +165,35 @@ class Seite(unittest.TestCase):
             route=["klein", "gross"], preset={"id": "klein", "short": "Klein", "hash": "h-klein"})
         for e in (klein, gross, claude, route):
             self.speicher.lauf_ablegen(json.loads(json.dumps(e)))
+
+    def test_the_overview_holds_the_pictures_only_one_line_each(self):   # owner 2026-12-09
+        self.daten()
         html = self.seite()
-        for teil in ("Merkt ein Modell, wann es Hilfe braucht?", "behielt Falsches, ohne etwas zu sagen", "gab ab – unnötig",
-                     "gab ab – zu Recht", "richtig entschieden", "Gut ist oben links und grün",
+        for teil in ("Welches Modell wofür", "Merkt ein Modell, wann es Hilfe braucht?", "Gut ist oben links und grün",
                      "Wie gut schätzt sich ein Modell ein – je nach Art der Aufgabe", "Rechnen, Code, Daten",
-                     "Kreis: das Modell allein", "10 Aufgaben, die alle Modelle gelöst haben", "Wie man das Bild liest",
-                     "Alle Kombinationen", "Teams, die wirklich zusammen getestet wurden", "Konfiguration und Code",
-                     "Was die Modellnamen bedeuten"):
+                     "Kreis: das Modell allein", "10 Aufgaben, die alle Modelle gelöst haben", "Alle Zahlen und Läufe",
+                     "data-details='/modelltest/details'"):
             self.assertIn(teil, html)
-        karte_, art, paar = html.index("id=kalibrierung"), html.index("id=art"), html.index("id=kombination")
-        self.assertLess(karte_, art, "the map, then per kind, then the pairs")
-        self.assertLess(art, paar)
+        for weg in ("<form", "gab ab – unnötig", "Alle Kombinationen", "id=verlauf", "Was die Modellnamen bedeuten",
+                    "Wie gezählt wird", "<details", "id=suite-"):
+            self.assertNotIn(weg, html.split("<script>", 1)[0], weg)
+        empf, karte_, art, paar = (html.index(f"id={x}") for x in ("empfehlung", "kalibrierung", "art", "kombination"))
+        self.assertTrue(empf < karte_ < art < paar, "what for, the map, per kind, the pairs")
+        self.assertIn("<section id=gerade hidden>", html, "nothing runs: no progress line")
+        self.pruefe_worte(html)
+
+    def test_the_details_page_holds_the_rest(self):   # owner 2026-12-09
+        self.daten()
+        html = self.seite("/details")
+        for teil in ("behielt Falsches, ohne etwas zu sagen", "gab ab – unnötig", "gab ab – zu Recht", "richtig entschieden",
+                     "Alle Kombinationen", "Teams, die wirklich zusammen getestet wurden", "Konfiguration und Code",
+                     "Was die Modellnamen bedeuten", "id=verlauf", "Wie gezählt wird", "<form class='filter card'",
+                     "action='/modelltest/details'", "id=suite-", "← Übersicht"):
+            self.assertIn(teil, html)
+        self.assertIn("id=verlauf", self.seite("/?suite=schwer"), "an old link with filters gets the details")
+        self.pruefe_worte(html)
+
+    def pruefe_worte(self, html):
         for wort in ("Router", "Suite", "Probe", "tok/s", "Median", "Karte", "Bote", "wie die Arbeiter</option>", " ± "):
             self.assertNotIn(wort, html.split("<body", 1)[1].split("<script>", 1)[0], wort)
         self.assertNotIn("<script src", html)

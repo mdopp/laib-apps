@@ -1,5 +1,5 @@
-"""The pages: the overview (what runs now, „welches Modell für mich“, the comparison with its charts, the
-history, filters) and one run in full. Phone first, only mdopp/gestaltung's tokens, one inline script, nothing
+"""The pages: the overview (what runs now, „welches Modell wofür“, three pictures), the details (filters, the
+comparison with its charts, the history) and one run in full. Phone first, only mdopp/gestaltung's tokens, one inline script, nothing
 loaded from elsewhere. Every link starts with BASE_PATH (the app lives under apps.<domain>/modelltest/)."""
 import html
 from datetime import datetime
@@ -67,13 +67,15 @@ STIL = """<style>
 details>summary{cursor:pointer;min-height:var(--touch);display:flex;align-items:center;color:var(--accent)}
 .probe{border-top:1px solid var(--line);padding-top:var(--space-2);margin-top:var(--space-2)}
 .button[aria-busy=true]{opacity:.7}.page a.row{color:var(--ink)}
+.wofuer{list-style:none;padding:0;margin:0 0 var(--space-3)}.wofuer li{padding:var(--space-1) 0;border-bottom:1px solid var(--line)}
 </style>"""
 
 
-def rahmen(titel: str, innen: str, base: str) -> str:
+def rahmen(titel: str, innen: str, base: str, details: str = "") -> str:
+    """details: where an anchor that is not on this page has moved to (the script sends such a link there)"""
     return ("<!DOCTYPE html><html lang=de><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
             f"<title>{e(titel)}</title><link rel=stylesheet href='{e(link(base, 'gestaltung.css'))}'>{STIL}</head>"
-            f"<body><main class=page>{innen}</main>{SKRIPT}</body></html>\n")
+            f"<body data-details='{e(details)}'><main class=page>{innen}</main>{SKRIPT}</body></html>\n")
 
 
 def balken(reihen: list[tuple[str, float | None, str]], titel: str, voll: float | None = None) -> str:
@@ -158,7 +160,7 @@ def filter_html(f: dict, base: str) -> str:
     def wahl(n, titel, werte):
         opts = "".join(f"<option value='{e(v)}'{' selected' if f.get(n) == v else ''}>{e(t)}</option>" for v, t in werte)
         return f"<label>{e(titel)}<select name={n} data-auto>{opts}</select></label>"
-    return (f"<form class='filter card' method=get action='{e(link(base, '/'))}'>"
+    return (f"<form class='filter card' method=get action='{e(link(base, 'details'))}'>"
             + wahl("suite", "Aufgaben", [("", "alle")] + [(s, aw.SUITE_NAME[s]) for s in aw.SUITE_REIHE])
             + wahl("denken", "Nachdenken", [("", "alle"), ("wie die Arbeiter", "wie im Alltag")] + [(s, aw.DENKEN[s]) for s in aw.DENKSTUFEN])
             + wahl("web", "Websuche", [("", "alle"), ("an", "mit"), ("aus", "ohne")])
@@ -166,36 +168,20 @@ def filter_html(f: dict, base: str) -> str:
             + "<button class='button quiet' data-laeuft='Zeigt …'>Anzeigen</button></form>")
 
 
-def wer(z: dict) -> str:
-    """a recommended row: as a voice assistant the settings are always the same, so only the name"""
-    return aw.name(z["lauf"]) if z["lauf"].get("modus") == "bote" else aw.etikett(z["lauf"])
-
-
-def empfehlung_html(emp: list[dict], base: str) -> str:
+def wofuer_html(emp: list[dict], base: str) -> str:
+    """one line per use: the box's best model, its points and time, Claude in grey beside it"""
     if not emp:
         return "<div class=empty><b>Noch keine Ergebnisse</b>Sobald der erste Test fertig ist, steht hier, welches Modell wofür passt.</div>"
     out = []
     for r in emp:
-        b = r["best"]
-        if not r["genug"]:
-            z = [f"<b>Noch zu wenige Aufgaben</b> ({r['aufgaben']}, gebraucht sind mindestens {aw.MIN_AUFGABEN}): noch keine Empfehlung."]
-        elif not b:
-            z = ["Noch kein Modell der Box getestet."]
-        else:
-            z = [f"<b>{e(wer(b))}</b>: {e(punkte(b['summe']))} Punkten, {e(zeit(b['summe']['min_je_aufgabe']))} je Aufgabe"
-                 + ("" if b["lauf"].get("vollstaendig") else " <span class='pill warn'>Test nicht fertig</span>")]
-            if s := r["schneller"]:
-                z.append(f"Schneller und fast so gut: <b>{e(wer(s))}</b>, {e(punkte(s['summe']))} Punkten, "
-                         f"{e(zeit(s['summe']['min_je_aufgabe']))} je Aufgabe.")
-            if c := r["vergleich"]:
-                z.append(f"<span class=muted>Zum Vergleich {e(aw.name(c['lauf']))}, im Netz statt auf der Box: {e(punkte(c['summe']))}.</span>")
-            if r["proben"] < 3:
-                z.append("<span class='klein muted'>Jede Aufgabe lief bisher nur einmal: ein Unterschied von ein, zwei Punkten kann Zufall sein.</span>")
-        mehr = (f"<p class=klein><a href='{e(link(base, 'lauf/' + quote(b['lauf']['id'])))}'>Alle Antworten von "
-                f"{e(aw.name(b['lauf']))} ansehen</a></p>") if b and r["genug"] else ""
-        out.append(f"<div class=card><p class=klein><b>{e(r['zweck'])}</b></p><p>{'<br>'.join(z)}</p>{mehr}</div>")
-    return ("<p class=muted>Für jeden Zweck das beste Modell, das auf der Box selbst läuft, gemessen an denselben Aufgaben.</p>"
-            + "".join(out))
+        b, c = r["best"], r["vergleich"]
+        wer = aw.name(b["lauf"]) if b else ""
+        z = (f"noch zu wenige Aufgaben ({r['aufgaben']} von {aw.MIN_AUFGABEN})" if not r["genug"] else "noch kein Modell der Box"
+             if not b else f"<a href='{e(link(base, 'lauf/' + quote(b['lauf']['id'])))}'><b>{e(wer)}</b></a> "
+             f"{round(aw.anteil(b) * 100)} % · {e(zeit(b['summe']['min_je_aufgabe']))}")
+        grau = f" <span class=muted>· {e(aw.name(c['lauf']))} {round(aw.anteil(c) * 100)} %</span>" if c else ""
+        out.append(f"<li><span class='klein muted'>{e(r['zweck'])}</span><br>{z}{grau}</li>")
+    return f"<p>Das beste Modell der Box je Zweck: Punkte und Zeit je Aufgabe; grau Claude zum Vergleich.</p><ul class=wofuer>{''.join(out)}</ul>"
 
 
 ZWECK_SATZ = {"haushalt": "Wie gut die Modelle als Sprachassistent im Haus antworten: Licht, Termine, Einkauf.",
@@ -259,8 +245,7 @@ ERKLAERUNG = ("Jede Aufgabe gibt 0 bis 1 Punkt; lief sie mehrmals, zählt der Du
               "Modell und Einstellung zählt der neueste fertige Test. Stark heißt: im Schnitt mindestens "
               f"{zahl(aw.STARK * 100)} % der Punkte bei dieser Art Aufgabe, schwach: unter {zahl(aw.SCHWACH * 100)} %. "
               "„–“ heißt: nicht gemessen, nie 0. Textbausteine (Tokens) sind die Stücke, in denen ein Modell liest und "
-              "schreibt, etwa ein Wort oder eine Silbe. „Schneller und fast so gut“ heißt: mindestens 90 % der Punkte in "
-              "höchstens 60 % der Zeit.")
+              "schreibt, etwa ein Wort oder eine Silbe.")
 
 
 def namen_html(laeufe: list[dict]) -> str:
@@ -274,24 +259,34 @@ def namen_html(laeufe: list[dict]) -> str:
             "fängt an, B übernimmt, wenn A abgibt.</dd></div></dl></details>")
 
 
-def uebersicht(laeufe: list[dict], j: dict, f: dict, base: str) -> str:
+def gerade_html(j: dict, base: str, knapp: bool) -> str:
+    """the live progress; on the overview only while a test runs (the script shows and hides it)"""
+    return (f"<section id=gerade{' hidden' if knapp and not j.get('laeuft') else ''}><h2>Gerade</h2><div class=card id=jetzt "
+            f"data-stand='{e(link(base, 'stand.json'))}'{' data-knapp' if knapp else ''}>{jetzt_html(j)}</div></section>")
+
+
+def uebersicht(laeufe: list[dict], j: dict, base: str) -> str:
     import kombiseite   # it borrows this module's words and numbers: imported here, not at the top
+    innen = ("<h1>Modelltest</h1><p class=muted>Welches Sprachmodell auf der Box wofür taugt: jedes bekommt dieselben "
+             "Aufgaben, die Box prüft die Antworten.</p>" + gerade_html(j, base, True)
+             + f"<h2 id=empfehlung>Welches Modell wofür</h2>{wofuer_html(aw.empfehlung(aw.vergleich(laeufe)), base)}"
+             + kombiseite.bilder_html(laeufe)
+             + f"<p class=weiter><a class=button href='{e(link(base, 'details'))}'>Alle Zahlen und Läufe</a></p>")
+    return rahmen("Modelltest", innen, base, link(base, "details"))
+
+
+def details(laeufe: list[dict], j: dict, f: dict, base: str) -> str:
+    import kombiseite
     alle = [x for x in laeufe if aw.passt(x, f.get("denken", ""), f.get("web", ""), f.get("modus", ""))]
     rang = aw.vergleich(alle, f.get("suite", ""))
     stark = aw.staerken(rang)
     ver = [v for v in aw.verlauf(alle) if not f.get("suite") or f["suite"] in v["suiten"]]
-    innen = (f"<h1>Modelltest</h1><p class=muted>Welches Sprachmodell auf der Box wofür taugt: jedes bekommt dieselben "
-             "Aufgaben, die Box prüft die Antworten und vergibt Punkte.</p>"
-             f"<h2 id=empfehlung>Welches Modell für mich?</h2>{empfehlung_html(aw.empfehlung(aw.vergleich(laeufe)), base)}"
-             + namen_html(laeufe)
-             + f"<h2>Gerade</h2><div class=card id=jetzt data-stand='{e(link(base, 'stand.json'))}' "
-             f"data-base='{e(base.rstrip('/'))}'>{jetzt_html(j)}</div>"
-             f"<h2>Alle Ergebnisse</h2><p class=muted>Ab hier zeigt die Seite, was zur Auswahl passt.</p>{filter_html(f, base)}"
-             + kombiseite.teile(alle, f.get("suite", ""))
+    innen = (f"<p><a href='{e(link(base, '/'))}'>← Übersicht</a></p><h1>Alle Zahlen und Läufe</h1>" + gerade_html(j, base, False)
+             + filter_html(f, base) + namen_html(laeufe) + kombiseite.zahlen_html(alle, f.get("suite", ""))
              + "".join(suite_html(s, v, stark, base) for s, v in rang.items())
              + f"<h2 id=verlauf>Alle Tests</h2>{verlauf_html(ver[:40], base, len(ver) > 40)}"
              f"<details><summary>Wie gezählt wird</summary><p class=klein>{e(ERKLAERUNG)}</p></details>")
-    return rahmen("Modelltest", innen, base)
+    return rahmen("Modelltest: alle Zahlen", innen, base)
 
 
 def lauf_seite(x: dict, base: str) -> str:
@@ -319,11 +314,13 @@ def filter_von(q: dict) -> dict:
 
 SKRIPT = r"""<script>
 (function(){
+var dz=document.body.dataset.details,h=decodeURIComponent(location.hash.slice(1));
+if(dz&&h&&!document.getElementById(h)){location.replace(dz+location.search+location.hash);return}
 document.querySelectorAll('[data-auto]').forEach(function(s){s.addEventListener('change',function(){
  var b=s.form.querySelector('button');b.textContent=b.dataset.laeuft;b.setAttribute('aria-busy','true');b.disabled=true;s.form.submit()})});
 document.querySelectorAll('form.filter').forEach(function(f){f.addEventListener('submit',function(){
  var b=f.querySelector('button');b.textContent=b.dataset.laeuft;b.setAttribute('aria-busy','true')})});
-var box=document.getElementById('jetzt');if(!box)return;
+var box=document.getElementById('jetzt');if(!box)return;var knapp='knapp' in box.dataset,teil=document.getElementById('gerade');
 var geladen=Date.now(),letzte=null,warLaufend=false;
 function el(t,txt,cls){var x=document.createElement(t);if(txt!=null)x.textContent=txt;if(cls)x.className=cls;return x}
 function dauer(ms){var s=Math.max(0,Math.round(ms/1000)),h=Math.floor(s/3600),m=Math.floor(s%3600/60);
@@ -352,7 +349,7 @@ function probe(x){
  p.appendChild(dl);if(x.fehler||x.was_fehlte.length)p.appendChild(el('p',x.fehler||x.was_fehlte.join(' · '),'klein muted'));
  return p}
 function zeichnen(j,fehler){
- box.replaceChildren();
+ box.replaceChildren();teil.hidden=knapp&&!(j&&j.laeuft)&&!warLaufend;
  if(j&&j.laeuft){
   warLaufend=true;
   var t=el('p');t.appendChild(el('b',j.modell));t.appendChild(el('br'));t.appendChild(el('span',j.bedingungen||'','klein muted'));box.appendChild(t);
@@ -365,7 +362,7 @@ function zeichnen(j,fehler){
   if(j&&j.ende&&ms(j.ende)>geladen-60000&&warLaufend){
    var b=el('button','Neue Ergebnisse anzeigen','button');b.addEventListener('click',function(){b.textContent='Lädt …';b.setAttribute('aria-busy','true');b.disabled=true;location.reload()});box.appendChild(b)}
  }
- if(j&&j.fertig&&j.fertig.length){
+ if(!knapp&&j&&j.fertig&&j.fertig.length){
   box.appendChild(el('p','Fertig: '+j.fertig.length+' Aufgaben, die neueste oben.','klein muted'));
   j.fertig.slice(0,j.laeuft?2:0).forEach(function(x){box.appendChild(probe(x))});
   var rest=j.fertig.slice(j.laeuft?2:0,60);

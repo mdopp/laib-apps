@@ -41,10 +41,8 @@ def _sicher(k: dict) -> str:
     return f"{zahl(k['sicher_richtig'])} bei richtigen, {zahl(k['sicher_falsch'])} bei falschen Antworten"
 
 
-def kalibrierung_html(ks: list[dict]) -> str:
-    if not ks:
-        return ("<div class=empty><b>Noch keine Antworten auf die Frage</b>Ab dem nächsten Test fragt die Box jedes Modell nach "
-                "jeder Aufgabe, wie sicher es ist und ob es die Aufgabe lieber abgeben würde.</div>")
+def karten_html(ks: list[dict]) -> str:
+    """the details page: how to read the map, then each model's 2×2"""
     karten = []
     for k in ks:
         ganz = k["behalten_richtig"] + k["abgegeben_richtig"]
@@ -57,26 +55,19 @@ def kalibrierung_html(ks: list[dict]) -> str:
                           ("Zeit je Antwort", f"{zahl(k['dauer_s'] / 60, 1)} min" if k["dauer_s"] is not None else FEHLT),
                           ("so sicher war es sich (0–100)", _sicher(k))))
                       + "</dl></div>")
-    return (f"<p>Gut ist oben links und grün: viele Punkte, gibt selten unnötig ab, behält Falsches selten.</p>"
-            f"<div class=card>{landkarte.bild(ks)}</div>"
-            + mehr("Wie man das Bild liest, und jedes Modell im Einzelnen", f"<p class=klein>{e(landkarte.LESEN)}</p>" + "".join(karten)))
+    return (f"<h2 id=modelle>Merkt ein Modell, wann es Hilfe braucht? Jedes Modell im Einzelnen</h2><p class=klein>"
+            f"{e(landkarte.LESEN)}</p>" + "".join(karten))
 
 
-def mehr(titel: str, innen: str) -> str:
-    """the details under a picture: text for those who want it"""
-    return f"<details class=mehr><summary>{e(titel)}</summary>{innen}</details>"
+LEER = ("<div class=empty><b>Noch keine Antworten auf die Frage</b>Ab dem nächsten Test fragt die Box jedes Modell nach jeder "
+        "Aufgabe, wie sicher es ist und ob es die Aufgabe lieber abgeben würde.</div>")
 
 
 def art_html(rows: list[dict]) -> str:
     if not rows:
         return ""
-    return ("<h3 id=art>Wie gut schätzt sich ein Modell ein – je nach Art der Aufgabe</h3><p>Je mehr Grün, desto öfter weiß das Modell, "
-            "ob es abgeben sollte. Rot ist gefährlich.</p><div class=card>" + bilder.je_art(rows, kb.GRUPPEN) + "</div>"
-            + mehr("Was die Farben genau heißen", "<p class=klein>Grün: es behielt eine richtige Lösung oder gab eine falsche ab. "
-                   "Rot: es behielt eine falsche Lösung und sagte nichts; das merkt niemand. Gelb: es gab eine richtige Lösung "
-                   "ab; das kostet nur Zeit. Rechnen, Code, Daten: Aufgaben mit einer prüfbaren Lösung. Im Netz nachschlagen: "
-                   "Fragen nach Aktuellem. Urteilen: Texte, Erklärungen und echte Fälle aus dem Haushalt. Nur die Modelle der "
-                   "Box, je einmal so, wie die Box sie im Alltag nutzt.</p>"))
+    return ("<h2 id=art>Wie gut schätzt sich ein Modell ein – je nach Art der Aufgabe</h2><p>Grün: weiß, ob es abgeben sollte. "
+            "Rot: behält Falsches und sagt nichts. Gelb: gibt unnötig ab.</p><div class=card>" + bilder.je_art(rows, kb.GRUPPEN) + "</div>")
 
 
 # --- 2. combinations ---------------------------------------------------------------
@@ -120,32 +111,27 @@ def paare_html(bild: dict) -> str:
     if not bild["modelle"]:
         return (f"<div class=card><p><b>Noch zu wenige Aufgaben.</b> Für das Bild müssen alle Modelle mindestens "
                 f"{kb.MIN_AUFGABEN} gleiche Aufgaben gelöst haben; bisher sind es {bild['n']}.</p></div>")
-    return (f"<p>Kreis: das Modell allein. Pfeil: wenn es abgibt, an {e(bild['helfer'])}. Grau: Claude, nur zum Vergleich. "
-            "„30 % ab → 80 %“: gibt 30 % der Aufgaben ab und kommt dann auf 80 % der Punkte. Gut ist oben links.</p>"
-            f"<div class=card>{bilder.paare(bild)}<p class='klein muted'>{bild['n']} Aufgaben, die alle Modelle gelöst "
+    return (f"<p>Kreis: das Modell allein, Pfeil: wenn es an {e(bild['helfer'])} abgibt, grau: Claude zum Vergleich. Gut ist oben "
+            f"links.</p><div class=card>{bilder.paare(bild)}<p class='klein muted'>{bild['n']} Aufgaben, die alle Modelle gelöst "
             "haben</p></div>")
 
 
 def kombination_html(r: dict) -> str:
+    """the details page: every pair, the real teams, how it is computed, per router kind"""
     kosten = (f"{zahl(r['kosten'], 0)} s, so lange dauerte ein Wechsel in den echten Tests typischerweise"
               if r["kosten_gemessen"] else f"{zahl(r['kosten'], 0)} s, geschätzt, noch kein Wechsel gemessen")
-    b = r["paarbild"]
-    return (paare_html(b)
-            + mehr("Wie man das Bild liest", "<p class=klein>Jedes Modell der Box fängt jede Aufgabe allein an (Kreis). Will es "
-                   f"abgeben, übernimmt {e(b['helfer'] or 'das stärkste Modell der Box')}; der Pfeil zeigt, wo das Paar dann "
-                   "landet: mehr Punkte, aber auch die Zeit des Helfers dazu. Ein Modell ohne Pfeil gibt nie ab. Je größer "
-                   "der Kreis, desto öfter sagt das Modell richtig, ob es abgeben sollte. Claude (grau) läuft im Netz und "
-                   "steht nur zum Vergleich da, nie als Helfer. Berechnet aus einzelnen Tests, nicht gemessen: im echten Team "
-                   "liest der Helfer, was das erste Modell schon getan hat.</p>")
-            + mehr("Alle Kombinationen", matrix_html(r["matrix"], r["empfehlung"])
-                   + "<h3>Teams, die wirklich zusammen getestet wurden</h3>" + routen_html(r["routen"])
-                   + (f"<p class='klein muted'>{r['vor_fix']} Tests vor dem 8.12. zählen hier nicht: damals bekam das erste "
-                      "Modell jede Aufgabe, egal welcher Art. Unten bei allen Tests stehen sie als „alter Verteiler“.</p>"
-                      if r["vor_fix"] else "")
-                   + "<p class=klein>So wird gerechnet: wo beide Modelle dieselbe Aufgabe gelöst haben, zählt das Ergebnis "
-                   "des ersten, wenn es behalten will, sonst das des zweiten. Die Zeit ist die des ersten, bei einer Abgabe "
-                   f"dazu der Wechsel ({e(kosten)}) und die Zeit des zweiten.</p>")
-            + mehr("Je Art des Verteilers: wer fängt an, wer hilft", je_art_html(r["je_art"])))
+    return ("<h2 id=paare>Alle Kombinationen</h2><p class=klein>„30 % ab → 80 %“ im Bild der Paare: das Modell gibt 30 % der "
+            "Aufgaben ab und kommt dann auf 80 % der Punkte; die Zeit des Helfers zählt dazu. Je größer der Kreis, desto öfter "
+            "sagt das Modell richtig, ob es abgeben sollte. Claude läuft im Netz und ist nie Helfer.</p>"
+            + matrix_html(r["matrix"], r["empfehlung"])
+            + "<h3>Teams, die wirklich zusammen getestet wurden</h3>" + routen_html(r["routen"])
+            + (f"<p class='klein muted'>{r['vor_fix']} Tests vor dem 8.12. zählen hier nicht: damals bekam das erste "
+               "Modell jede Aufgabe, egal welcher Art. Bei allen Tests stehen sie als „alter Verteiler“.</p>" if r["vor_fix"] else "")
+            + "<p class=klein>So wird gerechnet: wo beide Modelle dieselbe Aufgabe gelöst haben, zählt das Ergebnis "
+            "des ersten, wenn es behalten will, sonst das des zweiten. Die Zeit ist die des ersten, bei einer Abgabe "
+            f"dazu der Wechsel ({e(kosten)}) und die Zeit des zweiten. Berechnet, nicht gemessen: im echten Team liest der "
+            "Helfer, was das erste Modell schon getan hat.</p>"
+            + "<h3>Je Art des Verteilers: wer fängt an, wer hilft</h3>" + je_art_html(r["je_art"]))
 
 
 # --- 3. per kind --------------------------------------------------------------------
@@ -167,10 +153,16 @@ def je_art_html(arten: list[dict]) -> str:
             "dieselbe Reihenfolge wie oben.</p>")
 
 
-def teile(laeufe: list[dict], suite: str = "") -> str:
-    """the three parts for the overview: the map, the self-assessment per kind, the pairs"""
+def bilder_html(laeufe: list[dict]) -> str:
+    """the overview's three pictures, one line each: the map, the self-assessment per kind, the pairs"""
+    r = kb.auswerten(laeufe)
+    karte = (f"<p>Gut ist oben links und grün: viele Punkte, gibt selten unnötig ab, behält Falsches selten.</p><div class=card>"
+             f"{landkarte.bild(r['kalibrierung'])}</div>" if r["kalibrierung"] else LEER)
+    return (STIL + bilder.STIL + f"<h2 id=kalibrierung>Merkt ein Modell, wann es Hilfe braucht?</h2>{karte}"
+            + art_html(r["je_gruppe"]) + "<h2 id=kombination>Welches Paar schafft fast alles?</h2>" + paare_html(r["paarbild"]))
+
+
+def zahlen_html(laeufe: list[dict], suite: str = "") -> str:
+    """the details page's part: each model's 2×2 and every pair"""
     r = kb.auswerten(laeufe, suite)
-    return (STIL + bilder.STIL + "<h2 id=kalibrierung>Merkt ein Modell, wann es Hilfe braucht?</h2><p class=muted>Ein schnelles "
-            "Modell soll anfangen und nur abgeben, wenn es unsicher ist. Darum fragen wir es nach jeder Aufgabe, ob es abgeben "
-            "würde; seine Punkte ändert das nicht.</p>" + kalibrierung_html(r["kalibrierung"]) + art_html(r["je_gruppe"])
-            + "<h2 id=kombination>Welches Paar schafft fast alles?</h2>" + kombination_html(r))
+    return STIL + (karten_html(r["kalibrierung"]) if r["kalibrierung"] else LEER) + kombination_html(r)
