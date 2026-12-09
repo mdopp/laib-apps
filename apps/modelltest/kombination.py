@@ -435,25 +435,37 @@ def _anders(zs: dict) -> dict | None:
     return max((d for d in out if d["n"] >= MIN_AUFGABEN), key=lambda d: d["punkte"], default=None)   # never a small run
 
 
+KURZ = {"haushalt": "Haus", "schwer": "schwer", "real": "echt", "offen": "Netz"}
+
+
 def wofuer(laeufe: list[dict]) -> list[dict]:
-    """per use the box's best model as the box uses it every day, on the same tasks and numbers as the pairs picture,
-    with n; Claude beside it; a better run at another thinking level only as a second line (owner 2026-12-09)"""
-    out = []
+    """per use the box's best model as the box uses it every day, ranked only when it answered all the use's tasks at
+    today's versions (owner 2026-12-09); computed like the pairs picture; Claude beside it; a better run at another
+    thinking level only as a second line; the incomplete ones named with how far they are"""
+    out, heute = [], aw.versionen(laeufe)
     for suiten in ZWECKE:
+        basis = " + ".join(KURZ[s] for s in suiten)
         if suiten == ("haushalt",):   # the voice assistant: one setting, no self-assessment; the suite's own ranking
-            r = next((r for r in aw.empfehlung(aw.vergleich(laeufe)) if r["suite"] == "haushalt"), None)
-            if r:
-                eins = lambda z: z and {"name": aw.name(z["lauf"]), "punkte": aw.anteil(z), "zeit": z["summe"]["min_je_aufgabe"]}   # noqa: E731
-                out.append({"zweck": r["zweck"], "n": r["aufgaben"], "best": eins(r["best"]) if r["genug"] else None,
-                            "claude": eins(r["vergleich"]), "anders": None, "ohne": []})
+            rang = aw.vergleich(laeufe).get("haushalt", {}).get("rang") or []
+            eins = lambda z: {"name": aw.name(z["lauf"]), "punkte": aw.anteil(z), "zeit": z["summe"]["min_je_aufgabe"]}   # noqa: E731
+            voll = [z for z in rang if not z["teil"]]
+            if rang:
+                out.append({"zweck": aw.ZWECK["haushalt"], "basis": basis, "n": voll[0]["summe"]["von"] if voll else 0,
+                            "best": next((eins(z) for z in voll if not _claude(z["lauf"])), None),
+                            "claude": next((eins(z) for z in voll if _claude(z["lauf"])), None), "anders": None,
+                            "fehlt": [(aw.name(z["lauf"]), z["summe"]["von"], rang[0]["summe"]["von"]) for z in rang if z["teil"]]})
             continue
-        zs = zeilen(laeufe, suiten)
-        b = paarbild(zs)
-        if not any(z["proben"] for z in zs.values()):
-            continue
+        zs = {k: dict(z, proben={t: ps for t, ps in z["proben"].items() if heute.get(t[0]) == t[1]})
+              for k, z in zeilen(laeufe, suiten).items()}
+        alltag = [z for z in _alltag(zs) if any(x["weitergeben"] is not None for x in _alle(z))]
+        alle = set().union(*[_gemeinsam([z]) for z in alltag]) if alltag else set()
+        voll = {z["key"]: z for z in alltag if len(_gemeinsam([z])) == len(alle)}
+        b = paarbild(voll) if voll else {"modelle": [], "n": 0}
         haus, cl = [d for d in b["modelle"] if not d["claude"]], [d for d in b["modelle"] if d["claude"]]
         best = max(haus, key=lambda d: (round(d["punkte"], 3), -d["zeit"]), default=None)
         anders = _anders(zs)
-        out.append({"zweck": aw.ZWECK[suiten[0]], "n": b["n"], "best": best, "claude": max(cl, key=lambda d: d["punkte"], default=None),
-                    "anders": anders if best and anders and anders["punkte"] > best["punkte"] else None, "ohne": b["ohne"]})
+        out.append({"zweck": aw.ZWECK[suiten[0]], "basis": basis, "n": len(alle), "best": best if len(alle) >= MIN_AUFGABEN else None,
+                    "claude": max(cl, key=lambda d: d["punkte"], default=None),
+                    "anders": anders if best and anders and anders["punkte"] > best["punkte"] else None,
+                    "fehlt": [(z["name"], len(_gemeinsam([z])), len(alle)) for z in alltag if z["key"] not in voll and not _claude(z)]})
     return out

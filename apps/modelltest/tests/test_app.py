@@ -8,6 +8,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import auswertung as aw  # noqa: E402
 import kombination as kb  # noqa: E402
+import seite  # noqa: E402
 import server  # noqa: E402
 from speicher import Speicher  # noqa: E402
 
@@ -169,8 +170,6 @@ class Vergleich(Basis):
         self.assertEqual([z["lauf"]["modell"] for z in rang["aelter"]], ["alt"])
 
     def test_which_model_for_me(self):   # Ablauf A-4
-        emp = aw.empfehlung(aw.vergleich(self.laeufe()))[0]
-        self.assertEqual(emp["best"]["lauf"]["modell"], "gross")
         for x in self.laeufe():
             self.post("/api/lauf", x)
         _, html = self.get("/")
@@ -189,7 +188,7 @@ class Vergleich(Basis):
             self.post("/api/lauf", x)
         _, html = self.get("/")
         teil = html.split("id=empfehlung", 1)[1].split("</ul>", 1)[0]
-        self.assertIn("<b>GROSS</b> 90 % · 10,0 min · 10 Aufgaben", teil, "the thinking-high run is never the headline")
+        self.assertIn("<b>GROSS</b> 90 % · 10,0 min · 10 Aufgaben: schwer + echt", teil, "the thinking-high run is never the headline")
         self.assertIn("<span class=muted>· Claude Opus 100 %</span>", teil, "Claude grey beside it")
         self.assertIn("KLEIN · denkt gründlich nach: 100 % auf 10 Aufgaben, 5,0 min", teil, "a second line only")
         self.assertIn(">GROSS 90 %</tspan>", html, "the same number as in the pairs picture")
@@ -201,15 +200,18 @@ class Vergleich(Basis):
         rang = aw.vergleich(self.laeufe() + [teil])
         self.assertEqual([z["lauf"]["modell"] for z in rang["schwer"]["rang"]], ["gross", "klein", "mini", "teil"])
         self.assertTrue(rang["schwer"]["rang"][-1]["teil"])
-        emp = aw.empfehlung(rang)[0]
-        self.assertEqual(emp["best"]["lauf"]["modell"], "gross")
 
-    def test_the_answer_is_the_boxs_own_model_not_claude(self):   # owner 2026-12-09
-        c = lauf("20261208-100000-claude-agent", "claude-opus", [aufgabe("schwer", "x", 1.0)])
-        b = lauf("20261208-110000-b-agent", "b", [aufgabe("schwer", "x", 0.5)])
-        emp = aw.empfehlung(aw.vergleich([c, b]))[0]
-        self.assertEqual((emp["best"]["lauf"]["modell"], emp["vergleich"]["lauf"]["modell"]), ("b", "claude-opus"))
-        self.assertFalse(emp["genug"])
+    def test_only_a_model_with_all_tasks_is_ranked_the_others_are_named(self):   # owner 2026-12-09
+        ids, k = [str(i) for i in range(10)], {"kalibrierung": {"sicher": 80, "weitergeben": False}}
+        laeufe = [lauf("20261208-100000-gross-agent", "gross", [aufgabe("schwer", i, 0.9, **k) for i in ids]),
+                  lauf("20261208-110000-klein-agent", "klein", [aufgabe("schwer", i, 1.0, **k) for i in ids[:9]]),
+                  lauf("20261208-120000-claude-opus-agent", "claude-opus", [aufgabe("schwer", i, 1.0, **k) for i in ids])]
+        r = kb.wofuer(laeufe)[0]
+        self.assertEqual((r["best"]["name"], r["n"], r["claude"]["name"]), ("GROSS", 10, "Claude Opus"))
+        self.assertEqual(r["fehlt"], [("KLEIN", 9, 10)], "9 of 10: not ranked, however good")
+        teil = seite.wofuer_html([r])
+        self.assertIn("<b>GROSS</b> 90 % · 2,0 min · 10 Aufgaben: schwer + echt", teil)
+        self.assertIn("noch nicht vollständig: KLEIN (9 von 10)", teil)
 
     def test_strengths_and_weaknesses_by_kind(self):   # Ablauf A-4
         st = aw.staerken(aw.vergleich(self.laeufe()))

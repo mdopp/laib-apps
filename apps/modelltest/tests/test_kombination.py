@@ -172,7 +172,7 @@ class Seite(unittest.TestCase):
         self.daten()
         html = self.seite()
         for teil in ("Welches Modell wofür", "Farbe: behielt Falsches, ohne etwas zu sagen", "Wie gut schätzt sich ein Modell ein – je nach Art der Aufgabe", "Rechnen, Code, Daten",
-                     "Kreis: das Modell allein", "10 Aufgaben, die alle Modelle gelöst haben", "Alle Zahlen und Läufe",
+                     "Kreis: das Modell allein", "Grundlage: alle Arten, 10 gleiche Aufgaben", "Alle Zahlen und Läufe",
                      "data-details='/modelltest/details'"):
             self.assertIn(teil, html)
         for weg in ("<form", "gab ab – unnötig", "Alle Kombinationen", "id=verlauf", "Was die Modellnamen bedeuten",
