@@ -78,6 +78,8 @@ class App:
             return self.annehmen(p, kopf, koerper)
         if methode == "DELETE" and p.startswith("/api/lauf/"):
             return self.loeschen(unquote(p[len("/api/lauf/"):]), kopf)
+        if methode == "GET" and p == "/api/laeufe":
+            return self.schluessel_falsch(kopf) or (200, "application/json", json.dumps(self.speicher.liste()).encode())
         return None
 
     def schluessel_falsch(self, kopf) -> tuple[int, str, bytes] | None:
