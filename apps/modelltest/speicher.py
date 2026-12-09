@@ -16,6 +16,9 @@ class Speicher:
                         "inhalt TEXT NOT NULL, empfangen REAL NOT NULL)")
         self.db.execute("CREATE TABLE IF NOT EXISTS stand (nr INTEGER PRIMARY KEY CHECK (nr = 1), inhalt TEXT NOT NULL, "
                         "empfangen REAL NOT NULL)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS plan (nr INTEGER PRIMARY KEY AUTOINCREMENT, inhalt TEXT NOT NULL, "
+                        "status TEXT NOT NULL, lauf TEXT, satz TEXT, angelegt REAL NOT NULL, geaendert REAL NOT NULL)")
+        self.db.execute("CREATE TABLE IF NOT EXISTS merk (k TEXT PRIMARY KEY, inhalt TEXT NOT NULL, empfangen REAL NOT NULL)")
         self.lock = threading.Lock()
         self.version = 0          # rises with every write: the page's numbers are computed again only then
         self._cache: tuple[int, list[dict]] | None = None
@@ -64,4 +67,40 @@ class Speicher:
         """what runs now, and when the Werkstatt said so"""
         with self.lock:
             r = self.db.execute("SELECT inhalt, empfangen FROM stand WHERE nr = 1").fetchone()
+        return (json.loads(r[0]), r[1]) if r else (None, None)
+
+    # --- the owner's plan (2026-12-09): the tests he queued, and how each ended ---------------------
+
+    def planen(self, eintraege: list[dict]):
+        jetzt = time.time()
+        with self.lock:
+            for x in eintraege:
+                self.db.execute("INSERT INTO plan (inhalt, status, angelegt, geaendert) VALUES (?, 'geplant', ?, ?)",
+                                (json.dumps(x, ensure_ascii=False), jetzt, jetzt))
+
+    def plan(self) -> list[dict]:
+        """every item, oldest first: its content, nr, status, run, sentence and times"""
+        with self.lock:
+            rows = self.db.execute("SELECT nr, inhalt, status, lauf, satz, angelegt, geaendert FROM plan ORDER BY nr").fetchall()
+        return [dict(json.loads(i), nr=n, status=st, lauf=lf, satz=sz, angelegt=a, geaendert=g) for n, i, st, lf, sz, a, g in rows]
+
+    def plan_melden(self, nr: int, status: str, lauf: str | None, satz: str | None) -> bool:
+        with self.lock:
+            return self.db.execute("UPDATE plan SET status=?, lauf=COALESCE(?, lauf), satz=?, geaendert=? WHERE nr=?",
+                                   (status, lauf, satz, time.time(), nr)).rowcount > 0
+
+    def plan_entfernen(self, nr: int) -> bool:
+        """only what has not started"""
+        with self.lock:
+            return self.db.execute("DELETE FROM plan WHERE nr=? AND status='geplant'", (nr,)).rowcount > 0
+
+    def merken(self, k: str, wert):
+        with self.lock:
+            self.db.execute("INSERT INTO merk (k, inhalt, empfangen) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET "
+                            "inhalt=excluded.inhalt, empfangen=excluded.empfangen", (k, json.dumps(wert, ensure_ascii=False), time.time()))
+
+    def gemerkt(self, k: str) -> tuple:
+        """(the value, when) or (None, None)"""
+        with self.lock:
+            r = self.db.execute("SELECT inhalt, empfangen FROM merk WHERE k=?", (k,)).fetchone()
         return (json.loads(r[0]), r[1]) if r else (None, None)

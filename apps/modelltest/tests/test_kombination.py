@@ -311,6 +311,49 @@ class Bilder(unittest.TestCase):
                                         for a, b, c, f in re.findall(r"<line class=leit x1='([\d.]+)' y1='([\d.]+)' x2='([\d.]+)' "
                                                                      r"y2='([\d.]+)'", svg)), name)
 
+    def test_with_ten_models_and_more_the_best_four_and_claude_are_named_a_chip_names_any_other(self):   # owner 2026-12-09
+        ids = [str(i) for i in range(12)]
+        laeufe = [lauf(f"20261209-08{i:02d}00-m{i}", f"m{i}", [karte(t, 0.3 + i * 0.05, False, 80, 60 + i * 10) for t in ids])
+                  for i in range(12)] + [lauf("20261209-100000-claude-opus", "claude-opus", [karte(t, 1.0, True, 50, 30) for t in ids])]
+        svg = bilder.paare(kb.paarbild(kb.zeilen(laeufe)))
+        self.assertEqual(sorted(re.findall(r"<g class='m an' data-m='([^']+)'><g class=lab>", svg)), ["M10", "M11", "M8", "M9"])
+        self.assertEqual(len(re.findall(r"<g class='m' data-m='[^']+'><g class=lab>", svg)), 8, "the others' labels, hidden")
+        self.assertEqual(svg.count("class=chip "), 13)
+        self.assertIn("data-m='Claude Opus' aria-pressed=true", svg)
+        self.assertIn("data-m='M0' aria-pressed=false", svg)
+
+    def ladder(self, lid, modell, step1, ende):
+        ts = []
+        for i in range(12):
+            t = karte(str(i), ende, False, 90, 200)
+            t["leiter"] = {"ende": 3, "schritte": [{"schritt": 1, "punkte": step1, "zeit_s": 60}, {"schritt": 2}, {"schritt": 3}]}
+            ts.append(t)
+        return lauf(lid, modell, ts, denken="aus", preset={"id": "klein", "short": "Klein", "hash": "h-klein"})
+
+    def test_a_ladder_is_a_line_from_its_first_step_dashed_in_one_model_solid_to_another(self):   # owner 2026-12-09
+        ids = [str(i) for i in range(12)]
+        basis = [lauf("20261209-080000-klein", "klein", [karte(i, 0.5, False, 80, 60) for i in ids]),
+                 lauf("20261209-090000-qwen4-q4", "qwen4-q4", [karte(i, 1.0, False, 90, 300) for i in ids])]
+        gleich = self.ladder("20261209-120000-leiter-klein", "leiter:klein", 0.5, 0.75)
+        anders = self.ladder("20261209-130000-leiter-klein-q4", "leiter:klein>qwen4-q4", 0.5, 1.0)
+        r = kb.auswerten(basis + [gleich, anders])
+        b = r["paarbild"]
+        self.assertNotIn("Leiter: Klein", [d["name"] for d in b["modelle"]], "a ladder is no model of its own")
+        self.assertFalse([k for k in r["kalibrierung"] if k["name"].startswith("Leiter")])
+        ls = {(x["gleich"], x["pruefer"]): x for x in b["leitern"]}
+        self.assertEqual(ls[(True, "Klein")]["von"], {"zeit": 1.0, "punkte": 0.5})
+        self.assertEqual(ls[(True, "Klein")]["nach"], {"zeit": 200 / 60, "punkte": 0.75})
+        self.assertEqual(ls[(False, "Qwen 4 Q4")]["nach"]["punkte"], 1.0)
+        svg = bilder.paare(b)
+        self.assertEqual(svg.count("class='pfeil leiter'"), 1, "the same model: dashed")
+        self.assertEqual(svg.count("<circle class=start"), 2)
+        self.assertIn("mit Prüfung durch Qwen 4 Q4: 100 %", svg)
+        self.assertEqual(aw.modell_name("leiter:klein>qwen4-q4", {"short": "Klein"}), "Leiter: Klein, prüft Qwen 4 Q4")
+        self.assertEqual(aw.name(gleich), "Leiter: Klein")
+        half = self.ladder("20261209-140000-leiter-halb", "leiter:klein", 0.5, 0.75)
+        half["aufgaben"] = half["aufgaben"][:5]
+        self.assertEqual(len(kb.auswerten(basis + [half])["paarbild"]["leitern"]), 0, "only a ladder over every common task")
+
     def test_a_model_new_to_the_test_waits_not_the_picture(self):   # 2026-12-09: one run of 3 tasks hid it
         neu = lauf("20261209-110000-neu", "neu", [karte(i, 1.0, False, 90, 60) for i in "012"])
         zs = self.rows()

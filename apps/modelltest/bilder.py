@@ -7,6 +7,8 @@ import math
 from seite import e, zahl
 
 ROT_AB = 0.55                       # „behält Falsches“ from here on is fully red
+BESCHRIFTET = 4                     # with ten models and more only the best four box models and Claude are named
+                                    # in the picture; a chip below names and stresses any other (owner 2026-12-09)
 ZEILE, ZEICHEN = 12.5, 5.3          # a label line's height and a character's width at 10.5 in the viewBox
 
 
@@ -97,6 +99,23 @@ def _text(x: float, y: float, zeilen: list[str], klasse: str = "pl") -> str:
     return out + "".join(f"<tspan x='{x + 2:.1f}' dy='{ZEILE:.1f}'>{e(z)}</tspan>" for z in zeilen[1:]) + "</text>"
 
 
+def oben(ms: list[dict], schluessel: str = "punkte") -> set:
+    """the names the picture names at first: the best BESCHRIFTET box models, and Claude"""
+    haus = sorted((d for d in ms if not d["claude"] and d.get(schluessel) is not None), key=lambda d: -d[schluessel])
+    return {d["name"] for d in haus[:BESCHRIFTET]} | {d["name"] for d in ms if d["claude"]}
+
+
+def chips(namen: list[str], an: set) -> str:
+    """one button per model: pressed, its picture's mark is named and stressed (the page's script toggles it)"""
+    return ("<div class=chips role=group aria-label='Modelle im Bild benennen'>" + "".join(
+        f"<button type=button class=chip data-m='{e(n)}' aria-pressed={'true' if n in an else 'false'}>{e(n)}</button>"
+        for n in dict.fromkeys(namen)) + "</div>")
+
+
+def gruppe(name: str, an: set, innen: str) -> str:
+    return f"<g class='m{' an' if name in an else ''}' data-m='{e(name)}'>{innen}</g>" if innen else ""
+
+
 STIL = """<style>
 .bild text{fill:var(--muted);font-size:10px}.bild .pl{fill:var(--ink);font-size:10.5px}.bild .ax{stroke:var(--line)}
 .bild .kreis{fill-opacity:.85;stroke:var(--ink);stroke-width:.8}.bild .ref{fill:var(--faint);stroke:var(--muted)}
@@ -106,6 +125,11 @@ STIL = """<style>
 .legende{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);font-size:var(--text-s);color:var(--muted);margin:var(--space-1) 0}
 .legende i{display:inline-block;width:.9em;height:.9em;border-radius:2px;margin-right:.35em;vertical-align:-.1em}.legende .g{background:var(--ok)}
 .legende .r{background:var(--bad)}.legende .w{background:var(--warn)}
+.bild .m .lab{display:none}.bild .m.an .lab{display:inline}.bild .m .kreis,.bild .m .lk{fill-opacity:.4;stroke-width:.5}
+.bild .m.an .kreis,.bild .m.an .lk{fill-opacity:.9;stroke-width:2}.bild .leiter{stroke-dasharray:4 3}.bild .start{fill:var(--card);stroke:var(--ink)}
+.chips{display:flex;flex-wrap:wrap;gap:var(--space-1);margin:var(--space-2) 0 0}
+.chip{min-height:2.25rem;padding:0 var(--space-2);border-radius:999px;border:1px solid var(--edge);background:var(--card);color:var(--muted);
+ font:inherit;font-size:var(--text-s);cursor:pointer}.chip[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--ink)}
 </style>"""
 
 
@@ -162,45 +186,66 @@ def _zeile2(d: dict, helfer: str | None) -> str:
     return "der Helfer" if d["name"] == helfer else "gibt nie ab"
 
 
+def _pfeil(sx: float, sy: float, tx: float, ty: float, r: float, klasse: str) -> tuple[str, list]:
+    laenge = math.hypot(tx - sx, ty - sy) or 1
+    sx, sy = sx + (tx - sx) * r / laenge, sy + (ty - sy) * r / laenge
+    return (f"<line class='{klasse}' x1='{sx:.1f}' y1='{sy:.1f}' x2='{tx:.1f}' y2='{ty:.1f}' marker-end='url(#spitze)'/>",
+            strecke(sx, sy, tx, ty))
+
+
 def paare(bild: dict) -> str:
-    ms = bild["modelle"]
-    roh = max([0.5] + [d["zeit"] for d in ms] + [d["mit"]["zeit"] for d in ms if d["mit"]])
+    """the pairs; with ten models and more only the best four and Claude named, a chip names any other. A ladder
+    (bild["leitern"]) runs from its first step's ring to where it ended: dashed in one model, solid to another"""
+    ms, ls = bild["modelle"], bild.get("leitern") or []
+    roh = max([0.5] + [d["zeit"] for d in ms] + [d["mit"]["zeit"] for d in ms if d["mit"]]
+              + [x[k]["zeit"] for x in ls for k in ("von", "nach")])
     x_max = math.ceil(roh / schritt(roh)) * schritt(roh)
     px = lambda v: L + v / x_max * PB              # noqa: E731
     py = lambda v: OBEN + (1 - v) * PH             # noqa: E731
     rahmen = (L + 1, 2, PB - 1, PH + OBEN - 2)   # a label may stand above the 100 line
+    an = oben(ms)
     teile = _achsen(x_max) + ["<defs><marker id=spitze viewBox='0 0 8 8' refX='7' refY='4' markerWidth='7' markerHeight='7' "
                               "orient=auto><path class=spitze d='M0,0 L8,4 L0,8 z'/></marker></defs>"]
-    belegt = []
+    belegt, linien = [], {}
     for d in ms:
         d["cx"], d["cy"], d["r"] = px(d["zeit"]), py(d["punkte"]), 5 if d["claude"] else _radius(d["richtig"])
         belegt.append((d["cx"] - d["r"], d["cy"] - d["r"], 2 * d["r"], 2 * d["r"]))
         if d["mit"]:
-            tx, ty = px(d["mit"]["zeit"]), py(d["mit"]["punkte"])
-            laenge = math.hypot(tx - d["cx"], ty - d["cy"]) or 1
-            sx, sy = d["cx"] + (tx - d["cx"]) * d["r"] / laenge, d["cy"] + (ty - d["cy"]) * d["r"] / laenge
-            teile.append(f"<line class=pfeil x1='{sx:.1f}' y1='{sy:.1f}' x2='{tx:.1f}' y2='{ty:.1f}' marker-end='url(#spitze)'/>")
-            belegt += strecke(sx, sy, tx, ty)
-    for d in sorted(ms, key=lambda d: -d["r"]):
-        teile.append(f"<circle class='{'ref' if d['claude'] else 'kreis'}' cx='{d['cx']:.1f}' cy='{d['cy']:.1f}' r='{d['r']:.1f}'"
-                     + ("" if d["claude"] else f" style='fill:{farbe(d['verpasst'])}'") + ">"
-                     f"<title>{e(d['name'])}: {round(d['punkte'] * 100)} % allein, {zahl(d['zeit'], 1)} min, schätzt sich "
-                     f"{round(d['richtig'] * 100)} % richtig ein</title></circle>")
-    alle = ms   # Claude's dots are named in the legend, not in the plane, but no label may sit nearer them
-    for d in ms:
+            svg, boxen = _pfeil(d["cx"], d["cy"], px(d["mit"]["zeit"]), py(d["mit"]["punkte"]), d["r"], "pfeil")
+            linien[d["name"]] = svg
+            belegt += boxen
+    for x in ls:
+        sx, sy = px(x["von"]["zeit"]), py(x["von"]["punkte"])
+        svg, boxen = _pfeil(sx, sy, px(x["nach"]["zeit"]), py(x["nach"]["punkte"]), 4, "pfeil" + (" leiter" if x["gleich"] else ""))
+        linien[x["name"]] = linien.get(x["name"], "") + svg + (
+            f"<circle class=start cx='{sx:.1f}' cy='{sy:.1f}' r='4'><title>{e(x['name'])} ohne Nachdenken: "
+            f"{round(x['von']['punkte'] * 100)} %; mit Prüfung durch {e(x['pruefer'])}: {round(x['nach']['punkte'] * 100)} %</title></circle>")
+        belegt += boxen + [(sx - 4, sy - 4, 8, 8)]
+    namen = [d["name"] for d in sorted(ms, key=lambda d: -d["punkte"])] + [x["name"] for x in ls]
+    for n in dict.fromkeys(namen):
+        teile.append(gruppe(n, an, linien.get(n, "") + "".join(
+            f"<circle class='{'ref' if d['claude'] else 'kreis'}' cx='{d['cx']:.1f}' cy='{d['cy']:.1f}' r='{d['r']:.1f}'"
+            + ("" if d["claude"] else f" style='fill:{farbe(d['verpasst'])}'") + ">"
+            f"<title>{e(d['name'])}: {round(d['punkte'] * 100)} % allein, {zahl(d['zeit'], 1)} min, schätzt sich "
+            f"{round(d['richtig'] * 100)} % richtig ein</title></circle>" for d in ms if d["name"] == n)))
+    for d in ms:   # Claude's dots are named in the legend, not in the plane, but no label may sit nearer them
         d["zeilen"] = [] if d["claude"] else [f"{d['name']} {round(d['punkte'] * 100)} %", _zeile2(d, bild["helfer"])]
     marken = [{"cx": d["cx"], "cy": d["cy"], "r": d["r"], "w": _breite(d["zeilen"]) if d["zeilen"] else 0,
                "h": len(d["zeilen"]) * ZEILE} for d in ms]
-    for i, (x, y, nah) in setzen(marken, belegt, rahmen).items():
+    plaetze = setzen([dict(m, w=m["w"] if d["name"] in an else 0) for m, d in zip(marken, ms, strict=True)], belegt, rahmen)
+    plaetze.update(setzen([dict(m, w=0 if d["name"] in an else m["w"]) for m, d in zip(marken, ms, strict=True)], belegt, rahmen))
+    for i, (x, y, nah) in plaetze.items():
         d, w, h = ms[i], marken[i]["w"], marken[i]["h"]
+        leit = ""
         if not nah:   # from the circle's edge to the label's nearest point
             ex, ey = min(max(d["cx"], x), x + w), min(max(d["cy"], y), y + h)
             f = d["r"] / (math.hypot(ex - d["cx"], ey - d["cy"]) or 1)
-            teile.append(f"<line class=leit x1='{d['cx'] + (ex - d['cx']) * f:.1f}' y1='{d['cy'] + (ey - d['cy']) * f:.1f}' "
-                         f"x2='{ex:.1f}' y2='{ey:.1f}'/>")
-        teile.append(_text(x, y, d["zeilen"]))
-    teile.append(_groessen(", ".join(f"{d['name']} {round(d['punkte'] * 100)} %" for d in alle if d["claude"])))
-    return (f"<svg class='sv bild' viewBox='0 0 {B} {H}' role=img aria-label='Paare: Punkte gegen Zeit'>{''.join(teile)}</svg>")
+            leit = (f"<line class=leit x1='{d['cx'] + (ex - d['cx']) * f:.1f}' y1='{d['cy'] + (ey - d['cy']) * f:.1f}' "
+                    f"x2='{ex:.1f}' y2='{ey:.1f}'/>")
+        teile.append(gruppe(d["name"], an, f"<g class=lab>{leit}{_text(x, y, d['zeilen'])}</g>"))
+    teile.append(_groessen(", ".join(f"{d['name']} {round(d['punkte'] * 100)} %" for d in ms if d["claude"])))
+    return (f"<div class=figur><svg class='sv bild' viewBox='0 0 {B} {H}' role=img aria-label='Paare: Punkte gegen Zeit'>"
+            f"{''.join(teile)}</svg>{chips(namen, an)}</div>")
 
 
 # --- 2. self-assessment per kind ---------------------------------------------------------

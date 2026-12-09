@@ -259,3 +259,85 @@ class Verlauf(Basis):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Planen(Basis):
+    """the owner's queue (2026-12-09): choose models and the kind of run, „Planen“; the Werkstatt takes it at night"""
+
+    def form(self, text, geheim=GEHEIM, herkunft="same-origin"):
+        k = Kopf({server.PROXY_HEADER: geheim, "Content-Type": "application/x-www-form-urlencoded"})
+        if herkunft:
+            k["Sec-Fetch-Site"] = herkunft
+        return self.app.antwort("POST", "/planen", k, text.encode())
+
+    def setUp(self):
+        super().setUp()
+        self.post("/api/lauf", lauf("20261208-204508-qwen4-q4-agent", "qwen4-q4", [aufgabe("schwer", "csv", 1.0)]))
+        self.post("/api/lauf", lauf("20261208-214508-claude-opus-agent", "claude-opus", [aufgabe("schwer", "csv", 1.0)]))
+
+    def test_the_page_offers_the_box_models_and_says_when_the_werkstatt_takes_the_list(self):
+        self.assertEqual(self.post("/api/modelle", {"modelle": [{"id": "bonsai-27b", "label": "Bonsai 27B (Test)"},
+                                                                {"id": "haus-m", "short": "Haus", "household": True}]})[0], 200)
+        st, html = self.get("/planen")
+        self.assertEqual(st, 200)
+        for m in ("value='qwen4-q4'", "value='bonsai-27b'", "Bonsai 27B", "das Modell des Haushalts"):
+            self.assertIn(m, html)
+        self.assertNotIn("value='claude-opus'", html, "a ladder runs on the box only")
+        self.assertIn("ab dem nächsten Werkstatt-Update abgearbeitet", html)
+        self.assertIn("Durchgang 1: Leiter im selben Modell", html)
+        self.assertEqual(self.get("/planen", geheim=None)[0], 403)
+        st, html = self.get("/")
+        self.assertIn("/modelltest/planen", html)
+
+    def test_planen_queues_one_item_per_model_and_the_werkstatt_takes_them(self):
+        st, typ, body = self.form("modell=qwen4-q4&modell=qwen4-q4&art=leiter&suite=schwer&wiederholungen=1&planen=1")
+        self.assertEqual((st, body), (303, b"/modelltest/planen?neu=1"))
+        self.post("/api/modelle", {"modelle": [{"id": "bonsai-27b"}]})
+        st, _, _ = self.form("modell=bonsai-27b&art=leiter_pruefer&pruefer=qwen4-q4&suite=real&wiederholungen=2")
+        self.assertEqual(st, 303)
+        self.assertIn("1 Test geplant.", self.get("/planen?neu=1")[1])
+        st, _, body = self.app.antwort("GET", "/api/plan", Kopf({"Authorization": "Bearer " + KEY}), b"")
+        plan = json.loads(body)["plan"]
+        self.assertEqual([(x["nr"], x["modell"], x["art"], x["pruefer"], x["suite"], x["wiederholungen"], x["status"]) for x in plan],
+                         [(1, "qwen4-q4", "leiter", None, "schwer", 1, "geplant"), (2, "bonsai-27b", "leiter_pruefer", "qwen4-q4", "real", 2, "geplant")])
+        html = self.get("/planen")[1]
+        self.assertIn("Zuletzt nachgesehen", html)
+        self.assertNotIn("ab dem nächsten Werkstatt-Update", html)
+        self.assertIn("Durchgang 2: Leiter mit Prüfer, prüft Qwen 4 Q4", html)
+        self.assertEqual(self.app.antwort("GET", "/api/plan", Kopf(), b"")[0], 401)
+
+    def test_each_item_shows_waiting_running_with_its_task_done_or_failed(self):
+        self.form("modell=qwen4-q4&art=einfach&suite=schwer&wiederholungen=1")
+        self.form("modell=qwen4-q4&art=leiter&suite=offen&wiederholungen=1")
+        self.form("modell=qwen4-q4&art=leiter&suite=real&wiederholungen=1")
+        self.assertEqual(self.post("/api/plan/1", {"status": "laeuft"})[0], 200)
+        self.post("/api/fortschritt", {"laeuft": True, "plan": 1, "n": 3, "von": 13, "modell": "Qwen 4 Q4"})
+        html = self.get("/planen")[1]
+        self.assertIn("läuft: Aufgabe 3 von 13", html)
+        self.assertIn("Herausnehmen", html)
+        self.post("/api/plan/1", {"status": "fertig", "lauf": "20261208-204508-qwen4-q4-agent", "satz": None})
+        self.post("/api/plan/2", {"status": "fehler", "satz": "Die Grafikkarte ist belegt: bote"})
+        html = self.get("/planen")[1]
+        self.assertIn("/modelltest/lauf/20261208-204508-qwen4-q4-agent'>Ergebnis", html)
+        self.assertIn("Die Grafikkarte ist belegt: bote", html)
+        self.assertEqual(self.post("/api/plan/9", {"status": "fertig"})[0], 404)
+        self.assertEqual(self.post("/api/plan/1", {"status": "gelöscht"})[0], 422)
+        self.assertEqual(self.post("/api/plan/1", {"status": "fertig", "lauf": "../x"})[0], 422)
+        self.assertEqual(self.form("weg=1")[0], 303)   # done: stays
+        self.assertEqual(self.form("weg=3")[0], 303)   # waiting: out
+        self.assertEqual([x["nr"] for x in self.speicher.plan()], [1, 2])
+
+    def test_a_wrong_form_says_why_and_another_site_cannot_plan(self):
+        st, _, body = self.form("art=leiter&suite=schwer&wiederholungen=1")
+        self.assertEqual(st, 400)
+        self.assertIn("Wähle mindestens ein Modell.", body.decode())
+        self.assertIn("Wähle für Durchgang 2", self.form("modell=qwen4-q4&art=leiter_pruefer&suite=schwer&wiederholungen=1")[2].decode())
+        self.assertEqual(self.form("modell=claude-opus&art=leiter&suite=schwer&wiederholungen=1")[0], 400, "not offered, not taken")
+        self.assertEqual(self.form("modell=qwen4-q4&art=x&suite=schwer&wiederholungen=1")[0], 400)
+        self.assertEqual(self.form("modell=qwen4-q4&art=leiter&suite=schwer&wiederholungen=9")[0], 400)
+        self.assertEqual(self.form("modell=qwen4-q4&art=leiter&suite=schwer", herkunft="cross-site")[0], 403)
+        self.assertEqual(self.form("modell=qwen4-q4&art=leiter&suite=schwer", geheim="falsch")[0], 403)
+        k = Kopf({server.PROXY_HEADER: GEHEIM, "Origin": "https://evil.example", "Host": "apps.example"})
+        self.assertEqual(self.app.antwort("POST", "/planen", k, b"modell=qwen4-q4")[0], 403)
+        self.assertEqual(self.speicher.plan(), [])
+        self.assertEqual(self.app.antwort("POST", "/details", Kopf({server.PROXY_HEADER: GEHEIM}), b"")[0], 405)

@@ -2,7 +2,7 @@
 # Python's standard library only (http.server, sqlite3): the code it reuses is the model test's, which is Python.
 FROM docker.io/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
 WORKDIR /app
-COPY server.py speicher.py auswertung.py seite.py kombination.py kombiseite.py landkarte.py bilder.py gestaltung.css ./
+COPY server.py speicher.py auswertung.py seite.py kombination.py kombiseite.py landkarte.py bilder.py planen.py gestaltung.css ./
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 USER 65532:65532
 EXPOSE 8080

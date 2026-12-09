@@ -17,6 +17,9 @@ DICHT = [k("Qwen 3.6", .84, 0, .28, 57), k("Qwen 4 Q3", .88, 0, .23, 109, n=13),
          k("Claude Opus", .95, .24, .08, 17, claude=True), k("Claude Sonnet", .94, .5, .04, 12, claude=True)]
 
 
+ALLE = {d["name"] for d in DICHT}
+
+
 class Landkarte(unittest.TestCase):
     def test_both_axes_run_from_0_to_100(self):
         svg = lk.bild(DICHT)
@@ -42,7 +45,7 @@ class Landkarte(unittest.TestCase):
     def test_labels_never_overlap_each_other_or_leave_the_plane(self):
         belegt = []
         lk._claude(DICHT, belegt)
-        lk._blasen(DICHT, belegt)
+        lk._blasen(DICHT, belegt, ALLE)
         boxen = belegt[len(belegt) - 6:]
         for i, (x, y, w, h) in enumerate(boxen):
             self.assertGreaterEqual(x, lk.L)
@@ -68,7 +71,7 @@ class Landkarte(unittest.TestCase):
     def test_labels_follow_their_bubbles_top_to_bottom_so_no_lines_cross(self):
         belegt = []
         lk._claude(DICHT, belegt)
-        svg = "".join(lk._blasen(DICHT, belegt))
+        svg = "".join(lk._blasen(DICHT, belegt, ALLE))
         namen = re.findall(r"<tspan font-weight='600'>([^<]+)</tspan>", svg)
         self.assertEqual(namen[0], "Qwen 4 Q3 (13 Aufg.)")
         self.assertEqual(namen[-1], "Gemma 4 12B (20 Aufg.)")
@@ -76,8 +79,21 @@ class Landkarte(unittest.TestCase):
     def test_many_models_stay_inside_the_plane(self):
         viele = [k(f"M{i}", .1 + i * .06, 0, .1) for i in range(14)]
         belegt = []
-        lk._blasen(viele, belegt)
+        lk._blasen(viele, belegt, {d["name"] for d in viele})
         self.assertLessEqual(max(y + h for x, y, w, h in belegt[-14:]), lk.OBEN + lk.PH + .01)
+
+    def test_with_many_models_the_best_four_are_named_and_a_chip_names_any_other(self):   # owner 2026-12-09
+        viele = [k(f"M{i}", .1 + i * .06, 0, .1) for i in range(14)] + [k("Claude Opus", .95, .2, .05, claude=True)]
+        svg = lk.bild(viele)
+        an = re.findall(r"<g class='m an' data-m='([^']+)'><g class=lab>", svg)
+        self.assertEqual(sorted(an), ["M10", "M11", "M12", "M13"])
+        self.assertEqual(len(re.findall(r"<g class='m' data-m='[^']+'><g class=lab>", svg)), 10, "every other label is there, hidden")
+        self.assertEqual(svg.count("class=chip "), 14)
+        self.assertIn("data-m='M13' aria-pressed=true", svg)
+        self.assertIn("data-m='M0' aria-pressed=false", svg)
+        self.assertIn("Claude Opus allein: 95 %", svg, "Claude stays named, as its line")
+        for x in re.findall(r"<text class=pl x='([0-9.]+)'", svg):
+            self.assertLessEqual(float(x), lk.B)
 
 
 class ModellName(unittest.TestCase):
