@@ -271,7 +271,8 @@ def gerade_html(j: dict, base: str, knapp: bool) -> str:
 def uebersicht(laeufe: list[dict], j: dict, base: str) -> str:
     import kombiseite   # it borrows this module's words and numbers: imported here, not at the top
     innen = ("<h1>Modelltest</h1><p class=muted>Welches Sprachmodell auf der Box wofür taugt: jedes bekommt dieselben "
-             f"Aufgaben, die Box prüft die Antworten. <a href='{e(link(base, 'planen'))}'>Tests planen</a></p>" + gerade_html(j, base, True)
+             f"Aufgaben, die Box prüft die Antworten. <a href='{e(link(base, 'planen'))}'>Tests planen</a> · "
+             f"<a href='{e(link(base, 'aufgaben'))}'>Die Aufgaben</a></p>" + gerade_html(j, base, True)
              + f"<h2 id=empfehlung>Welches Modell wofür</h2>{wofuer_html(kombiseite.kb.wofuer(laeufe))}"
              + kombiseite.bilder_html(laeufe)
              + f"<p class=weiter><a class=button href='{e(link(base, 'details'))}'>Alle Zahlen und Läufe</a> "

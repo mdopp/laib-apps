@@ -24,6 +24,13 @@ class Speicher:
         self._cache: tuple[int, list[dict]] | None = None
 
     def lauf_ablegen(self, lauf: dict):
+        """the run without its task catalogue; the catalogue kept per suite, its newest version"""
+        lauf = dict(lauf)
+        katalog = lauf.pop("katalog", None)
+        if isinstance(katalog, dict):
+            alt = self.gemerkt("katalog")[0] or {}
+            alt.update({k: v for k, v in katalog.items() if isinstance(v, dict) and isinstance(v.get("aufgaben"), list)})
+            self.merken("katalog", alt)
         with self.lock:
             self.db.execute("INSERT INTO laeufe (id, modell, datum, inhalt, empfangen) VALUES (?, ?, ?, ?, ?) "
                             "ON CONFLICT(id) DO UPDATE SET modell=excluded.modell, datum=excluded.datum, "

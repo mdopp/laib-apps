@@ -341,3 +341,34 @@ class Planen(Basis):
         self.assertEqual(self.app.antwort("POST", "/planen", k, b"modell=qwen4-q4")[0], 403)
         self.assertEqual(self.speicher.plan(), [])
         self.assertEqual(self.app.antwort("POST", "/details", Kopf({server.PROXY_HEADER: GEHEIM}), b"")[0], 405)
+
+
+class Aufgaben(Basis):
+    """the tasks as the model reads them, how they are scored, how each model did; a card to talk one over"""
+
+    def test_the_catalogue_comes_with_a_run_and_the_page_shows_each_task_with_its_results(self):
+        kat = {"schwer": {"version": "v2", "aufgaben": [
+            {"id": "csv", "titel": "Eine CSV zusammenfassen.", "art": "code", "wie": "Maschine: verdeckte Fälle", "auftrag": "Was: <CSV>"},
+            {"id": "dns", "titel": "DNS erklären.", "art": "rubrik", "wie": "Richter", "rubrik": {"muss": ["nennt TTL"], "nicht": ["erfindet"]},
+             "auftrag": "Was: DNS"}]}}
+        self.post("/api/lauf", lauf("20261208-204508-qwen4-q4-agent", "qwen4-q4",
+                                    [aufgabe("schwer", "csv", 1.0), aufgabe("schwer", "dns", 0.5)], katalog=kat))
+        self.post("/api/lauf", lauf("20261208-214508-bonsai-agent", "bonsai", [aufgabe("schwer", "csv", 0.0)]))
+        self.assertNotIn("katalog", self.speicher.lauf("20261208-204508-qwen4-q4-agent"), "the run is stored without it")
+        k = Kopf({server.PROXY_HEADER: GEHEIM, "X-Forwarded-Host": "apps.example.org"})
+        st, _, body = self.app.antwort("GET", "/aufgaben", k, b"")
+        html = body.decode()
+        self.assertEqual(st, 200)
+        self.assertIn("Eine CSV zusammenfassen.", html)
+        self.assertIn("Was: &lt;CSV&gt;", html)
+        self.assertIn("muss: nennt TTL", html)
+        self.assertIn("darf nicht: erfindet", html)
+        self.assertIn("class='ae g' title='100 %'>Qwen 4 Q4", html)
+        self.assertIn("class='ae r' title='0 %'>BONSAI", html)
+        self.assertIn("class='ae w' title='50 %'>Qwen 4 Q4", html)
+        self.assertIn("https://www.example.org/neuer-auftrag?text=Modelltest-Aufgabe%20schwer/csv", html)
+        self.assertIn("suiten/schwer.py", html)
+        self.assertEqual(self.get("/aufgaben", geheim=None)[0], 403)
+
+    def test_without_a_catalogue_the_page_says_when_it_comes(self):
+        self.assertIn("mit ihrem nächsten Test", self.get("/aufgaben")[1])
