@@ -117,7 +117,8 @@ def kalibrierung_html(ks: list[dict]) -> str:
                       + "</dl></div>")
     return (f"<div class=card>{kalibrier_bild(ks)}<p class='klein muted'>Rechts fragt ein Modell oft um Hilfe (das kostet), oben "
             "lag seine eigene Entscheidung oft richtig: behalten, was stimmte, und abgeben, was falsch war. Je größer der "
-            "Kreis, desto schneller schreibt es; ein leerer Kreis: Tempo nicht gemessen (Claude, ältere Läufe).</p></div>"
+            "Kreis, desto schneller schreibt es; ein leerer Kreis: Tempo nicht gemessen (Claude, ältere Läufe). Ein Modell steht "
+            "einmal je Bedingung: „· Router“ als erste Stufe einer Route, „· allein“ ohne Route, dazu die Denkstufe.</p></div>"
             + "".join(karten))
 
 
@@ -163,7 +164,7 @@ def matrix_html(m: dict, best: dict | None) -> str:
     kopf = "<tr><th>A fängt an ↓ · B hilft →</th><th>allein</th>" + "".join(f"<th>{e(b['name'])}</th>" for b in spalten) + "</tr>"
     rows = []
     for a in m["a"]:
-        rows.append(f"<tr><th>{e(a['name'])}</th>{_zelle(m['allein'].get(a['key']), False)}"
+        rows.append(f"<tr><th>{e(a['start'])}</th>{_zelle(m['allein'].get(a['key']), False)}"
                     + "".join(_zelle(m["zellen"].get((a["key"], b["key"])), bool(best) and best["a_key"] == a["key"]
                                      and best["b_key"] == b["key"]) for b in spalten) + "</tr>")
     rest = f" {weg} weitere Helfer mit weniger als {kb.MIN_AUFGABEN} gemeinsamen Aufgaben sind nicht gezeigt." if weg else ""
@@ -216,6 +217,9 @@ def kombination_html(r: dict) -> str:
             f"<div class=card><p>{satz(best)}</p></div>"
             + matrix_html(r["matrix"], best) + pareto_bilder(r["paare"])
             + "<h3>Zum Vergleich: echte Routen, gemessen</h3>" + routen_html(r["routen"])
+            + (f"<p class='klein muted'>{r['vor_fix']} Routen-Läufe vor dem Router-Fix (laib#1510, 8.12.) zählen hier nicht: "
+               "damals fing jede Karte beim ersten Modell an, egal welcher Art. Im Verlauf stehen sie mit diesem Vermerk.</p>"
+               if r["vor_fix"] else "")
             + "<details><summary>So wird gerechnet</summary><p class=klein>Wo A und B dieselbe Aufgabe in derselben Version "
             "ihrer Suite gerechnet haben: behält A die Aufgabe, zählt A's Ergebnis; sagt A „sollte jemand anderes machen“, "
             "zählt B's Ergebnis (das Mittel seiner Proben). Wechsel ist der Anteil von A's Proben, die B übernimmt. Zeit: A's "

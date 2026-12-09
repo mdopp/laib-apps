@@ -144,10 +144,19 @@ def schluessel(e: dict) -> str:
     return "|".join("" if x is None else str(x) for x in teile)
 
 
+def vor_router_fix(e: dict) -> bool:
+    """a route run before laib#1510 (2026-12-08): the router did not place its cards by their kind, every card
+    started on the first model, and none of its tasks carries the placement (`einteilung`)"""
+    return bool(e.get("route")) and not any(t.get("einteilung") for t in e.get("aufgaben") or [])
+
+
 def name(e: dict) -> str:
-    """a model as a person reads it: its preset's short name, a route its models"""
+    """a model as a person reads it: its preset's short name; a route its models, each with its own thinking level,
+    and „vor dem Router-Fix“ when its router did not yet place the cards"""
     if e.get("route"):
-        return " → ".join(e["route"])
+        stufen = e.get("route_denken") or {}
+        return " → ".join(m + (f" · {stufen[m]}" if stufen.get(m) else "") for m in e["route"]) \
+            + (" (vor dem Router-Fix)" if vor_router_fix(e) else "")
     p = e.get("preset") or {}
     return p.get("short") or (p.get("label") or "").split(" (")[0] or e.get("modell") or "?"
 

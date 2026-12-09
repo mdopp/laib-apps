@@ -76,20 +76,21 @@ def etikett(e: dict) -> str:
     return aw.name(e) + (f" · {st}" if st else "") + (" · ohne Web" if aw.web_von(e) == "aus" else "")
 
 
-def _ablegen(out: dict, key: str, kopf: dict, e: dict):
-    """the run that stands for this row per suite version: complete before incomplete, then the newest"""
+def _ablegen(out: dict, key: str, kopf: dict, e: dict, je: str = ""):
+    """the run that stands for this row per suite version (and per je: a route's first tier keeps one per ladder,
+    so its ladders add up): complete before incomplete, then the newest"""
     z = out.setdefault(key, dict(kopf, laeufe={}))
     for s, info in (e.get("suiten") or {}).items():
         v = info.get("version") if isinstance(info, dict) else None
-        alt = z["laeufe"].get((s, v))
+        alt = z["laeufe"].get((s, v, je))
         if alt is None or aw.vorrang(e) > aw.vorrang(alt):
-            z["laeufe"][(s, v)] = e
+            z["laeufe"][(s, v, je)] = e
 
 
 def _proben(z: dict, suite: str) -> dict:
     """(suite, version, task id) → its samples"""
     out: dict = {}
-    for (s, v), e in z["laeufe"].items():
+    for (s, v, _), e in z["laeufe"].items():
         for t in e.get("aufgaben") or []:
             if t.get("suite") == s and (not suite or s == suite):
                 p = probe_von(t, z["art"], z.get("schnell"))
@@ -98,24 +99,59 @@ def _proben(z: dict, suite: str) -> dict:
     return out
 
 
+def _schluessel_erste(e: dict) -> str:
+    """a route's first tier as its own conditions: its model, preset, thinking level, mode, skill and web, whichever
+    ladder is above it"""
+    st = (e.get("route_denken") or {}).get(e["route"][0]) or aw.stufe_von(e)
+    teile = (e["route"][0], (e.get("preset") or {}).get("hash", "?"), st, e.get("modus"), aw.skill_name(e.get("skill")), aw.web_von(e))
+    return "erste|" + "|".join("" if x is None else str(x) for x in teile)
+
+
+def _name_erste(e: dict) -> str:
+    st = (e.get("route_denken") or {}).get(e["route"][0]) or aw.stufe_von(e)
+    return ((e.get("preset") or {}).get("short") or e["route"][0]) + " · Router" + (f" · {st}" if st else "") \
+        + (" · ohne Web" if aw.web_von(e) == "aus" else "")
+
+
+def _eindeutig(zs: dict):
+    """two rows of one name are two conditions the name does not say (another preset of the model): the preset's
+    hash tells them apart"""
+    namen: dict = {}
+    for z in zs.values():
+        namen.setdefault(z["name"], []).append(z)
+    for gleich in (g for g in namen.values() if len(g) > 1):
+        for z in gleich:
+            z["name"] += f" · Preset {str(z.get('hash') or '?')[:6]}"
+
+
 def zeilen(laeufe: list[dict], suite: str = "") -> dict:
-    """every agentic row: a single model with its settings, and per route its first tier and the route itself"""
+    """every agentic row: a single model with its settings („· allein“ where it starts), and per route its first tier
+    („· Router“, one row whatever ladder is above it) and the route itself. A route run before the router fix
+    (aw.vor_router_fix) is left out: its cards did not start where the router would place them."""
     out: dict = {}
     for e in laeufe:
-        if e.get("modus") != "agent":
+        if e.get("modus") != "agent" or aw.vor_router_fix(e):
             continue
-        k = aw.schluessel(e)
+        k, h = aw.schluessel(e), (e.get("preset") or {}).get("hash")
         if e.get("route"):
-            erste = {"name": (e.get("preset") or {}).get("short") or e["route"][0]}
             _ablegen(out, "route|" + k, {"art": "route", "name": aw.name(e), "modell": e["modell"], "route": e["route"],
-                                         "route_denken": e.get("route_denken") or {}}, e)
-            _ablegen(out, "erste|" + k, {"art": "erste", "name": f"{erste['name']} (1. Stufe der Route)", "modell": e["route"][0],
-                                         "schnell": e["route"][0]}, e)
+                                         "route_denken": e.get("route_denken") or {}, "hash": h}, e)
+            _ablegen(out, _schluessel_erste(e), {"art": "erste", "name": _name_erste(e), "modell": e["route"][0],
+                                                 "schnell": e["route"][0], "hash": h}, e, je=k)
         else:
-            _ablegen(out, k, {"art": "einzeln", "name": etikett(e), "modell": e.get("modell"), "denken": aw.stufe_von(e)}, e)
+            _ablegen(out, k, {"art": "einzeln", "name": etikett(e), "modell": e.get("modell"), "denken": aw.stufe_von(e), "hash": h}, e)
     for key, z in out.items():
         z["key"], z["proben"] = key, _proben(z, suite)
-    return {k: z for k, z in out.items() if z["proben"]}
+    zs = {k: z for k, z in out.items() if z["proben"]}
+    _eindeutig(zs)
+    for z in zs.values():
+        z["start"] = z["name"] + (" · allein" if z["art"] == "einzeln" else "")
+    return zs
+
+
+def vor_fix(laeufe: list[dict]) -> int:
+    """how many route runs the router fix leaves out"""
+    return sum(1 for e in laeufe if e.get("modus") == "agent" and aw.vor_router_fix(e))
 
 
 def tempo(laeufe: list[dict]) -> dict:
@@ -156,7 +192,7 @@ def kalibrierung(z: dict, tok_s: dict) -> dict | None:
         return None
     zelle = {(w, r): sum(1 for x in mit if x["weitergeben"] is w and (x["punkte"] >= 1) is r) for w in (True, False) for r in (True, False)}
     n = len(mit)
-    return {"name": z["name"], "key": z["key"], "modell": z["modell"], "n": n,
+    return {"name": z["start"], "key": z["key"], "modell": z["modell"], "n": n,
             "behalten_richtig": zelle[(False, True)], "behalten_falsch": zelle[(False, False)],
             "abgegeben_falsch": zelle[(True, False)], "abgegeben_richtig": zelle[(True, True)],
             "erfolg": sum(1 for x in xs if x["punkte"] >= 1) / len(xs), "proben": len(xs),
@@ -189,7 +225,7 @@ def paar(a: dict, b: dict, kosten: float, nur: set | None = None) -> dict | None
     if not rs:
         return None
     zeit = aw.mittel([r["zeit_s"] for r in rs])
-    return {"a": a["name"], "b": b["name"], "a_key": a["key"], "b_key": b["key"], "a_modell": a["modell"], "b_modell": b["modell"],
+    return {"a": a["start"], "b": b["name"], "a_key": a["key"], "b_key": b["key"], "a_modell": a["modell"], "b_modell": b["modell"],
             "n": len(rs), "proben": sum(r["proben"] for r in rs),
             "punkte": aw.mittel([r["punkte"] for r in rs]), "wechsel": sum(r["fragen"] for r in rs) / sum(r["proben"] for r in rs),
             "minuten": None if zeit is None else zeit / 60, "a_allein": aw.mittel([r["a"] for r in rs]),
@@ -202,7 +238,7 @@ def allein(z: dict, nur: set | None = None) -> dict | None:
     if not rs:
         return None
     zeit = aw.mittel([aw.mittel([x["zeit_s"] for x in ps]) for ps in rs])
-    return {"a": z["name"], "b": None, "a_key": z["key"], "b_key": None, "a_modell": z["modell"], "b_modell": None,
+    return {"a": z["start"], "b": None, "a_key": z["key"], "b_key": None, "a_modell": z["modell"], "b_modell": None,
             "n": len(rs), "proben": sum(len(ps) for ps in rs),
             "punkte": aw.mittel([aw.mittel([x["punkte"] for x in ps]) for ps in rs]), "wechsel": 0.0,
             "minuten": None if zeit is None else zeit / 60}
@@ -219,7 +255,7 @@ def helfer(zs: dict) -> list[dict]:
 
 def matrix(zs: dict, kosten: float) -> dict:
     """rows A (who starts), columns B (who helps), each cell a pair or None; a column only where some cell has one"""
-    a_s = sorted(starter(zs), key=lambda z: z["name"])
+    a_s = sorted(starter(zs), key=lambda z: z["start"])
     zellen = {(a["key"], b["key"]): paar(a, b, kosten) for a in a_s for b in helfer(zs) if b["modell"] != a["modell"]}
     b_keys = {bk for (_, bk), p in zellen.items() if p}
     b_s = sorted((z for z in helfer(zs) if z["key"] in b_keys), key=lambda z: z["name"])
@@ -275,7 +311,8 @@ def routen(zs: dict, kosten: float) -> list[dict]:
     for r in (z for z in zs.values() if z["art"] == "route"):
         xs = _alle(r)
         zeit = aw.mittel([x["zeit_s"] for x in xs])
-        erste, b = zs.get("erste|" + r["key"].removeprefix("route|")), _helfer_von(zs, r)
+        erste, b = next((z for z in zs.values() if z["art"] == "erste" and any(k[2] == r["key"].removeprefix("route|")
+                                                                               for k in z["laeufe"])), None), _helfer_von(zs, r)
         out.append({"name": r["name"], "n": len(r["proben"]), "proben": len(xs),
                     "punkte": aw.mittel([aw.mittel([x["punkte"] for x in ps]) for ps in r["proben"].values()]),
                     "wechsel": sum(1 for x in xs if x.get("hops")) / len(xs), "minuten": None if zeit is None else zeit / 60,
@@ -318,4 +355,5 @@ def auswerten(laeufe: list[dict], suite: str = "") -> dict:
     paare = [p for p in m["zellen"].values() if p]
     return {"kalibrierung": sorted((k for z in starter(zs) if (k := kalibrierung(z, tok_s))), key=lambda k: -k["entscheidung"]),
             "matrix": m, "paare": paare, "kosten": kosten, "kosten_gemessen": gemessen, "empfehlung": empfehlung(paare),
-            "routen": routen(zs, kosten), "je_art": je_art(zs, kosten, arten(laeufe))}
+            "routen": routen(zs, kosten), "je_art": je_art(zs, kosten, arten([e for e in laeufe if not aw.vor_router_fix(e)])),
+            "vor_fix": vor_fix(laeufe)}

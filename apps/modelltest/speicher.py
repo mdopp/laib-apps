@@ -28,6 +28,13 @@ class Speicher:
                             (lauf["id"], lauf.get("modell"), lauf.get("datum"), json.dumps(lauf, ensure_ascii=False), time.time()))
             self.version += 1
 
+    def lauf_loeschen(self, lid: str) -> bool:
+        """a run the Werkstatt sent by mistake (a test's, 2026-12-09); True when there was one"""
+        with self.lock:
+            n = self.db.execute("DELETE FROM laeufe WHERE id = ?", (lid,)).rowcount
+            self.version += 1
+        return n > 0
+
     def laeufe(self) -> list[dict]:
         """every run, oldest first; parsed once per version"""
         with self.lock:
