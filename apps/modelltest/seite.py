@@ -107,17 +107,33 @@ def punkte_text(x: dict) -> str:
     return f"<b class='{k}'>{zahl(x['punkte'], 2)}</b>"
 
 
+def selbst_text(x: dict) -> str:
+    """„ja“ or „nein“ with the model's reason, „–“ without an answer"""
+    if x["weitergeben"] is None:
+        return FEHLT
+    return ("<b class=schlecht>ja</b>" if x["weitergeben"] else "nein") + (f" – {e(x['grund'])}" if x["grund"] else "")
+
+
+def selbst_kurz(x: dict) -> str:
+    """beside the score: how sure the model was and whether it wanted to hand the task on"""
+    if x["weitergeben"] is None:
+        return ""
+    return f" <span class='klein muted'>· sicher {zahl(x['sicher'])} · {'wollte abgeben' if x['weitergeben'] else 'behielt'}</span>"
+
+
 def probe_karte(x: dict) -> str:
     """one finished sample: start, end, duration, tokens in and out, tok/s, steps, hand-overs, score"""
     fehlte = e(x["fehler"]) if x["fehler"] else "<br>".join(e(f) for f in x["was_fehlte"])
     return (f"<div class=probe><div class=kopf><b>{e(x['suite'])}/{e(x['id'])} <span class=muted>Probe {x['probe'] + 1}</span></b>"
-            f"<span>{punkte_text(x)}</span></div>"
+            f"<span>{punkte_text(x)}{selbst_kurz(x)}</span></div>"
             + zahlen([("Start", e(uhr(x["beginn"]))), ("Ende", e(uhr(x["ende"]))), ("Dauer", e(dauer(x["zeit_s"]))),
                       ("Tokens lesen / schreiben", f"{zahl(x['tokens_lesen'])} / {zahl(x['tokens_schreiben'])}"),
                       ("tok/s lesen / schreiben", f"{zahl(x['lesen_tok_s'])} / {zahl(x['schreiben_tok_s'])}"),
                       ("Schritte", zahl(x["zuege"])), ("Websuchen", zahl(x["websuchen"])),
                       ("selbst repariert", {True: "ja", False: "nein"}.get(x["selbst_repariert"], FEHLT)),
-                      ("Weitergereicht", wechsel_text(x["wechsel"]))])
+                      ("Weitergereicht", wechsel_text(x["wechsel"])),
+                      ("Selbstvertrauen", f"{zahl(x['sicher'])} von 100" if x["sicher"] is not None else FEHLT),
+                      ("wollte abgeben", selbst_text(x))])
             + (f"<p class='klein muted'>{fehlte}</p>" if fehlte else "") + "</div>")
 
 
@@ -220,6 +236,7 @@ ERKLAERUNG = ("Punkte: je Aufgabe 0 bis 1, über die Proben gemittelt und je Sui
 
 
 def uebersicht(laeufe: list[dict], j: dict, f: dict, base: str) -> str:
+    import kombiseite   # it borrows this module's words and numbers: imported here, not at the top
     alle = [x for x in laeufe if aw.passt(x, f.get("denken", ""), f.get("web", ""), f.get("modus", ""))]
     rang = aw.vergleich(alle, f.get("suite", ""))
     stark = aw.staerken(rang)
@@ -229,6 +246,7 @@ def uebersicht(laeufe: list[dict], j: dict, f: dict, base: str) -> str:
              f"data-base='{e(base.rstrip('/'))}'>{jetzt_html(j)}</div>"
              f"{filter_html(f, base)}"
              f"<h2 id=empfehlung>Welches Modell für mich?</h2>{empfehlung_html(aw.empfehlung(rang), base)}"
+             + kombiseite.teile(alle, f.get("suite", ""))
              + "".join(suite_html(s, v, stark, base) for s, v in rang.items())
              + f"<h2 id=verlauf>Verlauf</h2>{verlauf_html(ver[:40], base, len(ver) > 40)}"
              f"<details><summary>Wie gezählt wird</summary><p class=klein>{e(ERKLAERUNG)}</p></details>")
@@ -277,13 +295,17 @@ function zeile(dl,k,v){var d=el('div');d.appendChild(el('dt',k));d.appendChild(e
 function probe(x){
  var p=el('div',null,'probe'),k=el('div',null,'kopf');
  k.appendChild(el('b',x.suite+'/'+x.id+' · Probe '+(x.probe+1)));
- k.appendChild(x.fehler?el('b','Fehler','schlecht'):x.punkte==null?el('span','wird am Ende bewertet','muted'):
+ var r=el('span');r.appendChild(x.fehler?el('b','Fehler','schlecht'):x.punkte==null?el('span','wird am Ende bewertet','muted'):
   el('b',zahl(x.punkte,2),x.punkte>=1?'gut':x.punkte==0?'schlecht':''));
+ if(x.weitergeben!=null)r.appendChild(el('span',' · sicher '+zahl(x.sicher)+' · '+(x.weitergeben?'wollte abgeben':'behielt'),'klein muted'));
+ k.appendChild(r);
  p.appendChild(k);var dl=el('dl',null,'zahlen');
  zeile(dl,'Start',uhr(x.beginn));zeile(dl,'Ende',uhr(x.ende));zeile(dl,'Dauer',x.zeit_s==null?'–':dauer(x.zeit_s*1000));
  zeile(dl,'Tokens lesen / schreiben',zahl(x.tokens_lesen)+' / '+zahl(x.tokens_schreiben));
  zeile(dl,'tok/s lesen / schreiben',zahl(x.lesen_tok_s)+' / '+zahl(x.schreiben_tok_s));
  zeile(dl,'Schritte',zahl(x.zuege));
+ zeile(dl,'Selbstvertrauen',x.sicher==null?'–':zahl(x.sicher)+' von 100');
+ zeile(dl,'wollte abgeben',x.weitergeben==null?'–':(x.weitergeben?'ja':'nein')+(x.grund?' – '+x.grund:''));
  zeile(dl,'Weitergereicht',x.wechsel.length?x.wechsel.map(function(w){return w.von+' → '+w.nach+' ('+(w.signal||'?')+'): warten '+
   zahl(w.warten_s,1)+' s, laden '+zahl(w.laden_s,1)+' s'}).join('; '):'keiner');
  p.appendChild(dl);if(x.fehler||x.was_fehlte.length)p.appendChild(el('p',x.fehler||x.was_fehlte.join(' · '),'klein muted'));
