@@ -5,10 +5,12 @@ Inline SVG, gestaltung's tokens, phone first. The page only shows: it decides no
 import math
 
 import kombination as kb
+import landkarte
 from seite import FEHLT, e, zahl
 
 STIL = """<style>
 .sv{width:100%;height:auto;display:block;margin:var(--space-2) 0}.sv .ax{stroke:var(--line)}.sv text{fill:var(--muted);font-size:9px}
+.sv .nr{font-weight:600}.namen{margin:var(--space-1) 0 0;padding-left:1.6em;font-size:var(--text-s)}
 .sv .pl{fill:var(--ink)}.sv .pt{fill:var(--accent);fill-opacity:.55;stroke:var(--accent)}.sv .pt.hohl{fill:none}
 .sv .pt.leise{fill:var(--faint);stroke:var(--faint);fill-opacity:.35}.sv .ideal{fill:var(--ok-soft)}.sv .idealt{fill:var(--ok)}
 .vier{display:grid;grid-template-columns:1fr 1fr;gap:3px;margin:var(--space-2) 0}.vier div{padding:var(--space-2);border-radius:var(--radius-s);font-size:var(--text-s)}
@@ -61,24 +63,41 @@ def _achsen(x_max: float, y_min: float, x_fmt, y_titel: str, x_titel: str) -> li
 def _punkt(p: dict, x_max: float, y_min: float) -> str:
     cx, cy, r = _px(p["x"], x_max), _py(p["y"], y_min), p.get("r", 5)
     klasse = "pt" + (" hohl" if p.get("hohl") else "") + (" leise" if p.get("leise") else "")
-    s = f"<circle class='{klasse}' cx='{cx:.1f}' cy='{cy:.1f}' r='{r:.1f}'><title>{e(p['titel'])}</title></circle>"
-    if p.get("name"):
-        rechts = cx < B - 90
-        s += (f"<text class=pl x='{cx + r + 2 if rechts else cx - r - 2:.1f}' y='{cy + 3:.1f}'"
-              f"{'' if rechts else ' text-anchor=end'}>{e(p['name'])}</text>")
-    return s
+    return f"<circle class='{klasse}' cx='{cx:.1f}' cy='{cy:.1f}' r='{r:.1f}'><title>{e(p['titel'])}</title></circle>"
+
+
+def _nummer(p: dict, nr: str, x_max: float, y_min: float, belegt: list[tuple]) -> str:
+    """a named point's number beside it: right, left, below or above, the first place no other number or the
+    ideal corner's word takes (the names themselves stand in a list under the chart, so they never overlap)"""
+    cx, cy, r = _px(p["x"], x_max), _py(p["y"], y_min), p.get("r", 5)
+    w, h = 6 + 5 * len(nr), 11
+    orte = [(cx + r + 1, cy - h / 2), (cx - r - 1 - w, cy - h / 2), (cx - w / 2, cy + r), (cx - w / 2, cy - r - h)]
+    frei = [o for o in orte if L <= o[0] and o[0] + w <= B - R and OBEN - 6 <= o[1] and o[1] + h <= H - U
+            and all(o[0] + w <= bx or bx + bw <= o[0] or o[1] + h <= by or by + bh <= o[1] for bx, by, bw, bh in belegt)]
+    x, y = (frei or orte)[0]
+    belegt.append((x, y, w, h))
+    return f"<text class='pl nr' x='{x + w / 2:.1f}' y='{y + h - 2:.1f}' text-anchor=middle>{nr}</text>"
 
 
 def ebene(punkte: list[dict], titel: str, x_titel: str, y_titel: str, x_max: float, x_fmt, ideal: str = "") -> str:
-    """points {x, y (0–1), r, name, titel, hohl, leise} in one plane; ideal: a corner marked as the goal (oben-links)"""
-    y_min = 0.0 if any(p["y"] < 0.5 for p in punkte) else 0.5
-    teile = _achsen(x_max, y_min, x_fmt, y_titel, x_titel)
+    """points {x, y (0–1), r, name, titel, hohl, leise} in one plane; ideal: a corner marked as the goal (oben-links).
+    A named point carries a number, its name stands in the list below"""
+    y_min = 0.0   # every percent axis 0 to 100, never cropped (owner 2026-12-09)
+    teile, belegt = _achsen(x_max, y_min, x_fmt, y_titel, x_titel), []
     if ideal:
-        teile.append(f"<rect class=ideal x='{L}' y='{OBEN}' width='{(B - L - R) * .22:.1f}' height='{(H - OBEN - U) * .2:.1f}' rx='3'/>"
-                     f"<text class=idealt x='{L + 4}' y='{OBEN + 11}'>{e(ideal)}</text>")
+        hoch = (H - OBEN - U) * .2
+        teile.append(f"<rect class=ideal x='{L}' y='{OBEN}' width='{(B - L - R) * .22:.1f}' height='{hoch:.1f}' rx='3'/>"
+                     f"<text class=idealt x='{L + 4}' y='{OBEN + hoch - 4:.1f}'>{e(ideal)}</text>")
+        belegt.append((L, OBEN + hoch - 14, 34, 12))
     teile += [_punkt(p, x_max, y_min) for p in sorted(punkte, key=lambda p: -p.get("r", 5))]
+    benannt = sorted((p for p in punkte if p.get("name")), key=lambda p: (-p["y"], p["x"]))
+    orte: dict = {}   # points on the same spot share one label: „1, 2“
+    for i, p in enumerate(benannt, 1):
+        orte.setdefault((round(p["x"], 3), round(p["y"], 3)), (p, []))[1].append(str(i))
+    teile += [_nummer(p, ", ".join(nr), x_max, y_min, belegt) for p, nr in orte.values()]
+    liste = "".join(f"<li>{e(p['name'])}</li>" for p in benannt)
     return (f"<figure class=chart><figcaption>{e(titel)}</figcaption><svg class=sv viewBox='0 0 {B} {H}' role=img "
-            f"aria-label='{e(titel)}'>{''.join(teile)}</svg></figure>")
+            f"aria-label='{e(titel)}'>{''.join(teile)}</svg>{f'<ol class=namen>{liste}</ol>' if liste else ''}</figure>")
 
 
 # --- 1. does it know? ---------------------------------------------------------------
@@ -89,16 +108,6 @@ def _vier(k: dict) -> str:
             + zelle("s", k["behalten_falsch"], "behalten · falsch (verpasst)")
             + zelle("g", k["abgegeben_falsch"], "abgegeben · war falsch (gut)")
             + zelle("w", k["abgegeben_richtig"], "abgegeben · war richtig (verschwendet)") + "</div>")
-
-
-def kalibrier_bild(ks: list[dict]) -> str:
-    schnell = max((k["tempo"] or 0 for k in ks), default=0)
-    punkte = [{"x": k["abgabe"] * 100, "y": k["entscheidung"], "name": kurz(k["name"]), "hohl": k["tempo"] is None,
-               "r": 5 + (10 * math.sqrt(k["tempo"] / schnell) if k["tempo"] and schnell else 0),
-               "titel": f"{k['name']}: fragt bei {pz(k['abgabe'])}, Entscheidung richtig {pz(k['entscheidung'])}, "
-                        f"{zahl(k['tempo'])} tok/s"} for k in ks]
-    return ebene(punkte, "Alle Modelle in einem Bild", "fragt um Hilfe, % der Karten (teuer →)",
-                 "eigene Entscheidung richtig, %", 100, lambda x: f"{round(x)}", ideal="ideal")
 
 
 def kalibrierung_html(ks: list[dict]) -> str:
@@ -115,10 +124,7 @@ def kalibrierung_html(ks: list[dict]) -> str:
                           ("Entscheidung richtig", pz(k["entscheidung"])), ("tok/s", zahl(k["tempo"])),
                           ("Ø sicher, wenn richtig", zahl(k["sicher_richtig"])), ("Ø sicher, wenn falsch", zahl(k["sicher_falsch"]))))
                       + "</dl></div>")
-    return (f"<div class=card>{kalibrier_bild(ks)}<p class='klein muted'>Rechts fragt ein Modell oft um Hilfe (das kostet), oben "
-            "lag seine eigene Entscheidung oft richtig: behalten, was stimmte, und abgeben, was falsch war. Je größer der "
-            "Kreis, desto schneller schreibt es; ein leerer Kreis: Tempo nicht gemessen (Claude, ältere Läufe). Ein Modell steht "
-            "einmal je Bedingung: „· Router“ als erste Stufe einer Route, „· allein“ ohne Route, dazu die Denkstufe.</p></div>"
+    return (f"<div class=card>{landkarte.bild(ks)}</div>"
             + "".join(karten))
 
 
