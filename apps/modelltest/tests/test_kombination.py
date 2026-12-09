@@ -165,7 +165,7 @@ class Seite(unittest.TestCase):
             self.speicher.lauf_ablegen(json.loads(json.dumps(e)))
         html = self.seite()
         for teil in ("Weiß das Modell, wann es Hilfe braucht?", "behalten · falsch (verpasst)", "abgegeben · war richtig (verschwendet)",
-                     "Alle Modelle in einem Bild", "berechnet aus Einzelläufen, nicht gemessen", "Punkte gegen Wechsel",
+                     "Router-Landkarte", "berechnet aus Einzelläufen, nicht gemessen", "Punkte gegen Wechsel",
                      "Punkte gegen Minuten", "Zum Vergleich: echte Routen, gemessen", "Je Art: wer fängt an, wer hilft?",
                      "Konfiguration und Code", "Grundlage: 2 Aufgaben", "Das sind wenige", "Nur angezeigt"):
             self.assertIn(teil, html)

@@ -158,7 +158,13 @@ def name(e: dict) -> str:
         return " → ".join(m + (f" · {stufen[m]}" if stufen.get(m) else "") for m in e["route"]) \
             + (" (vor dem Router-Fix)" if vor_router_fix(e) else "")
     p = e.get("preset") or {}
-    return p.get("short") or (p.get("label") or "").split(" (")[0] or e.get("modell") or "?"
+    return p.get("short") or (p.get("label") or "").split(" (")[0] or modell_name(e.get("modell")) or "?"
+
+
+def modell_name(m: str | None) -> str:
+    """a model without a preset (Claude's lane) by its product name: claude-opus → Claude Opus"""
+    m = m or ""
+    return " ".join(w.capitalize() for w in m.split("-")) if m.startswith("claude-") else m
 
 
 def bedingungen(e: dict) -> str:

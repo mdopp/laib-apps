@@ -71,10 +71,11 @@ def rahmen(titel: str, innen: str, base: str) -> str:
             f"<body><main class=page>{innen}</main>{SKRIPT}</body></html>\n")
 
 
-def balken(reihen: list[tuple[str, float | None, str]], titel: str) -> str:
+def balken(reihen: list[tuple[str, float | None, str]], titel: str, voll: float | None = None) -> str:
     """one bar per row, one hue, the value as text beside it and as the row's hover; a row without the number
-    says „nicht gemessen“, never a bar of length 0"""
-    groesste = max((w for _, w, _ in reihen if w), default=0)
+    says „nicht gemessen“, never a bar of length 0. voll: the value of a full bar (a share: 1, so 0–100 %, never
+    cropped to the best row; owner 2026-12-09), else the largest row"""
+    groesste = voll or max((w for _, w, _ in reihen if w), default=0)
     zeilen = []
     for n, w, text in reihen:
         if w is None:
@@ -188,7 +189,7 @@ def suite_html(s: str, v: dict, stark: dict, base: str) -> str:
         return ""
     lab = lambda z: f"{aw.name(z['lauf'])} · {z['lauf'].get('modus', 'einmal')}, {aw.denken_name(aw.stufe_von(z['lauf']))}" \
         + (", Web" if aw.web_von(z["lauf"]) == "an" else "") + (f" (nur {z['summe']['von']} Aufgaben)" if z["teil"] else "")   # noqa: E731
-    teile = [balken([(lab(z), aw.anteil(z), punkte(z["summe"])) for z in rang], "Punkte, als Anteil der möglichen"),
+    teile = [balken([(lab(z), aw.anteil(z), punkte(z["summe"])) for z in rang], "Punkte, als Anteil der möglichen", voll=1.0),
              balken([(lab(z), z["summe"]["min_je_aufgabe"], f"{zahl(z['summe']['min_je_aufgabe'], 1)} min") for z in rang],
                     "Minuten je Aufgabe (kürzer ist schneller)"),
              balken([(lab(z), z["summe"]["je_punkt"], f"{zahl(z['summe']['je_punkt'])} Tokens") for z in rang],

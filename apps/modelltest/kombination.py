@@ -199,7 +199,16 @@ def kalibrierung(z: dict, tok_s: dict) -> dict | None:
             "abgabe": (zelle[(True, False)] + zelle[(True, True)]) / n,
             "entscheidung": (zelle[(False, True)] + zelle[(True, False)]) / n, "tempo": tok_s.get(z["modell"]),
             "sicher_richtig": aw.mittel([x["sicher"] for x in mit if x["punkte"] >= 1]),
-            "sicher_falsch": aw.mittel([x["sicher"] for x in mit if x["punkte"] < 1])}
+            "sicher_falsch": aw.mittel([x["sicher"] for x in mit if x["punkte"] < 1]),
+            # the router map (owner 2026-12-09): points alone, handed on though right, kept wrong without a word, time
+            "punkte": aw.mittel([x["punkte"] for x in mit]), "verschwendet": zelle[(True, True)] / n,
+            "verpasst": zelle[(False, False)] / n, "dauer_s": _median([x["zeit_s"] for x in mit]),
+            "claude": str(z["modell"] or "").startswith("claude")}
+
+
+def _median(xs: list):
+    xs = sorted(x for x in xs if x is not None)
+    return statistics.median(xs) if xs else None
 
 
 # --- combinations A>B, simulated ---------------------------------------------------
