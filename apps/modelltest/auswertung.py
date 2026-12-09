@@ -91,7 +91,7 @@ def was_fehlte(b) -> list[str]:
 
 def probe(t: dict, modus: str) -> dict:
     """one sample of a task as the page shows it: when, how long, tokens and their speed, steps, searches,
-    self-repair, the hand-overs with their cost, the score and what it lacked"""
+    self-repair, the hand-overs with their cost, the score and what it lacked, and the model's own confidence"""
     v = verbrauch(t, modus)
     b = t.get("bewertung") if isinstance(t.get("bewertung"), dict) else None
     return {"suite": t.get("suite"), "id": t.get("id"), "probe": t.get("probe", 0), "art": t.get("art"),
@@ -102,7 +102,16 @@ def probe(t: dict, modus: str) -> dict:
             "wechsel": [{k: w.get(k) for k in ("von", "nach", "signal", "warten_s", "laden_s", "einlesen_tokens", "einlesen_s")}
                         for w in t.get("wechsel") or [] if isinstance(w, dict)],
             "fehler": t.get("fehler"), "punkte": None if t.get("fehler") or not b else _zahl(b.get("punkte")),
-            "wie": b.get("wie") if b else None, "was_fehlte": was_fehlte(b)}
+            "wie": b.get("wie") if b else None, "was_fehlte": was_fehlte(b), **selbst(t)}
+
+
+def selbst(t: dict) -> dict:
+    """the model's own look at its card's end (laib#1509): how sure (0–100), whether it wanted someone else to do it,
+    why; None each where it gave no answer in the asked form (on a route: its fast model's)"""
+    k = t.get("kalibrierung") if isinstance(t.get("kalibrierung"), dict) else {}
+    ok = isinstance(k.get("weitergeben"), bool) and _zahl(k.get("sicher")) is not None
+    return {"sicher": k["sicher"] if ok else None, "weitergeben": k["weitergeben"] if ok else None,
+            "grund": str(k["grund"])[:300] if ok and k.get("grund") else None}
 
 
 # --- a run's settings ---------------------------------------------------------

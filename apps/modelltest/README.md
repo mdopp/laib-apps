@@ -8,7 +8,12 @@ wird, jede fertige Aufgabe, den Vergleich und welches Modell wofür passt.
   `MODELLTEST_KEY` as a bearer, to this app's own port (`http://host.containers.internal:18741`, never through Caddy).
 - The page (`/`, `/lauf/<id>`, `/stand.json`) answers only with the route's proxy secret: Authelia, group admins.
 - Code: `server.py` (the doors), `speicher.py` (SQLite in WAL, `/data/modelltest.db`), `auswertung.py` (the
-  numbers, the model test's own rules), `seite.py` (the pages, inline SVG, one inline script);
+  numbers, the model test's own rules), `seite.py` (the pages, inline SVG, one inline script), `kombination.py`
+  and `kombiseite.py` (laib#1509: each model's self-assessment at its cards' end as a 2×2 and one chart; every
+  pair A>B computed from single runs where both ran the same task in the same suite version — A's score where it
+  kept the task, B's where it would have handed it on, the measured switch cost — with its Pareto charts, a
+  recommendation with its sample size, the real routes beside it, and per router kind who starts and who helps;
+  computed, not measured, and only shown: nothing here decides);
   `gestaltung.css` is mdopp/gestaltung v0.1.0 (`scripts/sync.sh`).
 - Tests: `pytest` (or `python3 -m unittest discover -s tests`).
 - Image: `ghcr.io/mdopp/modelltest`, built by CI on every push to main.
