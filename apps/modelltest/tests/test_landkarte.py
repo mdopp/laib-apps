@@ -2,6 +2,7 @@
 import re
 import unittest
 
+import bilder  # noqa: E402
 import landkarte as lk
 
 
@@ -54,10 +55,10 @@ class Landkarte(unittest.TestCase):
                 self.assertTrue(x + w <= bx or bx + bw <= x or y + h <= by or by + bh <= y, (x, y, bx, by))
 
     def test_colour_runs_green_to_red_from_tokens_only(self):
-        self.assertIn("var(--ok)", lk.farbe(0))
-        self.assertIn("var(--bad) 100%", lk.farbe(.7))
+        self.assertIn("var(--ok)", bilder.farbe(0))
+        self.assertIn("var(--bad) 100%", bilder.farbe(.7))
         self.assertNotRegex(lk.bild(DICHT), r"#[0-9a-fA-F]{3,6}\b")
-        self.assertEqual(lk.farbe(None), "var(--faint)")
+        self.assertEqual(bilder.farbe(None), "var(--faint)")
 
     def test_a_single_model_without_time_still_draws(self):
         svg = lk.bild([k("Neu", .5, 0, 0, None)])

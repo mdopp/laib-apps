@@ -12,7 +12,6 @@ from seite import e, zahl
 B, H = 360, 410                     # the viewBox
 L, R, OBEN, U = 34, 8, 12, 92          # margins: left (y labels), right, top, bottom (x labels, title, legend)
 PB, PH = B - L - R, H - OBEN - U       # the plane
-ROT_AB = 0.55                       # „behält Falsches“ from here on is fully red
 
 
 def px(x: float) -> float:
@@ -21,16 +20,6 @@ def px(x: float) -> float:
 
 def py(y: float) -> float:
     return OBEN + (1 - y / 100) * PH
-
-
-def farbe(v: float | None) -> str:
-    """green (--ok) over amber (--warn) to red (--bad) for 0 … ROT_AB and more; a neutral grey without a value"""
-    if v is None:
-        return "var(--faint)"
-    t = min(max(v / ROT_AB, 0.0), 1.0)
-    if t <= 0.5:
-        return f"color-mix(in srgb, var(--warn) {t * 200:.0f}%, var(--ok))"
-    return f"color-mix(in srgb, var(--bad) {(t - 0.5) * 200:.0f}%, var(--warn))"
 
 
 def _achsen() -> list[str]:
@@ -49,16 +38,6 @@ def _achsen() -> list[str]:
 def _y_zahlen() -> list[str]:
     """the y axis' numbers, drawn last with a halo: a bubble at the left edge must not hide them"""
     return [f"<text class=yt x='{L - 4}' y='{py(v) + 3:.1f}' text-anchor=end>{v}</text>" for v in (0, 25, 50, 75, 100)]
-
-
-def _legende() -> str:
-    y = OBEN + PH + 40
-    teile = [f"<text x='{L}' y='{y}'>Farbe: behielt Falsches, ohne etwas zu sagen (% der Aufgaben)</text>"]
-    for i, v in enumerate((0, 11, 22, 33, 44, 55)):
-        x = L + i * 50
-        teile.append(f"<rect x='{x}' y='{y + 6}' width='44' height='10' rx='2' style='fill:{farbe(v / 100)}'/>"
-                     f"<text x='{x + 22}' y='{y + 27}' text-anchor=middle>{v}{'+' if v == 55 else ''}</text>")
-    return "".join(teile)
 
 
 # --- labels that never overlap ---------------------------------------------------------
@@ -103,7 +82,7 @@ def _blase(k: dict, langsam: float) -> dict:
     d = k["dauer_s"]
     zeilen = [f"{k['name']} ({k['n']} Aufg.)",
               f"{round(k['punkte'] * 100)} % · behielt Falsches {round(k['verpasst'] * 100)} % · {zahl(d / 60 if d else None, 1)} min"]
-    return {"cx": px(k["verschwendet"] * 100), "cy": py(k["punkte"] * 100), "zeilen": zeilen, "farbe": farbe(k["verpasst"]),
+    return {"cx": px(k["verschwendet"] * 100), "cy": py(k["punkte"] * 100), "zeilen": zeilen, "farbe": bilder.farbe(k["verpasst"]),
             "r": 4 + 11 * math.sqrt(d / langsam) if d and langsam else 5.0, "k": k}
 
 
@@ -137,7 +116,7 @@ STIL = """<style>
 
 def bild(ks: list[dict]) -> str:
     belegt: list[tuple] = [(px(0), py(100), px(15) - px(0), py(90) - py(100))]   # the ideal corner keeps its word
-    teile = _achsen() + _claude(ks, belegt) + _blasen(ks, belegt) + _y_zahlen() + [_legende()]
+    teile = _achsen() + _claude(ks, belegt) + _blasen(ks, belegt) + _y_zahlen() + [bilder.legende(L, OBEN + PH + 40)]
     return (STIL + f"<svg class='sv lkarte' viewBox='0 0 {B} {H}' role=img aria-label='Landkarte der Modelle'>{''.join(teile)}</svg>")
 
 

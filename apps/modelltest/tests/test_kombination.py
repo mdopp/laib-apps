@@ -169,16 +169,16 @@ class Seite(unittest.TestCase):
     def test_the_overview_holds_the_pictures_only_one_line_each(self):   # owner 2026-12-09
         self.daten()
         html = self.seite()
-        for teil in ("Welches Modell wofür", "Merkt ein Modell, wann es Hilfe braucht?", "Gut ist oben links und grün",
-                     "Wie gut schätzt sich ein Modell ein – je nach Art der Aufgabe", "Rechnen, Code, Daten",
+        for teil in ("Welches Modell wofür", "Farbe: behielt Falsches, ohne etwas zu sagen", "Wie gut schätzt sich ein Modell ein – je nach Art der Aufgabe", "Rechnen, Code, Daten",
                      "Kreis: das Modell allein", "10 Aufgaben, die alle Modelle gelöst haben", "Alle Zahlen und Läufe",
                      "data-details='/modelltest/details'"):
             self.assertIn(teil, html)
         for weg in ("<form", "gab ab – unnötig", "Alle Kombinationen", "id=verlauf", "Was die Modellnamen bedeuten",
                     "Wie gezählt wird", "<details", "id=suite-"):
             self.assertNotIn(weg, html.split("<script>", 1)[0], weg)
-        empf, karte_, art, paar = (html.index(f"id={x}") for x in ("empfehlung", "kalibrierung", "art", "kombination"))
-        self.assertTrue(empf < karte_ < art < paar, "what for, the map, per kind, the pairs")
+        self.assertNotIn("id=kalibrierung", html, "the map is on the details page (owner 2026-12-09: „bietet kaum Mehrwert“)")
+        empf, paar, art = (html.index(f"id={x}") for x in ("empfehlung", "kombination", "art"))
+        self.assertTrue(empf < paar < art, "what for, the pairs, per kind")
         self.assertIn("<section id=gerade hidden>", html, "nothing runs: no progress line")
         self.pruefe_worte(html)
 
@@ -187,7 +187,7 @@ class Seite(unittest.TestCase):
         html = self.seite("/details")
         for teil in ("behielt Falsches, ohne etwas zu sagen", "gab ab – unnötig", "gab ab – zu Recht", "richtig entschieden",
                      "Alle Kombinationen", "Teams, die wirklich zusammen getestet wurden", "Konfiguration und Code",
-                     "Was die Modellnamen bedeuten", "id=verlauf", "Wie gezählt wird", "<form class='filter card'",
+                     "Was die Modellnamen bedeuten", "id=verlauf", "id=kalibrierung", "Gut ist oben links und grün", "Wie gezählt wird", "<form class='filter card'",
                      "action='/modelltest/details'", "id=suite-", "← Übersicht"):
             self.assertIn(teil, html)
         self.assertIn("id=verlauf", self.seite("/?suite=schwer"), "an old link with filters gets the details")
@@ -221,9 +221,8 @@ class Seite(unittest.TestCase):
 
     def test_without_any_answer_the_page_says_what_comes(self):
         self.speicher.lauf_ablegen(json.loads(json.dumps(GROSS)))
-        html = self.seite()
-        self.assertIn("Noch keine Antworten auf die Frage", html)
-        self.assertIn("Noch zu wenige Aufgaben", html)
+        self.assertIn("Noch keine Antworten auf die Frage", self.seite("/details"))
+        self.assertIn("Noch zu wenige Aufgaben", self.seite())
 
 
 if __name__ == "__main__":
@@ -252,6 +251,9 @@ class Bilder(unittest.TestCase):
         self.assertIsNone(m["Nie"]["mit"], "never hands on: no arrow")
         self.assertIsNone(m["Claude Opus"]["mit"], "Claude is never a helper and has no arrow")
         svg = bilder.paare(b)
+        self.assertEqual(m["Nie"]["verpasst"], 1.0, "kept every half-right answer without a word")
+        self.assertIn(f"style='fill:{bilder.farbe(1.0)}'", svg, "the map's colour: kept wrong, red")
+        self.assertIn("Farbe: behielt Falsches, ohne etwas zu sagen", svg)
         self.assertIn("gibt nie ab", svg)
         self.assertIn("der Helfer", svg)
         self.assertIn("33 % ab → 100 %", svg)
