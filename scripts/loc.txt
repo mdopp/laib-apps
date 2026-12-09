@@ -1,4 +1,7 @@
 # scripts/loc.sh: one cap on the production lines, then the folders it counts.
 # Raising it: the reason here, the owner's yes in the PR.
 # 2,000: laib-app new's start, a new repo's room for a few small household apps (laib#1170)
-2000 apps
+# 2,040: modelltest's „Welches Modell wofür“ on the pairs picture's basis, with n and a second line for another
+#   thinking level (owner 2026-12-09: the old line showed one thinking-high run as the headline); the coordinator
+#   allowed up to 2,050, the owner's yes on the PR
+2040 apps

@@ -79,7 +79,7 @@ def _proben(z: dict, suite: str) -> dict:
     out: dict = {}
     for (s, v, _), e in z["laeufe"].items():
         for t in e.get("aufgaben") or []:
-            if t.get("suite") == s and (not suite or s == suite):
+            if t.get("suite") == s and (not suite or s in ((suite,) if isinstance(suite, str) else suite)):
                 p = probe_von(t, z["art"], z.get("schnell"))
                 if p is not None:
                     p["gruppe"] = gruppe(t)
@@ -122,7 +122,7 @@ def _eindeutig(zs: dict):
             z["name"] += f" · Einstellung {str(z.get('hash') or '?')[:6]}"
 
 
-def zeilen(laeufe: list[dict], suite: str = "") -> dict:
+def zeilen(laeufe: list[dict], suite: str | tuple = "") -> dict:
     """every agentic row: a single model with its settings („· allein“ where it starts), and per route its first tier
     („· Router“, one row whatever ladder is above it) and the route itself. A route run before the router fix
     (aw.vor_router_fix) is left out: its cards did not start where the router would place them."""
@@ -420,4 +420,40 @@ def je_gruppe(zs: dict) -> list[dict]:
                 out.append({"gruppe": g, "name": z["name"], "n": len(xs), "richtig": sum(map(_richtig, xs)) / len(xs),
                             "verpasst": sum(1 for x in xs if not x["weitergeben"] and x["punkte"] < 1) / len(xs),
                             "unnoetig": sum(1 for x in xs if x["weitergeben"] and x["punkte"] >= 1) / len(xs)})
+    return out
+
+
+ZWECKE = (("haushalt",), ("schwer", "real"), ("offen",))   # „Welches Modell wofür“: each use and its suites
+
+
+def _anders(zs: dict) -> dict | None:
+    """the best box model at another thinking level (otherwise as every day), over its own tasks, MIN_AUFGABEN at least"""
+    rows = [z for z in zs.values() if z["art"] == "einzeln" and not _claude(z) and z["key"].split("|")[2] != ""
+            and z["key"].split("|")[3:] == ["agent", "–", "an"]]
+    out = [{"name": z["name"], "n": len(z["proben"]), "punkte": aw.mittel([aw.mittel([x["punkte"] for x in ps]) for ps in z["proben"].values()]),
+            "zeit": (aw.mittel([x["zeit_s"] for x in _alle(z)]) or 0) / 60} for z in rows]
+    return max((d for d in out if d["n"] >= MIN_AUFGABEN), key=lambda d: d["punkte"], default=None)   # never a small run
+
+
+def wofuer(laeufe: list[dict]) -> list[dict]:
+    """per use the box's best model as the box uses it every day, on the same tasks and numbers as the pairs picture,
+    with n; Claude beside it; a better run at another thinking level only as a second line (owner 2026-12-09)"""
+    out = []
+    for suiten in ZWECKE:
+        if suiten == ("haushalt",):   # the voice assistant: one setting, no self-assessment; the suite's own ranking
+            r = next((r for r in aw.empfehlung(aw.vergleich(laeufe)) if r["suite"] == "haushalt"), None)
+            if r:
+                eins = lambda z: z and {"name": aw.name(z["lauf"]), "punkte": aw.anteil(z), "zeit": z["summe"]["min_je_aufgabe"]}   # noqa: E731
+                out.append({"zweck": r["zweck"], "n": r["aufgaben"], "best": eins(r["best"]) if r["genug"] else None,
+                            "claude": eins(r["vergleich"]), "anders": None, "ohne": []})
+            continue
+        zs = zeilen(laeufe, suiten)
+        b = paarbild(zs)
+        if not any(z["proben"] for z in zs.values()):
+            continue
+        haus, cl = [d for d in b["modelle"] if not d["claude"]], [d for d in b["modelle"] if d["claude"]]
+        best = max(haus, key=lambda d: (round(d["punkte"], 3), -d["zeit"]), default=None)
+        anders = _anders(zs)
+        out.append({"zweck": aw.ZWECK[suiten[0]], "n": b["n"], "best": best, "claude": max(cl, key=lambda d: d["punkte"], default=None),
+                    "anders": anders if best and anders and anders["punkte"] > best["punkte"] else None, "ohne": b["ohne"]})
     return out

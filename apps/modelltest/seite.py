@@ -168,20 +168,21 @@ def filter_html(f: dict, base: str) -> str:
             + "<button class='button quiet' data-laeuft='Zeigt …'>Anzeigen</button></form>")
 
 
-def wofuer_html(emp: list[dict], base: str) -> str:
-    """one line per use: the box's best model, its points and time, Claude in grey beside it"""
-    if not emp:
+def wofuer_html(rows: list[dict]) -> str:
+    """one line per use: the box's best model as every day, points, time, on how many tasks; Claude in grey"""
+    if not rows:
         return "<div class=empty><b>Noch keine Ergebnisse</b>Sobald der erste Test fertig ist, steht hier, welches Modell wofür passt.</div>"
     out = []
-    for r in emp:
-        b, c = r["best"], r["vergleich"]
-        wer = aw.name(b["lauf"]) if b else ""
-        z = (f"noch zu wenige Aufgaben ({r['aufgaben']} von {aw.MIN_AUFGABEN})" if not r["genug"] else "noch kein Modell der Box"
-             if not b else f"<a href='{e(link(base, 'lauf/' + quote(b['lauf']['id'])))}'><b>{e(wer)}</b></a> "
-             f"{round(aw.anteil(b) * 100)} % · {e(zeit(b['summe']['min_je_aufgabe']))}")
-        grau = f" <span class=muted>· {e(aw.name(c['lauf']))} {round(aw.anteil(c) * 100)} %</span>" if c else ""
-        out.append(f"<li><span class='klein muted'>{e(r['zweck'])}</span><br>{z}{grau}</li>")
-    return f"<p>Das beste Modell der Box je Zweck: Punkte und Zeit je Aufgabe; grau Claude zum Vergleich.</p><ul class=wofuer>{''.join(out)}</ul>"
+    for r in rows:
+        b, c, a = r["best"], r["claude"], r["anders"]
+        z = (f"noch zu wenige Aufgaben ({r['n']} von {aw.MIN_AUFGABEN})" if not b else
+             f"<b>{e(b['name'])}</b> {round(b['punkte'] * 100)} % · {e(zeit(b['zeit']))} · {r['n']} Aufgaben")
+        z += f" <span class=muted>· {e(c['name'])} {round(c['punkte'] * 100)} %</span>" if c else ""
+        z += (f"<br><span class='klein muted'>{e(a['name'])}: {round(a['punkte'] * 100)} % auf {a['n']} Aufgaben, "
+              f"{e(zeit(a['zeit']))}</span>") if a else ""
+        out.append(f"<li><span class='klein muted'>{e(r['zweck'])}</span><br>{z}</li>")
+    return ("<p>Je Zweck das beste Modell der Box, so eingestellt wie im Alltag: Punkte, Zeit je Aufgabe, auf wie vielen "
+            f"Aufgaben; grau Claude zum Vergleich.</p><ul class=wofuer>{''.join(out)}</ul>")
 
 
 ZWECK_SATZ = {"haushalt": "Wie gut die Modelle als Sprachassistent im Haus antworten: Licht, Termine, Einkauf.",
@@ -269,7 +270,7 @@ def uebersicht(laeufe: list[dict], j: dict, base: str) -> str:
     import kombiseite   # it borrows this module's words and numbers: imported here, not at the top
     innen = ("<h1>Modelltest</h1><p class=muted>Welches Sprachmodell auf der Box wofür taugt: jedes bekommt dieselben "
              "Aufgaben, die Box prüft die Antworten.</p>" + gerade_html(j, base, True)
-             + f"<h2 id=empfehlung>Welches Modell wofür</h2>{wofuer_html(aw.empfehlung(aw.vergleich(laeufe)), base)}"
+             + f"<h2 id=empfehlung>Welches Modell wofür</h2>{wofuer_html(kombiseite.kb.wofuer(laeufe))}"
              + kombiseite.bilder_html(laeufe)
              + f"<p class=weiter><a class=button href='{e(link(base, 'details'))}'>Alle Zahlen und Läufe</a></p>")
     return rahmen("Modelltest", innen, base, link(base, "details"))

@@ -7,6 +7,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import auswertung as aw  # noqa: E402
+import kombination as kb  # noqa: E402
 import server  # noqa: E402
 from speicher import Speicher  # noqa: E402
 
@@ -174,21 +175,26 @@ class Vergleich(Basis):
             self.post("/api/lauf", x)
         _, html = self.get("/")
         self.assertIn("Welches Modell wofür", html)
-        self.assertIn("noch zu wenige Aufgaben (3 von 10)", html, "no winner from 3 tasks")
+        self.assertIn("noch zu wenige Aufgaben (0 von 10)", html, "no winner without self-assessed tasks")
         self.assertIn("<svg class=bb", self.get("/details")[1])
 
-    def test_from_ten_tasks_one_plain_answer_and_claude_only_beside_it(self):   # owner 2026-12-09
-        ids = [str(i) for i in range(10)]
-        laeufe = [lauf("20261208-100000-gross-agent", "gross", [aufgabe("schwer", i, 1.0, zeit_s=600) for i in ids]),
-                  lauf("20261208-110000-klein-agent", "klein", [aufgabe("schwer", i, 0.95, zeit_s=60) for i in ids]),
-                  lauf("20261208-120000-claude-opus-agent", "claude-opus", [aufgabe("schwer", i, 1.0, zeit_s=30) for i in ids])]
+    def test_the_headline_is_the_everyday_setting_on_the_pictures_numbers(self):   # owner 2026-12-09
+        ids, k = [str(i) for i in range(10)], {"kalibrierung": {"sicher": 80, "weitergeben": False}}
+        laeufe = [lauf("20261208-100000-gross-agent", "gross", [aufgabe("schwer", i, 0.9, zeit_s=600, **k) for i in ids]),
+                  lauf("20261208-110000-klein-agent", "klein", [aufgabe("schwer", i, 0.8, zeit_s=60, **k) for i in ids]),
+                  lauf("20261208-113000-klein-hoch-agent", "klein", [aufgabe("schwer", i, 1.0, zeit_s=300, **k) for i in ids],
+                       denken="hoch"),
+                  lauf("20261208-120000-claude-opus-agent", "claude-opus", [aufgabe("schwer", i, 1.0, zeit_s=30, **k) for i in ids])]
         for x in laeufe:
             self.post("/api/lauf", x)
         _, html = self.get("/")
         teil = html.split("id=empfehlung", 1)[1].split("</ul>", 1)[0]
-        self.assertIn("<b>GROSS</b></a> 100 % · 10,0 min", teil)
+        self.assertIn("<b>GROSS</b> 90 % · 10,0 min · 10 Aufgaben", teil, "the thinking-high run is never the headline")
         self.assertIn("<span class=muted>· Claude Opus 100 %</span>", teil, "Claude grey beside it")
-        self.assertNotIn("KLEIN", teil, "one line per use")
+        self.assertIn("KLEIN · denkt gründlich nach: 100 % auf 10 Aufgaben, 5,0 min", teil, "a second line only")
+        self.assertIn(">GROSS 90 %</tspan>", html, "the same number as in the pairs picture")
+        bild = {d["name"]: d for d in kb.paarbild(kb.zeilen(laeufe, ("schwer", "real")))["modelle"]}
+        self.assertEqual(bild["GROSS"]["punkte"], kb.wofuer(laeufe)[0]["best"]["punkte"])
 
     def test_a_run_over_part_of_a_suite_is_ranked_apart(self):   # Ablauf A-4
         teil = lauf("20261208-130000-teil-agent", "teil", [aufgabe("schwer", "a", 1.0, zeit_s=10)])
