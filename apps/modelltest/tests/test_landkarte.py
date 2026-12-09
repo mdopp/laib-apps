@@ -10,10 +10,10 @@ def k(name, punkte, verschwendet, verpasst, dauer_s=60, n=20, claude=False):
             "dauer_s": dauer_s, "claude": claude, "key": name, "modell": name}
 
 
-DICHT = [k("Qwen 3.6 · allein", .84, 0, .28, 57), k("Qwen 4 Q3 · allein", .88, 0, .23, 109, n=13),
-         k("Qwen 4 Q4 · allein", .84, .12, .32, 91), k("Bonsai 27B · allein", .68, .23, .27, 62),
-         k("Gemma 4 12B · allein", .63, .04, .54, 36), k("Bonsai 27B · Router", .70, .25, .25, 70),
-         k("Claude Opus · allein", .95, .24, .08, 17, claude=True), k("Claude Sonnet · allein", .94, .5, .04, 12, claude=True)]
+DICHT = [k("Qwen 3.6", .84, 0, .28, 57), k("Qwen 4 Q3", .88, 0, .23, 109, n=13),
+         k("Qwen 4 Q4", .84, .12, .32, 91), k("Bonsai 27B", .68, .23, .27, 62),
+         k("Gemma 4 12B", .63, .04, .54, 36), k("Bonsai 27B · mit Helfer", .70, .25, .25, 70),
+         k("Claude Opus", .95, .24, .08, 17, claude=True), k("Claude Sonnet", .94, .5, .04, 12, claude=True)]
 
 
 class Landkarte(unittest.TestCase):
@@ -36,7 +36,7 @@ class Landkarte(unittest.TestCase):
     def test_each_bubble_says_name_tasks_points_kept_wrong_and_minutes(self):
         svg = lk.bild(DICHT)
         self.assertIn("Qwen 4 Q3 (13 Aufg.)", svg)
-        self.assertIn("88 % · behält Falsches 23 % · 1,8 min", svg)
+        self.assertIn("88 % · behielt Falsches 23 % · 1,8 min", svg)
 
     def test_labels_never_overlap_each_other_or_leave_the_plane(self):
         belegt = []
@@ -60,9 +60,9 @@ class Landkarte(unittest.TestCase):
         self.assertEqual(lk.farbe(None), "var(--faint)")
 
     def test_a_single_model_without_time_still_draws(self):
-        svg = lk.bild([k("Neu · allein", .5, 0, 0, None)])
+        svg = lk.bild([k("Neu", .5, 0, 0, None)])
         self.assertEqual(len(re.findall("<circle", svg)), 1)
-        self.assertIn("50 % · behält Falsches 0 %", svg)
+        self.assertIn("50 % · behielt Falsches 0 %", svg)
 
     def test_labels_follow_their_bubbles_top_to_bottom_so_no_lines_cross(self):
         belegt = []
@@ -73,7 +73,7 @@ class Landkarte(unittest.TestCase):
         self.assertEqual(namen[-1], "Gemma 4 12B (20 Aufg.)")
 
     def test_many_models_stay_inside_the_plane(self):
-        viele = [k(f"M{i} · allein", .1 + i * .06, 0, .1) for i in range(14)]
+        viele = [k(f"M{i}", .1 + i * .06, 0, .1) for i in range(14)]
         belegt = []
         lk._blasen(viele, belegt)
         self.assertLessEqual(max(y + h for x, y, w, h in belegt[-14:]), lk.OBEN + lk.PH + .01)
@@ -83,8 +83,10 @@ class ModellName(unittest.TestCase):
     def test_claude_without_a_preset_is_named_like_the_product(self):
         import auswertung as aw
         self.assertEqual(aw.name({"modell": "claude-opus"}), "Claude Opus")
-        self.assertEqual(aw.name({"modell": "qwen4-q4"}), "qwen4-q4")
-        self.assertEqual(aw.name({"modell": "claude-opus", "preset": {"short": "Opus"}}), "Opus")
+        self.assertEqual(aw.name({"modell": "qwen4-q4"}), "Qwen 4 Q4")
+        self.assertEqual(aw.name({"modell": "qwen4-35b-a3b", "preset": {"short": "Qwen 4"}}), "Qwen 4 Q2", "one name per preset")
+        self.assertEqual(aw.name({"modell": "neu-1", "preset": {"short": "Neu"}}), "Neu")
+        
 
 
 class Ebene(unittest.TestCase):

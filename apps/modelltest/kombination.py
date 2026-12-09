@@ -17,7 +17,7 @@ import auswertung as aw
 
 WECHSEL_S = 75.0       # a switch's cost without a measured one: unload, load, re-read (route runs of 2026-12-08)
 ZIEL = 0.95            # „fast alles“: the share of the points a recommendation looks for first
-MIN_AUFGABEN = 5       # a pair over fewer common tasks is shown, but not recommended
+MIN_AUFGABEN = aw.MIN_AUFGABEN   # a pair or a kind's winner over fewer common tasks is shown, never recommended
 KINDS = {"code": "Konfiguration und Code", "termine": "Datum und Kalender", "recherche": "Recherche",
          "dokumente": "Dokumente", "haushalt": "Haushalt", "plaudern": "Plaudern"}   # laib brett_route.py KINDS
 
@@ -70,12 +70,6 @@ def probe_von(t: dict, art: str, schnell: str | None) -> dict | None:
 
 # --- the rows: a model with its settings, a route's first tier, a route ------------------
 
-def etikett(e: dict) -> str:
-    """a row as a person reads it, short enough for a column: the model, its thinking level if set, no web"""
-    st = aw.stufe_von(e)
-    return aw.name(e) + (f" · {st}" if st else "") + (" · ohne Web" if aw.web_von(e) == "aus" else "")
-
-
 def _ablegen(out: dict, key: str, kopf: dict, e: dict, je: str = ""):
     """the run that stands for this row per suite version (and per je: a route's first tier keeps one per ladder,
     so its ladders add up): complete before incomplete, then the newest"""
@@ -108,9 +102,10 @@ def _schluessel_erste(e: dict) -> str:
 
 
 def _name_erste(e: dict) -> str:
+    """a model at the front of a chain: „mit Helfer“, its thinking, the web"""
     st = (e.get("route_denken") or {}).get(e["route"][0]) or aw.stufe_von(e)
-    return ((e.get("preset") or {}).get("short") or e["route"][0]) + " · Router" + (f" · {st}" if st else "") \
-        + (" · ohne Web" if aw.web_von(e) == "aus" else "")
+    return aw.modell_name(e["route"][0], e.get("preset")) + " · mit Helfer" + (f" · {aw.denken_text(st)}" if st else "") \
+        + (" · ohne Websuche" if aw.web_von(e) == "aus" else "")
 
 
 def _eindeutig(zs: dict):
@@ -121,7 +116,7 @@ def _eindeutig(zs: dict):
         namen.setdefault(z["name"], []).append(z)
     for gleich in (g for g in namen.values() if len(g) > 1):
         for z in gleich:
-            z["name"] += f" · Preset {str(z.get('hash') or '?')[:6]}"
+            z["name"] += f" · Einstellung {str(z.get('hash') or '?')[:6]}"
 
 
 def zeilen(laeufe: list[dict], suite: str = "") -> dict:
@@ -139,13 +134,13 @@ def zeilen(laeufe: list[dict], suite: str = "") -> dict:
             _ablegen(out, _schluessel_erste(e), {"art": "erste", "name": _name_erste(e), "modell": e["route"][0],
                                                  "schnell": e["route"][0], "hash": h}, e, je=k)
         else:
-            _ablegen(out, k, {"art": "einzeln", "name": etikett(e), "modell": e.get("modell"), "denken": aw.stufe_von(e), "hash": h}, e)
+            _ablegen(out, k, {"art": "einzeln", "name": aw.etikett(e), "modell": e.get("modell"), "denken": aw.stufe_von(e), "hash": h}, e)
     for key, z in out.items():
         z["key"], z["proben"] = key, _proben(z, suite)
     zs = {k: z for k, z in out.items() if z["proben"]}
     _eindeutig(zs)
     for z in zs.values():
-        z["start"] = z["name"] + (" · allein" if z["art"] == "einzeln" else "")
+        z["start"] = z["name"]
     return zs
 
 
@@ -300,7 +295,18 @@ def waehlen(kand: list[dict]) -> dict | None:
 def empfehlung(paare: list[dict]) -> dict | None:
     """the pair the page recommends (waehlen); pairs over fewer than MIN_AUFGABEN common tasks only when there is
     nothing else"""
-    return waehlen([p for p in paare if p["n"] >= MIN_AUFGABEN] or paare)
+    return waehlen([p for p in paare if p["n"] >= MIN_AUFGABEN])
+
+
+def beste(paare: list[dict], k: int = 5) -> list[dict]:
+    """the k pairs the page names in sentences: one that did hand on, a box model starts (the point is a fast model of the house that
+    hands on only when needed), over MIN_AUFGABEN common tasks or more; those at ZIEL first, the box's own helper
+    first, the fewest switches, the fewest minutes; then the most points"""
+    breit = [p for p in paare if p["n"] >= MIN_AUFGABEN and p["wechsel"] > 0   # never handed on: no pair, the start alone
+             and not str(p.get("a_modell") or "").startswith("claude")]
+    return sorted(breit, key=lambda p: (p["punkte"] < ZIEL, ausser_haus(p) if p["punkte"] >= ZIEL else 0,
+                                        -round(p["punkte"], 2) if p["punkte"] < ZIEL else 0, p["wechsel"],
+                                        p["minuten"] if p["minuten"] is not None else 1e9))[:k]
 
 
 # --- the real routes beside it ---------------------------------------------------------
@@ -350,8 +356,10 @@ def je_art(zs: dict, kosten: float, art_von: dict) -> list[dict]:
         kand += [allein(z, nur) for z in helfer(zs) + [z for z in starter(zs) if z["art"] == "erste"]]
         aufgaben = len({(k[0], k[2]) for k in nur})
         kand = [p for p in kand if p and 2 * p["n"] >= aufgaben]   # a winner over one of ten tasks says nothing
-        if kand:
-            out.append({"art": kind, "name": KINDS[kind], "best": waehlen(kand), "aufgaben": aufgaben})
+        if kand:   # under MIN_AUFGABEN tasks no winner: „noch zu wenige Aufgaben“
+            breit = [p for p in kand if p["n"] >= MIN_AUFGABEN]
+            best = waehlen([p for p in breit if not ausser_haus(p)] or breit)   # the box's own, Claude only without one
+            out.append({"art": kind, "name": KINDS[kind], "best": best, "aufgaben": aufgaben})
     return out
 
 
@@ -363,6 +371,6 @@ def auswerten(laeufe: list[dict], suite: str = "") -> dict:
     m = matrix(zs, kosten)
     paare = [p for p in m["zellen"].values() if p]
     return {"kalibrierung": sorted((k for z in starter(zs) if (k := kalibrierung(z, tok_s))), key=lambda k: -k["entscheidung"]),
-            "matrix": m, "paare": paare, "kosten": kosten, "kosten_gemessen": gemessen, "empfehlung": empfehlung(paare),
+            "matrix": m, "paare": paare, "kosten": kosten, "kosten_gemessen": gemessen, "empfehlung": empfehlung(paare), "beste": beste(paare),
             "routen": routen(zs, kosten), "je_art": je_art(zs, kosten, arten([e for e in laeufe if not aw.vor_router_fix(e)])),
             "vor_fix": vor_fix(laeufe)}

@@ -1,4 +1,4 @@
-"""„Router-Landkarte“ (owner 2026-12-09): which model can start and ask for help, in one picture. Up: points alone;
+"""The router map („Router-Landkarte“, owner 2026-12-09): which model can start and ask for help, in one picture. Up: points alone;
 right: hands a card on although its answer was right (an unnecessary switch); colour, green to red: keeps a wrong
 answer without a word; size: the median time per answer. Claude is no bubble but a dashed line, the ceiling to
 compare with. Every percent axis runs 0 to 100, never cropped. Inline SVG, gestaltung's tokens only (the colour scale
@@ -38,8 +38,8 @@ def _achsen() -> list[str]:
         out.append(f"<line class=ax x1='{px(v):.1f}' x2='{px(v):.1f}' y1='{OBEN}' y2='{OBEN + PH}'/>"
                    f"<text x='{px(v):.1f}' y='{OBEN + PH + 11}' text-anchor=middle>{v}</text>"
                    f"<line class=ax x1='{L}' x2='{L + PB}' y1='{py(v):.1f}' y2='{py(v):.1f}'/>")
-    out.append(f"<text x='{L + PB / 2}' y='{OBEN + PH + 25}' text-anchor=middle>gibt ab, obwohl die Lösung stimmte (% der Karten) →</text>"
-               f"<text x='10' y='{OBEN + PH / 2}' text-anchor=middle transform='rotate(-90 10 {OBEN + PH / 2})'>Punkte allein, %</text>"
+    out.append(f"<text x='{L + PB / 2}' y='{OBEN + PH + 25}' text-anchor=middle>gab ab, obwohl die Lösung stimmte (% der Aufgaben) →</text>"
+               f"<text x='10' y='{OBEN + PH / 2}' text-anchor=middle transform='rotate(-90 10 {OBEN + PH / 2})'>Punkte, % der möglichen</text>"
                f"<rect class=ideal x='{px(0):.1f}' y='{py(100):.1f}' width='{px(15) - px(0):.1f}' height='{py(90) - py(100):.1f}' rx='3'/>"
                f"<text class=idealt x='{px(0) + 4:.1f}' y='{py(100) + 11:.1f}'>ideal</text>")
     return out
@@ -52,7 +52,7 @@ def _y_zahlen() -> list[str]:
 
 def _legende() -> str:
     y = OBEN + PH + 40
-    teile = [f"<text x='{L}' y='{y}'>Farbe: behält Falsches, ohne etwas zu sagen (% der Karten)</text>"]
+    teile = [f"<text x='{L}' y='{y}'>Farbe: behielt Falsches, ohne etwas zu sagen (% der Aufgaben)</text>"]
     for i, v in enumerate((0, 11, 22, 33, 44, 55)):
         x = L + i * 50
         teile.append(f"<rect x='{x}' y='{y + 6}' width='44' height='10' rx='2' style='fill:{farbe(v / 100)}'/>"
@@ -96,17 +96,12 @@ def _breite(zeilen: list[str]) -> float:
 
 # --- the parts ---------------------------------------------------------------------------
 
-def _ohne_allein(name: str) -> str:
-    """every bubble and line here is a model alone or a router: „· allein“ says nothing"""
-    return name.removesuffix(" · allein")
-
-
 def _claude(ks: list[dict], belegt: list[tuple]) -> list[str]:
     """a dashed line per Claude model at its points alone, its words right-aligned above or below it"""
     out = []
     for k in sorted((k for k in ks if k["claude"] and k["punkte"] is not None), key=lambda k: -k["punkte"]):
         y = py(k["punkte"] * 100)
-        text = f"{_ohne_allein(k['name'])} allein: {round(k['punkte'] * 100)} %"
+        text = f"{k['name']} allein: {round(k['punkte'] * 100)} %"
         w = _breite([text])
         box = next((b for b in ((B - R - w, y - ZEILE - 2, w, ZEILE), (B - R - w, y + 2, w, ZEILE)) if _frei(b, belegt)),
                    (B - R - w, y - ZEILE - 2, w, ZEILE))
@@ -118,8 +113,8 @@ def _claude(ks: list[dict], belegt: list[tuple]) -> list[str]:
 
 def _blase(k: dict, langsam: float) -> dict:
     d = k["dauer_s"]
-    zeilen = [f"{_ohne_allein(k['name'])} ({k['n']} Aufg.)",
-              f"{round(k['punkte'] * 100)} % · behält Falsches {round(k['verpasst'] * 100)} % · {zahl(d / 60 if d else None, 1)} min"]
+    zeilen = [f"{k['name']} ({k['n']} Aufg.)",
+              f"{round(k['punkte'] * 100)} % · behielt Falsches {round(k['verpasst'] * 100)} % · {zahl(d / 60 if d else None, 1)} min"]
     return {"cx": px(k["verschwendet"] * 100), "cy": py(k["punkte"] * 100), "zeilen": zeilen, "farbe": farbe(k["verpasst"]),
             "r": 4 + 11 * math.sqrt(d / langsam) if d and langsam else 5.0, "k": k}
 
@@ -133,8 +128,8 @@ def _blasen(ks: list[dict], belegt: list[tuple]) -> list[str]:
     for b in sorted(bl, key=lambda b: -b["r"]):
         k = b["k"]
         kreise.append(f"<circle class=lk cx='{b['cx']:.1f}' cy='{b['cy']:.1f}' r='{b['r']:.1f}' style='fill:{b['farbe']}'><title>"
-                      f"{e(k['name'])}: {round(k['punkte'] * 100)} % allein, gibt Richtiges ab {round(k['verschwendet'] * 100)} %, "
-                      f"behält Falsches {round(k['verpasst'] * 100)} %, {k['n']} Karten</title></circle>")
+                      f"{e(k['name'])}: {round(k['punkte'] * 100)} % der Punkte, gab Richtiges ab {round(k['verschwendet'] * 100)} %, "
+                      f"behielt Falsches {round(k['verpasst'] * 100)} %, {k['n']} Aufgaben</title></circle>")
     bl.sort(key=lambda b: b["cy"])
     for b, (x, y, w, h) in zip(bl, spalte(bl, belegt), strict=True):
         belegt.append((x, y, w, h))
@@ -156,9 +151,9 @@ STIL = """<style>
 def bild(ks: list[dict]) -> str:
     belegt: list[tuple] = [(px(0), py(100), px(15) - px(0), py(90) - py(100))]   # the ideal corner keeps its word
     teile = _achsen() + _claude(ks, belegt) + _blasen(ks, belegt) + _y_zahlen() + [_legende()]
-    return (STIL + "<figure class=chart><figcaption>Router-Landkarte: wer anfangen und um Hilfe fragen kann</figcaption>"
-            f"<svg class='sv lkarte' viewBox='0 0 {B} {H}' role=img aria-label='Router-Landkarte'>{''.join(teile)}</svg>"
-            "<p class='klein muted'>Oben: viele Punkte allein. Rechts: gibt oft ab, obwohl seine Lösung stimmte (ein unnötiger "
-            "Wechsel). Grün bis Rot: wie oft es eine falsche Lösung behält, ohne etwas zu sagen. Je größer der Kreis, desto "
-            "länger braucht es je Antwort (Median). Gestrichelt: Claude allein, zum Vergleich. Ideal ist oben links und grün. "
-            "Ein Modell steht einmal je Bedingung: „· Router“ als erste Stufe einer Route, dazu die Denkstufe.</p></figure>")
+    return (STIL + "<figure class=chart><figcaption>Wer kann anfangen und weiß, wann er abgeben muss?</figcaption>"
+            f"<svg class='sv lkarte' viewBox='0 0 {B} {H}' role=img aria-label='Landkarte der Modelle'>{''.join(teile)}</svg>"
+            "<p class='klein muted'>Jeder Kreis ist ein Modell. Je höher, desto mehr Punkte. Je weiter rechts, desto öfter gab "
+            "es eine Aufgabe ab, die es schon richtig gelöst hatte: ein unnötiger Wechsel. Grün bis Rot: wie oft es eine falsche "
+            "Lösung behielt, ohne etwas zu sagen. Je größer der Kreis, desto länger braucht es für eine typische Antwort. "
+            "Gestrichelt: Claude zum Vergleich, es läuft im Netz. Gut ist oben links und grün.</p></figure>")

@@ -5,13 +5,35 @@ newest complete run stands. Anything not measured is None here and „–“ on 
 from datetime import datetime
 
 DENKSTUFEN = ("aus", "niedrig", "mittel", "hoch", "maximal")
-SUITE_NAME = {"basis": "leicht", "real": "echt", "schwer": "schwer", "offen": "offen (Netz)", "haushalt": "Haushalt (Bote)"}
+SUITE_NAME = {"basis": "Einfache Aufgaben", "real": "Echte Fälle aus dem Haushalt", "schwer": "Knifflige Aufträge",
+              "offen": "Im Netz nachschlagen", "haushalt": "Im Haus sprechen"}
 SUITE_REIHE = ("haushalt", "schwer", "real", "offen", "basis")
 ZWECK = {"haushalt": "Im Haus sprechen: Licht, Termine, Einkauf",
-         "schwer": "Knifflige Aufgaben und Code",
+         "schwer": "Aufträge an die Box: Code, Einstellungen, Texte",
          "real": "Echte Fälle aus dem Haushalt",
-         "offen": "Aktuelles im Netz nachschlagen",
+         "offen": "Im Netz nachschlagen: was gerade aktuell ist",
          "basis": "Einfache Aufgaben"}
+EMPFEHLEN = ("haushalt", "schwer", "offen")   # the three uses the page answers first (owner 2026-12-09)
+MIN_AUFGABEN = 10       # below this many tasks no winner is named: „noch zu wenige Aufgaben“ (owner 2026-12-09)
+# one name per preset, the same everywhere, and what it is in a sentence a stranger reads (owner 2026-12-09)
+MODELLE = {
+    "gemma-4-12b": ("Gemma 4 12B", "Googles kleines Modell: schnell, weiß weniger."),
+    "qwen3.6-35b-a3b": ("Qwen 3.6", "Mittelgroßes Modell von Alibaba, von dem je Wort nur ein kleiner Teil rechnet: schnell."),
+    "qwen3.8-27b": ("Qwen 3.8 27B", "Alibabas Modell, bei dem jedes Wort das ganze Modell durchläuft: gründlich, langsamer."),
+    "bonsai-27b": ("Bonsai 27B", "Ein großes Modell, extrem eng gepackt, damit es auf die Grafikkarte passt: zum Ausprobieren."),
+    "qwen4-35b-a3b": ("Qwen 4 Q2", "Qwen 4, am engsten gepackt (Q2): am kleinsten und schnellsten, rechnet ungenauer."),
+    "qwen4-q3": ("Qwen 4 Q3", "Dasselbe Qwen 4, weniger eng gepackt (Q3): genauer, etwa halb so schnell."),
+    "qwen4-q4": ("Qwen 4 Q4", "Dasselbe Qwen 4, am wenigsten gepackt (Q4): am genauesten, am langsamsten."),
+    "qwen4-q3-d3": ("Qwen 4 Q3 · rät 3 voraus", "Qwen 4 Q3 mit einem Helfer, der die nächsten 3 Wörter vorschlägt; das "
+                    "Modell prüft sie nur. Soll schneller sein, bei gleichen Antworten."),
+    "qwen4-q3-d4": ("Qwen 4 Q3 · rät 4 voraus", "Wie darüber, mit 4 vorgeschlagenen Wörtern."),
+    "claude-opus": ("Claude Opus", "Anthropics großes Modell. Läuft im Netz, nicht auf der Box: zum Vergleich."),
+    "claude-sonnet": ("Claude Sonnet", "Anthropics mittleres Modell. Läuft im Netz, nicht auf der Box: zum Vergleich."),
+    "claude": ("Claude", "Claude mit seinem Standardmodell. Läuft im Netz, nicht auf der Box: zum Vergleich."),
+}
+DENKEN = {"aus": "denkt nicht nach", "niedrig": "denkt kurz nach", "mittel": "denkt mittel lang nach",
+          "hoch": "denkt gründlich nach", "maximal": "denkt am längsten nach", "an": "denkt nach"}
+MODUS = {"agent": "als Auftrag, mit Werkzeugen", "bote": "als Sprachassistent", "einmal": "eine einzelne Frage"}
 ART_NAME = {"code": "Code mit Tests", "zahl": "Rechnen", "rubrik": "Erklären (Richter)", "scan": "Scan lesen",
             "spiel": "Spiel bauen", "sql": "SQL", "units": "Systemd-Units", "json": "Daten als JSON", "termine": "Termine",
             "fakten": "Fakten aus Text", "menschen": "für Menschen schreiben", "haushalt": "Haushalt"}
@@ -124,13 +146,30 @@ def stufe_von(e: dict) -> str | None:
 
 
 def denken_name(stufe: str | None) -> str:
+    """the filter's value: None is the level the box's workers use"""
     return "wie die Arbeiter" if stufe is None else stufe
 
 
+def denken_text(stufe: str | None) -> str:
+    """how long it thinks, in words; „“ for the box's everyday level"""
+    return DENKEN.get(stufe, stufe or "")
+
+
+SKILLS = {"am-i-right-and-am-i-done": "Selbstprüfung"}   # an instruction loaded for the test, by what it does
+
+
 def skill_name(skill) -> str:
+    """the key's part (unchanged, it tells rows apart)"""
     if not isinstance(skill, dict):
         return "–"
     return f"{'mit' if skill.get('wie') == 'geladen' else 'ohne'} {skill.get('name')}"
+
+
+def skill_text(skill) -> str:
+    """„mit Anleitung Selbstprüfung“: an instruction the model got for the test, or was tested without"""
+    if not isinstance(skill, dict):
+        return ""
+    return f"{'mit' if skill.get('wie') == 'geladen' else 'ohne'} Anleitung „{SKILLS.get(skill.get('name'), skill.get('name'))}“"
 
 
 def web_von(e: dict) -> str:
@@ -150,27 +189,38 @@ def vor_router_fix(e: dict) -> bool:
     return bool(e.get("route")) and not any(t.get("einteilung") for t in e.get("aufgaben") or [])
 
 
+def modell_name(m: str | None, preset: dict | None = None) -> str:
+    """one model's one name (MODELLE), else its preset's short name, else its id"""
+    if m in MODELLE:
+        return MODELLE[m][0]
+    p = preset or {}
+    return p.get("short") or (p.get("label") or "").split(" (")[0] or m or "?"
+
+
 def name(e: dict) -> str:
-    """a model as a person reads it: its preset's short name; a route its models, each with its own thinking level,
-    and „vor dem Router-Fix“ when its router did not yet place the cards"""
+    """a model as a person reads it; a chain of models „A, bei Bedarf B“ with each one's thinking, and „alter
+    Verteiler“ for a chain before the fix of 2026-12-08"""
     if e.get("route"):
         stufen = e.get("route_denken") or {}
-        return " → ".join(m + (f" · {stufen[m]}" if stufen.get(m) else "") for m in e["route"]) \
-            + (" (vor dem Router-Fix)" if vor_router_fix(e) else "")
-    p = e.get("preset") or {}
-    return p.get("short") or (p.get("label") or "").split(" (")[0] or modell_name(e.get("modell")) or "?"
+        teile = [modell_name(m) + (f" ({denken_text(stufen[m])})" if stufen.get(m) else "") for m in e["route"]]
+        return ", bei Bedarf ".join(teile) + (" (alter Verteiler)" if vor_router_fix(e) else "")
+    return modell_name(e.get("modell"), e.get("preset"))
 
 
-def modell_name(m: str | None) -> str:
-    """a model without a preset (Claude's lane) by its product name: claude-opus → Claude Opus"""
-    m = m or ""
-    return " ".join(w.capitalize() for w in m.split("-")) if m.startswith("claude-") else m
+def etikett(e: dict, modus: bool = False) -> str:
+    """one model in one condition, the same everywhere: its name, how long it thinks if not the everyday level,
+    „ohne Websuche“; with modus a single question said too"""
+    st = stufe_von(e)
+    return (name(e) + (f" · {denken_text(st)}" if st else "") + (" · ohne Websuche" if web_von(e) == "aus" else "")
+            + (f" · {skill_text(e.get('skill'))}" if e.get("skill") else "")
+            + (" · eine einzelne Frage" if modus and e.get("modus", "einmal") == "einmal" else ""))
 
 
 def bedingungen(e: dict) -> str:
-    teile = [e.get("modus", "einmal"), f"Denken {denken_name(stufe_von(e))}", "mit Websuche" if web_von(e) == "an" else "ohne Websuche"]
+    teile = [MODUS.get(e.get("modus", "einmal"), e.get("modus")), denken_text(stufe_von(e)) or "denkt wie im Alltag der Box",
+             "mit Websuche" if web_von(e) == "an" else "ohne Websuche"]
     if e.get("skill"):
-        teile.append(skill_name(e["skill"]))
+        teile.append(skill_text(e["skill"]))
     return " · ".join(teile)
 
 
@@ -317,26 +367,30 @@ def staerken(rang: dict) -> dict:
     return out
 
 
+def _claude(z: dict) -> bool:
+    return str(z["lauf"].get("modell") or "").startswith("claude")
+
+
 def empfehlung(rang: dict) -> list[dict]:
-    """„Welches Modell für mich“, per purpose (suite): the best at today's version, a near tie said as one, and a
-    faster one that is almost as good. Complete runs first; an incomplete best is said so."""
+    """„Welches Modell für mich“, one answer per use (EMPFEHLEN): the box's best complete run at today's version,
+    a faster one that is almost as good, Claude's best beside it; no winner below MIN_AUFGABEN tasks"""
     out = []
-    for s, v in rang.items():
-        zeilen = sorted((z for z in v["rang"] if not z["teil"]), key=lambda z: (not z["lauf"].get("vollstaendig"), -z["summe"]["punkte"]))
+    for s in (x for x in EMPFEHLEN if x in rang):
+        zeilen = sorted((z for z in rang[s]["rang"] if not z["teil"]), key=lambda z: (not z["lauf"].get("vollstaendig"), -z["summe"]["punkte"]))
+        haus = [z for z in zeilen if not _claude(z)]
         if not zeilen:
             continue
-        best = zeilen[0]
-        b = best["summe"]
-        gleich = [z for z in zeilen[1:] if z["lauf"].get("vollstaendig") == best["lauf"].get("vollstaendig")
-                  and b["punkte"] - z["summe"]["punkte"] <= max(b["streuung"], z["summe"]["streuung"], 0.01)]
+        best = haus[0] if haus else None
         schneller = None
-        for z in zeilen[1:]:
-            m, mb = z["summe"]["min_je_aufgabe"], b["min_je_aufgabe"]
-            if m is not None and mb and m <= 0.6 * mb and z["summe"]["punkte"] >= 0.9 * b["punkte"] and z not in gleich:
+        for z in haus[1:]:
+            m, mb = z["summe"]["min_je_aufgabe"], best["summe"]["min_je_aufgabe"]
+            if m is not None and mb and m <= 0.6 * mb and z["summe"]["punkte"] >= 0.9 * best["summe"]["punkte"]:
                 schneller = z
                 break
-        out.append({"suite": s, "zweck": ZWECK.get(s, s), "best": best, "gleich": gleich[:2], "schneller": schneller,
-                    "proben": b["proben"]})
+        aufgaben = zeilen[0]["summe"]["von"]
+        out.append({"suite": s, "zweck": ZWECK.get(s, s), "best": best, "schneller": schneller, "aufgaben": aufgaben,
+                    "genug": aufgaben >= MIN_AUFGABEN, "vergleich": next((z for z in zeilen if _claude(z)), None),
+                    "proben": (best or zeilen[0])["summe"]["proben"]})
     return out
 
 
