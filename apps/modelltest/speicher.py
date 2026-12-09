@@ -35,6 +35,11 @@ class Speicher:
             self.version += 1
         return n > 0
 
+    def liste(self) -> list[dict]:
+        """id, model and date of every stored run, for the Werkstatt to compare with its own (no content)"""
+        with self.lock:
+            return [{"id": i, "modell": m, "datum": d} for i, m, d in self.db.execute("SELECT id, modell, datum FROM laeufe ORDER BY datum, id")]
+
     def laeufe(self) -> list[dict]:
         """every run, oldest first; parsed once per version"""
         with self.lock:
