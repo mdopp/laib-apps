@@ -23,7 +23,15 @@ def zahl(x, stellen: int = 0) -> str:
 
 
 def punkte(s: dict) -> str:
-    return f"{zahl(s['punkte'], 2)} von {s['von']}" + (f" ± {zahl(s['streuung'], 2)}" if s["proben"] > 1 else "")
+    """„13,9 von 14“: points of the possible ones (the spread between runs stands in the details)"""
+    return f"{zahl(s['punkte'], 1)} von {s['von']}"
+
+
+def zeit(minuten) -> str:
+    """a time per task as one reads it: seconds below a minute and a half, else minutes"""
+    if minuten is None:
+        return FEHLT
+    return f"{round(minuten * 60)} s" if minuten < 1.5 else f"{zahl(minuten, 1)} min"
 
 
 def uhr(x) -> str:
@@ -95,8 +103,8 @@ def zahlen(paare: list[tuple[str, str]]) -> str:
 
 def wechsel_text(ws: list[dict]) -> str:
     return "<br>".join(f"{e(w['von'])} → {e(w['nach'])} ({e(w.get('signal') or '?')}): warten {zahl(w.get('warten_s'), 1)} s, "
-                       f"laden {zahl(w.get('laden_s'), 1)} s, einlesen {zahl(w.get('einlesen_tokens'))} Tokens in "
-                       f"{zahl(w.get('einlesen_s'), 1)} s" for w in ws) or "keiner"
+                       f"laden {zahl(w.get('laden_s'), 1)} s, einlesen {zahl(w.get('einlesen_tokens'))} Textbausteine in "
+                       f"{zahl(w.get('einlesen_s'), 1)} s" for w in ws) or "nein"
 
 
 def punkte_text(x: dict) -> str:
@@ -119,22 +127,22 @@ def selbst_kurz(x: dict) -> str:
     """beside the score: how sure the model was and whether it wanted to hand the task on"""
     if x["weitergeben"] is None:
         return ""
-    return f" <span class='klein muted'>· sicher {zahl(x['sicher'])} · {'wollte abgeben' if x['weitergeben'] else 'behielt'}</span>"
+    return f" <span class='klein muted'>· sicher {zahl(x['sicher'])} · {'wollte abgeben' if x['weitergeben'] else 'wollte behalten'}</span>"
 
 
 def probe_karte(x: dict) -> str:
     """one finished sample: start, end, duration, tokens in and out, tok/s, steps, hand-overs, score"""
     fehlte = e(x["fehler"]) if x["fehler"] else "<br>".join(e(f) for f in x["was_fehlte"])
-    return (f"<div class=probe><div class=kopf><b>{e(x['suite'])}/{e(x['id'])} <span class=muted>Probe {x['probe'] + 1}</span></b>"
+    return (f"<div class=probe><div class=kopf><b>Aufgabe {e(x['id'])} <span class=muted>Durchgang {x['probe'] + 1}</span></b>"
             f"<span>{punkte_text(x)}{selbst_kurz(x)}</span></div>"
             + zahlen([("Start", e(uhr(x["beginn"]))), ("Ende", e(uhr(x["ende"]))), ("Dauer", e(dauer(x["zeit_s"]))),
-                      ("Tokens lesen / schreiben", f"{zahl(x['tokens_lesen'])} / {zahl(x['tokens_schreiben'])}"),
-                      ("tok/s lesen / schreiben", f"{zahl(x['lesen_tok_s'])} / {zahl(x['schreiben_tok_s'])}"),
+                      ("Textbausteine gelesen / geschrieben", f"{zahl(x['tokens_lesen'])} / {zahl(x['tokens_schreiben'])}"),
+                      ("je Sekunde gelesen / geschrieben", f"{zahl(x['lesen_tok_s'])} / {zahl(x['schreiben_tok_s'])}"),
                       ("Schritte", zahl(x["zuege"])), ("Websuchen", zahl(x["websuchen"])),
                       ("selbst repariert", {True: "ja", False: "nein"}.get(x["selbst_repariert"], FEHLT)),
-                      ("Weitergereicht", wechsel_text(x["wechsel"])),
-                      ("Selbstvertrauen", f"{zahl(x['sicher'])} von 100" if x["sicher"] is not None else FEHLT),
-                      ("wollte abgeben", selbst_text(x))])
+                      ("an ein anderes Modell gegeben", wechsel_text(x["wechsel"])),
+                      ("so sicher war es sich", f"{zahl(x['sicher'])} von 100" if x["sicher"] is not None else FEHLT),
+                      ("wollte es abgeben?", selbst_text(x))])
             + (f"<p class='klein muted'>{fehlte}</p>" if fehlte else "") + "</div>")
 
 
@@ -143,7 +151,7 @@ def jetzt_html(j: dict) -> str:
     if not j.get("laeuft"):
         return "<p class=muted>Gerade läuft kein Modelltest.</p>"
     a = j.get("aufgabe") or {}
-    wo = f"{e(a.get('suite'))}/{e(a.get('id'))} (Probe {int(a.get('probe') or 0) + 1})" if a else ""
+    wo = f"{e(a.get('id'))} (Durchgang {int(a.get('probe') or 0) + 1})" if a else ""
     return (f"<p><b>{e(j.get('modell'))}</b><br><span class='klein muted'>{e(j.get('bedingungen'))}</span></p>"
             f"<p>Aufgabe {e(j.get('n'))} von {e(j.get('von'))}{': ' + wo if wo else ''}</p>"
             f"<progress max='{e(j.get('von') or 1)}' value='{e(max(0, int(j.get('n') or 1) - 1))}'></progress>")
@@ -154,86 +162,119 @@ def filter_html(f: dict, base: str) -> str:
         opts = "".join(f"<option value='{e(v)}'{' selected' if f.get(n) == v else ''}>{e(t)}</option>" for v, t in werte)
         return f"<label>{e(titel)}<select name={n} data-auto>{opts}</select></label>"
     return (f"<form class='filter card' method=get action='{e(link(base, '/'))}'>"
-            + wahl("suite", "Suite", [("", "alle")] + [(s, aw.SUITE_NAME[s]) for s in aw.SUITE_REIHE])
-            + wahl("denken", "Denken", [("", "alle"), ("wie die Arbeiter", "wie die Arbeiter")] + [(s, s) for s in aw.DENKSTUFEN])
+            + wahl("suite", "Aufgaben", [("", "alle")] + [(s, aw.SUITE_NAME[s]) for s in aw.SUITE_REIHE])
+            + wahl("denken", "Nachdenken", [("", "alle"), ("wie die Arbeiter", "wie im Alltag")] + [(s, aw.DENKEN[s]) for s in aw.DENKSTUFEN])
             + wahl("web", "Websuche", [("", "alle"), ("an", "mit"), ("aus", "ohne")])
-            + wahl("modus", "Art", [("", "alle"), ("agent", "als Karte"), ("einmal", "eine Anfrage"), ("bote", "als Bote")])
+            + wahl("modus", "Gestellt", [("", "alle")] + [(m, t) for m, t in aw.MODUS.items()])
             + "<button class='button quiet' data-laeuft='Zeigt …'>Anzeigen</button></form>")
+
+
+def wer(z: dict) -> str:
+    """a recommended row: as a voice assistant the settings are always the same, so only the name"""
+    return aw.name(z["lauf"]) if z["lauf"].get("modus") == "bote" else aw.etikett(z["lauf"])
 
 
 def empfehlung_html(emp: list[dict], base: str) -> str:
     if not emp:
-        return "<div class=empty><b>Noch keine Ergebnisse</b>Sobald die Werkstatt einen Lauf schickt, steht hier die Empfehlung.</div>"
+        return "<div class=empty><b>Noch keine Ergebnisse</b>Sobald der erste Test fertig ist, steht hier, welches Modell wofür passt.</div>"
     out = []
     for r in emp:
         b = r["best"]
-        z = [f"<b>{e(aw.name(b['lauf']))}</b> – {e(punkte(b['summe']))} Punkte, "
-             f"{e(zahl(b['summe']['min_je_aufgabe'], 1))} min je Aufgabe"
-             + ("" if b["lauf"].get("vollstaendig") else " <span class='pill warn'>unvollständig</span>")]
-        if r["gleich"]:
-            z.append("Gleichauf (innerhalb der Streuung): " + ", ".join(e(aw.name(g["lauf"])) for g in r["gleich"]) + ".")
-        if s := r["schneller"]:
-            z.append(f"Schneller und fast so gut: <b>{e(aw.name(s['lauf']))}</b> – {e(punkte(s['summe']))}, "
-                     f"{e(zahl(s['summe']['min_je_aufgabe'], 1))} min je Aufgabe.")
-        if r["proben"] < 3:
-            z.append("<span class='klein muted'>Nur " + str(r["proben"]) + " Probe je Aufgabe: ein kleiner Unterschied kann Zufall sein.</span>")
-        out.append(f"<div class=card><p class=klein><b>{e(r['zweck'])}</b> <span class=muted>(Suite {e(aw.SUITE_NAME[r['suite']])})</span></p>"
-                   f"<p>{'<br>'.join(z)}</p><p class='klein muted'>{e(aw.bedingungen(b['lauf']))} · "
-                   f"<a href='{e(link(base, 'lauf/' + quote(b['lauf']['id'])))}'>der Lauf</a></p></div>")
-    return "".join(out)
+        if not r["genug"]:
+            z = [f"<b>Noch zu wenige Aufgaben</b> ({r['aufgaben']}, gebraucht sind mindestens {aw.MIN_AUFGABEN}): noch keine Empfehlung."]
+        elif not b:
+            z = ["Noch kein Modell der Box getestet."]
+        else:
+            z = [f"<b>{e(wer(b))}</b>: {e(punkte(b['summe']))} Punkten, {e(zeit(b['summe']['min_je_aufgabe']))} je Aufgabe"
+                 + ("" if b["lauf"].get("vollstaendig") else " <span class='pill warn'>Test nicht fertig</span>")]
+            if s := r["schneller"]:
+                z.append(f"Schneller und fast so gut: <b>{e(wer(s))}</b>, {e(punkte(s['summe']))} Punkten, "
+                         f"{e(zeit(s['summe']['min_je_aufgabe']))} je Aufgabe.")
+            if c := r["vergleich"]:
+                z.append(f"<span class=muted>Zum Vergleich {e(aw.name(c['lauf']))}, im Netz statt auf der Box: {e(punkte(c['summe']))}.</span>")
+            if r["proben"] < 3:
+                z.append("<span class='klein muted'>Jede Aufgabe lief bisher nur einmal: ein Unterschied von ein, zwei Punkten kann Zufall sein.</span>")
+        mehr = (f"<p class=klein><a href='{e(link(base, 'lauf/' + quote(b['lauf']['id'])))}'>Alle Antworten von "
+                f"{e(aw.name(b['lauf']))} ansehen</a></p>") if b and r["genug"] else ""
+        out.append(f"<div class=card><p class=klein><b>{e(r['zweck'])}</b></p><p>{'<br>'.join(z)}</p>{mehr}</div>")
+    return ("<p class=muted>Für jeden Zweck das beste Modell, das auf der Box selbst läuft, gemessen an denselben Aufgaben.</p>"
+            + "".join(out))
+
+
+ZWECK_SATZ = {"haushalt": "Wie gut die Modelle als Sprachassistent im Haus antworten: Licht, Termine, Einkauf.",
+              "schwer": "Aufträge an die Box mit Werkzeugen: Code schreiben und testen, Einstellungen, Texte, Rechnen.",
+              "real": "Aufgaben, wie sie im Haushalt wirklich vorkamen.",
+              "offen": "Fragen, deren Antwort im Netz nachgeschlagen werden muss, weil sie sich ändert.",
+              "basis": "Einfache Aufgaben, die jedes Modell schaffen sollte."}
 
 
 def suite_html(s: str, v: dict, stark: dict, base: str) -> str:
     rang = v["rang"]
     if not rang:
         return ""
-    lab = lambda z: f"{aw.name(z['lauf'])} · {z['lauf'].get('modus', 'einmal')}, {aw.denken_name(aw.stufe_von(z['lauf']))}" \
-        + (", Web" if aw.web_von(z["lauf"]) == "an" else "") + (f" (nur {z['summe']['von']} Aufgaben)" if z["teil"] else "")   # noqa: E731
-    teile = [balken([(lab(z), aw.anteil(z), punkte(z["summe"])) for z in rang], "Punkte, als Anteil der möglichen", voll=1.0),
-             balken([(lab(z), z["summe"]["min_je_aufgabe"], f"{zahl(z['summe']['min_je_aufgabe'], 1)} min") for z in rang],
-                    "Minuten je Aufgabe (kürzer ist schneller)"),
-             balken([(lab(z), z["summe"]["je_punkt"], f"{zahl(z['summe']['je_punkt'])} Tokens") for z in rang],
-                    "Tokens je Punkt (weniger ist sparsamer)")]
+    lab = lambda z: (aw.name(z["lauf"]) if z["lauf"].get("modus") == "bote" else aw.etikett(z["lauf"], modus=True)) \
+        + (f" (nur {z['summe']['von']} Aufgaben)" if z["teil"] else "")   # noqa: E731
+    teile = [balken([(lab(z), aw.anteil(z), punkte(z["summe"])) for z in rang], "Punkte, in % der möglichen", voll=1.0),
+             balken([(lab(z), z["summe"]["min_je_aufgabe"], zeit(z["summe"]["min_je_aufgabe"])) for z in rang],
+                    "Zeit je Aufgabe (kürzer ist schneller)"),
+             balken([(lab(z), z["summe"]["je_punkt"], f"{zahl(z['summe']['je_punkt'])}") for z in rang],
+                    "Rechenaufwand je Punkt, in Textbausteinen (weniger ist sparsamer)")]
     zeilen = []
     for i, z in enumerate(rang, 1):
         s_ = z["summe"]
         st = stark.get(aw.schluessel(z["lauf"]), {"stark": [], "schwach": []})
         fmt = lambda ws: ", ".join(f"{k} ({zahl(m, 2)})" for k, m in ws) or FEHLT   # noqa: E731
         zeilen.append(
-            f"<details class=card><summary>{i}. {e(aw.name(z['lauf']))} – {e(punkte(s_))}"
-            + ("" if z["lauf"].get("vollstaendig") else "&nbsp;<span class='pill warn'>unvollständig</span>")
+            f"<details class=card><summary>{i}. {e(lab(z))}: {e(punkte(s_))}"
+            + ("" if z["lauf"].get("vollstaendig") else "&nbsp;<span class='pill warn'>Test nicht fertig</span>")
             + (f"&nbsp;<span class=pill>{s_['von']} der Aufgaben</span>" if z["teil"] else "") + "</summary>"
             f"<p class='klein muted'>{e(aw.bedingungen(z['lauf']))} · {e(uhr(z['lauf'].get('datum')))}</p>"
-            + zahlen([("Proben", zahl(s_["proben"])), ("Minuten", zahl(s_["minuten"], 1)), ("Tokens je Aufgabe", zahl(s_["tokens"])),
-                      ("Tokens je Punkt", zahl(s_["je_punkt"])), ("tok/s schreiben", zahl(s_["schreiben"])),
-                      ("tok/s lesen", zahl(s_["lesen"])), ("Schritte Ø", zahl(s_["zuege"], 1)),
-                      ("selbst repariert", zahl(s_["repariert"])), ("Fehler", zahl(s_["fehler"]))])
+            + zahlen([("Durchgänge je Aufgabe", zahl(s_["proben"])),
+                      ("Schwankung zwischen Durchgängen", f"± {zahl(s_['streuung'], 1)} Punkte" if s_["proben"] > 1 else FEHLT),
+                      ("Minuten insgesamt", zahl(s_["minuten"], 1)), ("Textbausteine je Aufgabe", zahl(s_["tokens"])),
+                      ("Textbausteine je Punkt", zahl(s_["je_punkt"])), ("schreibt je Sekunde", zahl(s_["schreiben"])),
+                      ("liest je Sekunde", zahl(s_["lesen"])), ("Schritte im Schnitt", zahl(s_["zuege"], 1)),
+                      ("eigene Fehler selbst behoben", zahl(s_["repariert"])), ("abgebrochen", zahl(s_["fehler"]))])
             + f"<p class=klein><b class=gut>Stark:</b> {e(fmt(st['stark']))}<br><b class=schlecht>Schwach:</b> {e(fmt(st['schwach']))}</p>"
-            f"<p><a href='{e(link(base, 'lauf/' + quote(z['lauf']['id'])))}'>Jede Aufgabe dieses Laufs</a></p></details>")
-    alt = (f"<p class='klein muted'>Dazu {len(v['aelter'])} Ergebnis(se) älterer Versionen dieser Suite: nicht direkt "
-           "vergleichbar, im Verlauf unten.</p>") if v["aelter"] else ""
-    return (f"<h2 id=suite-{e(s)}>Suite {e(v['name'])}</h2><div class=card>{''.join(teile)}</div>{''.join(zeilen)}{alt}")
+            f"<p><a href='{e(link(base, 'lauf/' + quote(z['lauf']['id'])))}'>Alle Antworten ansehen</a></p></details>")
+    alt = (f"<p class='klein muted'>Dazu {len(v['aelter'])} Ergebnisse mit einer älteren Fassung dieser Aufgaben: nicht "
+           "direkt vergleichbar, sie stehen unten bei allen Tests.</p>") if v["aelter"] else ""
+    return (f"<h2 id=suite-{e(s)}>{e(v['name'])}</h2><p class=muted>{e(ZWECK_SATZ.get(s, ''))}</p>"
+            f"<div class=card>{''.join(teile)}</div>{''.join(zeilen)}{alt}")
 
 
 def verlauf_html(ver: list[dict], base: str, mehr: bool) -> str:
     if not ver:
-        return "<p class=muted>Kein Lauf passt zu diesem Filter.</p>"
+        return "<p class=muted>Kein Test passt zu dieser Auswahl.</p>"
     rows = []
     for v in ver:
         x = v["lauf"]
         ps = " · ".join(f"{aw.SUITE_NAME.get(s, s)} {punkte(sm)}" for s, sm in v["suiten"].items()) or "ohne Aufgaben"
-        pill = "<span class='pill ok'>fertig</span>" if x.get("vollstaendig") else "<span class='pill warn'>unvollständig</span>"
+        pill = "<span class='pill ok'>fertig</span>" if x.get("vollstaendig") else "<span class='pill warn'>nicht fertig</span>"
         rows.append(f"<li><a class=row href='{e(link(base, 'lauf/' + quote(x['id'])))}'><span class=what><span class=name>"
                     f"{e(aw.name(x))}</span><span class=note>{e(uhr(x.get('datum')))} · {e(aw.bedingungen(x))}<br>{e(ps)}</span>"
                     f"</span><span class=end>{pill}</span></a></li>")
-    return f"<ul class=rows>{''.join(rows)}</ul>" + ("<p class='klein muted'>Die neuesten 40; ein Filter zeigt ältere.</p>" if mehr else "")
+    return f"<ul class=rows>{''.join(rows)}</ul>" + ("<p class='klein muted'>Die neuesten 40; die Auswahl oben zeigt ältere.</p>" if mehr else "")
 
 
-ERKLAERUNG = ("Punkte: je Aufgabe 0 bis 1, über die Proben gemittelt und je Suite zusammengezählt; ± ist die Streuung "
-              "zwischen den Proben. Verglichen wird nur dieselbe Version einer Suite. Je Modell und Einstellung steht der "
-              f"neueste vollständige Lauf. Stark heißt im Mittel ab {aw.STARK:g} je Aufgabe, schwach unter {aw.SCHWACH:g}. "
-              "„–“ heißt nicht gemessen, nie 0. Die Empfehlung nimmt je Zweck den besten vollständigen Lauf; „schneller "
-              "und fast so gut“ heißt mindestens 90 % seiner Punkte in höchstens 60 % seiner Zeit.")
+ERKLAERUNG = ("Jede Aufgabe gibt 0 bis 1 Punkt; lief sie mehrmals, zählt der Durchschnitt. Die Punkte einer "
+              "Aufgabensammlung werden zusammengezählt. Verglichen wird nur, was mit derselben Fassung der Aufgaben lief. Je "
+              "Modell und Einstellung zählt der neueste fertige Test. Stark heißt: im Schnitt mindestens "
+              f"{zahl(aw.STARK * 100)} % der Punkte bei dieser Art Aufgabe, schwach: unter {zahl(aw.SCHWACH * 100)} %. "
+              "„–“ heißt: nicht gemessen, nie 0. Textbausteine (Tokens) sind die Stücke, in denen ein Modell liest und "
+              "schreibt, etwa ein Wort oder eine Silbe. „Schneller und fast so gut“ heißt: mindestens 90 % der Punkte in "
+              "höchstens 60 % der Zeit.")
+
+
+def namen_html(laeufe: list[dict]) -> str:
+    """what each model name on the page means, only those that ran"""
+    da = {m for x in laeufe for m in (x.get("route") or [x.get("modell")])}
+    zeilen = "".join(f"<div><dt>{e(n)}</dt><dd>{e(t)}</dd></div>" for m, (n, t) in aw.MODELLE.items() if m in da)
+    return ("<details class=card><summary>Was die Modellnamen bedeuten</summary><dl class=namen>" + zeilen
+            + "<div><dt>„denkt gründlich nach“ …</dt><dd>Wie lange das Modell überlegt, bevor es antwortet. Ohne Zusatz: so "
+            "lange wie im Alltag der Box.</dd></div><div><dt>„· mit Helfer“</dt><dd>Das Modell fängt an und darf eine "
+            "Aufgabe an ein stärkeres weitergeben.</dd></div><div><dt>„A, bei Bedarf B“</dt><dd>Zwei Modelle als Team: A "
+            "fängt an, B übernimmt, wenn A abgibt.</dd></div></dl></details>")
 
 
 def uebersicht(laeufe: list[dict], j: dict, f: dict, base: str) -> str:
@@ -242,21 +283,23 @@ def uebersicht(laeufe: list[dict], j: dict, f: dict, base: str) -> str:
     rang = aw.vergleich(alle, f.get("suite", ""))
     stark = aw.staerken(rang)
     ver = [v for v in aw.verlauf(alle) if not f.get("suite") or f["suite"] in v["suiten"]]
-    innen = (f"<h1>Modelltest</h1><p class=muted>Wie gut die Modelle der Box arbeiten, gemessen mit denselben Aufgaben.</p>"
-             f"<h2>Gerade</h2><div class=card id=jetzt data-stand='{e(link(base, 'stand.json'))}' "
+    innen = (f"<h1>Modelltest</h1><p class=muted>Welches Sprachmodell auf der Box wofür taugt: jedes bekommt dieselben "
+             "Aufgaben, die Box prüft die Antworten und vergibt Punkte.</p>"
+             f"<h2 id=empfehlung>Welches Modell für mich?</h2>{empfehlung_html(aw.empfehlung(aw.vergleich(laeufe)), base)}"
+             + namen_html(laeufe)
+             + f"<h2>Gerade</h2><div class=card id=jetzt data-stand='{e(link(base, 'stand.json'))}' "
              f"data-base='{e(base.rstrip('/'))}'>{jetzt_html(j)}</div>"
-             f"{filter_html(f, base)}"
-             f"<h2 id=empfehlung>Welches Modell für mich?</h2>{empfehlung_html(aw.empfehlung(rang), base)}"
+             f"<h2>Alle Ergebnisse</h2><p class=muted>Ab hier zeigt die Seite, was zur Auswahl passt.</p>{filter_html(f, base)}"
              + kombiseite.teile(alle, f.get("suite", ""))
              + "".join(suite_html(s, v, stark, base) for s, v in rang.items())
-             + f"<h2 id=verlauf>Verlauf</h2>{verlauf_html(ver[:40], base, len(ver) > 40)}"
+             + f"<h2 id=verlauf>Alle Tests</h2>{verlauf_html(ver[:40], base, len(ver) > 40)}"
              f"<details><summary>Wie gezählt wird</summary><p class=klein>{e(ERKLAERUNG)}</p></details>")
     return rahmen("Modelltest", innen, base)
 
 
 def lauf_seite(x: dict, base: str) -> str:
     modus = x.get("modus", "einmal")
-    teile = [f"<p><a href='{e(link(base, '/'))}'>← Übersicht</a></p><h1>{e(aw.name(x))}</h1>"
+    teile = [f"<p><a href='{e(link(base, '/'))}'>← Übersicht</a></p><h1>{e(aw.etikett(x))}</h1>"
              f"<p class=muted>{e(aw.bedingungen(x))}<br>{e(uhr(x.get('datum')))} bis {e(uhr(x.get('ende')))}"
              + (f"<br>{e(x['abbruch'])}" if x.get("abbruch") else "") + "</p>"]
     for s in aw.SUITE_REIHE:
@@ -264,9 +307,9 @@ def lauf_seite(x: dict, base: str) -> str:
         if not ts:
             continue
         sm = aw.summe(x, s)
-        teile.append(f"<h2>Suite {e(aw.SUITE_NAME[s])}</h2><div class=card><p><b>{e(punkte(sm))} Punkte</b></p>"
-                     + zahlen([("Minuten", zahl(sm["minuten"], 1)), ("Tokens je Aufgabe", zahl(sm["tokens"])),
-                               ("tok/s schreiben", zahl(sm["schreiben"])), ("Fehler", zahl(sm["fehler"]))])
+        teile.append(f"<h2>{e(aw.SUITE_NAME[s])}</h2><div class=card><p><b>{e(punkte(sm))} Punkten</b></p>"
+                     + zahlen([("Minuten insgesamt", zahl(sm["minuten"], 1)), ("Textbausteine je Aufgabe", zahl(sm["tokens"])),
+                               ("schreibt je Sekunde", zahl(sm["schreiben"])), ("abgebrochen", zahl(sm["fehler"]))])
                      + "".join(probe_karte(aw.probe(t, modus)) for t in ts) + "</div>")
     return rahmen(f"Modelltest: {aw.name(x)}", "".join(teile), base)
 
@@ -295,20 +338,20 @@ function uhr(x){if(x==null)return '–';var d=typeof x==='number'?new Date(x*100
 function zeile(dl,k,v){var d=el('div');d.appendChild(el('dt',k));d.appendChild(el('dd',v));dl.appendChild(d)}
 function probe(x){
  var p=el('div',null,'probe'),k=el('div',null,'kopf');
- k.appendChild(el('b',x.suite+'/'+x.id+' · Probe '+(x.probe+1)));
+ k.appendChild(el('b','Aufgabe '+x.id+' · Durchgang '+(x.probe+1)));
  var r=el('span');r.appendChild(x.fehler?el('b','Fehler','schlecht'):x.punkte==null?el('span','wird am Ende bewertet','muted'):
   el('b',zahl(x.punkte,2),x.punkte>=1?'gut':x.punkte==0?'schlecht':''));
- if(x.weitergeben!=null)r.appendChild(el('span',' · sicher '+zahl(x.sicher)+' · '+(x.weitergeben?'wollte abgeben':'behielt'),'klein muted'));
+ if(x.weitergeben!=null)r.appendChild(el('span',' · sicher '+zahl(x.sicher)+' · '+(x.weitergeben?'wollte abgeben':'wollte behalten'),'klein muted'));
  k.appendChild(r);
  p.appendChild(k);var dl=el('dl',null,'zahlen');
  zeile(dl,'Start',uhr(x.beginn));zeile(dl,'Ende',uhr(x.ende));zeile(dl,'Dauer',x.zeit_s==null?'–':dauer(x.zeit_s*1000));
- zeile(dl,'Tokens lesen / schreiben',zahl(x.tokens_lesen)+' / '+zahl(x.tokens_schreiben));
- zeile(dl,'tok/s lesen / schreiben',zahl(x.lesen_tok_s)+' / '+zahl(x.schreiben_tok_s));
+ zeile(dl,'Textbausteine gelesen / geschrieben',zahl(x.tokens_lesen)+' / '+zahl(x.tokens_schreiben));
+ zeile(dl,'je Sekunde gelesen / geschrieben',zahl(x.lesen_tok_s)+' / '+zahl(x.schreiben_tok_s));
  zeile(dl,'Schritte',zahl(x.zuege));
- zeile(dl,'Selbstvertrauen',x.sicher==null?'–':zahl(x.sicher)+' von 100');
- zeile(dl,'wollte abgeben',x.weitergeben==null?'–':(x.weitergeben?'ja':'nein')+(x.grund?' – '+x.grund:''));
- zeile(dl,'Weitergereicht',x.wechsel.length?x.wechsel.map(function(w){return w.von+' → '+w.nach+' ('+(w.signal||'?')+'): warten '+
-  zahl(w.warten_s,1)+' s, laden '+zahl(w.laden_s,1)+' s'}).join('; '):'keiner');
+ zeile(dl,'so sicher war es sich',x.sicher==null?'–':zahl(x.sicher)+' von 100');
+ zeile(dl,'wollte es abgeben?',x.weitergeben==null?'–':(x.weitergeben?'ja':'nein')+(x.grund?' – '+x.grund:''));
+ zeile(dl,'an ein anderes Modell gegeben',x.wechsel.length?x.wechsel.map(function(w){return w.von+' → '+w.nach+' ('+(w.signal||'?')+'): warten '+
+  zahl(w.warten_s,1)+' s, laden '+zahl(w.laden_s,1)+' s'}).join('; '):'nein');
  p.appendChild(dl);if(x.fehler||x.was_fehlte.length)p.appendChild(el('p',x.fehler||x.was_fehlte.join(' · '),'klein muted'));
  return p}
 function zeichnen(j,fehler){
@@ -316,10 +359,10 @@ function zeichnen(j,fehler){
  if(j&&j.laeuft){
   warLaufend=true;
   var t=el('p');t.appendChild(el('b',j.modell));t.appendChild(el('br'));t.appendChild(el('span',j.bedingungen||'','klein muted'));box.appendChild(t);
-  var a=j.aufgabe;box.appendChild(el('p','Aufgabe '+j.n+' von '+j.von+(a?': '+a.suite+'/'+a.id+' (Probe '+(a.probe+1)+'), seit '+dauer(Date.now()-ms(a.seit)):'')));
+  var a=j.aufgabe;box.appendChild(el('p','Aufgabe '+j.n+' von '+j.von+(a?': '+a.id+' (Durchgang '+(a.probe+1)+'), seit '+dauer(Date.now()-ms(a.seit)):'')));
   var bar=el('progress');bar.max=j.von||1;bar.value=Math.max(0,(j.n||1)-1);box.appendChild(bar);
   if(j.start)box.appendChild(el('p','Läuft seit '+dauer(Date.now()-ms(j.start)),'klein muted'));
-  if(j.haengt)box.appendChild(el('p','Diese Aufgabe läuft schon über eine Stunde: die Werkstatt sagt nichts mehr. Ist der Lauf unterbrochen?','schlecht'));
+  if(j.haengt)box.appendChild(el('p','Diese Aufgabe läuft schon über eine Stunde, und es kommt keine Nachricht mehr. Vermutlich ist der Test unterbrochen.','schlecht'));
  }else{
   box.appendChild(el('p','Gerade läuft kein Modelltest.'+(j&&j.ende?' Zuletzt: '+j.modell+', fertig '+uhr(j.ende)+'.':''),'muted'));
   if(j&&j.ende&&ms(j.ende)>geladen-60000&&warLaufend){

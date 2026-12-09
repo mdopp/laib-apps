@@ -53,7 +53,7 @@ class Selbst(unittest.TestCase):
         html = seite.probe_karte(mit)
         for teil in ("30 von 100", "wollte abgeben", "ja</b> – weil", "0,20"):
             self.assertIn(teil, html)
-        self.assertIn("behielt", seite.selbst_kurz(dict(mit, weitergeben=False)))
+        self.assertIn("wollte behalten", seite.selbst_kurz(dict(mit, weitergeben=False)))
         self.assertEqual(seite.selbst_kurz(ohne), "", "no answer: nothing beside the score")
 
 
@@ -93,8 +93,8 @@ class EinModellEineBlase(unittest.TestCase):
         a = self.route("20261209-010000-r1", ["klein", "gross"], "ab", "2026-12-09T01:00:00+00:00")
         b = self.route("20261209-020000-r2", ["klein", "mittel"], "cd", "2026-12-09T02:00:00+00:00")
         ks = kb.auswerten([a, b, KLEIN])["kalibrierung"]
-        self.assertEqual(sorted(k["name"] for k in ks), ["Klein · Router", "Klein · allein"], "the router's and the plain run apart, said so")
-        router = next(k for k in ks if k["name"] == "Klein · Router")
+        self.assertEqual(sorted(k["name"] for k in ks), ["Klein", "Klein · mit Helfer"], "the chain's first and the plain run apart, said so")
+        router = next(k for k in ks if k["name"] == "Klein · mit Helfer")
         self.assertEqual(router["n"], 4, "both ladders' first tiers add up")
 
     def test_a_route_run_before_the_router_fix_is_left_out_and_marked(self):
@@ -102,16 +102,16 @@ class EinModellEineBlase(unittest.TestCase):
         neu = self.route("20261209-020000-r", ["klein", "gross"], "ab", "2026-12-09T02:00:00+00:00")
         r = kb.auswerten([alt, neu])
         self.assertEqual(([k["n"] for k in r["kalibrierung"]], r["vor_fix"]), ([2], 1))
-        self.assertTrue(aw.name(alt).endswith("(vor dem Router-Fix)"))
-        self.assertFalse(aw.name(neu).endswith("(vor dem Router-Fix)"))
-        self.assertEqual(aw.name(lauf("x", "route:klein>gross", [], route=["klein", "gross"], route_denken={"gross": "hoch"})),
-                         "klein → gross · hoch (vor dem Router-Fix)", "a tier's thinking level is in its name")
+        self.assertTrue(aw.name(alt).endswith("(alter Verteiler)"))
+        self.assertFalse(aw.name(neu).endswith("(alter Verteiler)"))
+        self.assertEqual(aw.name(lauf("x", "route:bonsai-27b>qwen4-q4", [], route=["bonsai-27b", "qwen4-q4"], route_denken={"qwen4-q4": "hoch"})),
+                         "Bonsai 27B, bei Bedarf Qwen 4 Q4 (denkt gründlich nach) (alter Verteiler)", "each model's thinking in its name")
 
     def test_two_presets_of_one_name_are_told_apart(self):
         anders = lauf("20261209-120000-klein2", "klein", [karte("a", 1.0, True)], preset={"id": "klein", "short": "Klein", "hash": "h-anders"})
         namen = sorted(k["name"] for k in kb.auswerten([KLEIN, anders])["kalibrierung"])
         self.assertEqual(len(set(namen)), 2)
-        self.assertTrue(all("Preset h-" in n for n in namen), namen)
+        self.assertTrue(all("Einstellung h-" in n for n in namen), namen)
 
 
 class Paare(unittest.TestCase):
@@ -158,21 +158,35 @@ class Seite(unittest.TestCase):
         return body.decode()
 
     def test_the_overview_says_who_knows_which_pair_and_per_kind_marked_as_computed(self):
+        ids = [str(i) for i in range(10)]
+        klein = lauf("20261209-080000-klein", "klein", [karte(i, 1.0 if int(i) < 7 else 0.0, int(i) >= 7, 80, 60) for i in ids])
+        gross = lauf("20261209-090000-gross", "gross", [karte(i, 1.0, False, 90, 600) for i in ids])
+        claude = lauf("20261209-100000-claude-opus", "claude-opus", [karte(i, 1.0, zeit=30) for i in ids])
         route = lauf("20261209-110000-route", "route:klein>gross", [
-            karte(i, 1.0, False, 90, 100, hops=0, modelle=["klein"], art_der_karte="code", einteilung="regel") for i in "ab"], route=["klein", "gross"],
-            preset={"id": "klein", "short": "Klein", "hash": "h-klein"})
-        for e in (KLEIN, GROSS, CLAUDE, route):
+            karte(i, 1.0, False, 90, 100, hops=0, modelle=["klein"], art_der_karte="code", einteilung="regel") for i in ids],
+            route=["klein", "gross"], preset={"id": "klein", "short": "Klein", "hash": "h-klein"})
+        for e in (klein, gross, claude, route):
             self.speicher.lauf_ablegen(json.loads(json.dumps(e)))
         html = self.seite()
-        for teil in ("Weiß das Modell, wann es Hilfe braucht?", "behalten · falsch (verpasst)", "abgegeben · war richtig (verschwendet)",
-                     "Router-Landkarte", "berechnet aus Einzelläufen, nicht gemessen", "Punkte gegen Wechsel",
-                     "Punkte gegen Minuten", "Zum Vergleich: echte Routen, gemessen", "Je Art: wer fängt an, wer hilft?",
-                     "Konfiguration und Code", "Grundlage: 2 Aufgaben", "Das sind wenige", "Nur angezeigt"):
+        for teil in ("Merkt ein Modell, wann es Hilfe braucht?", "behielt Falsches, ohne etwas zu sagen", "gab ab – unnötig",
+                     "gab ab – zu Recht", "richtig entschieden", "Wer kann anfangen und weiß, wann er abgeben muss?",
+                     "berechnet aus einzelnen Tests, nicht gemessen", "Punkte gegen Abgaben", "Punkte gegen Zeit",
+                     "Alle Kombinationen", "Teams, die wirklich zusammen getestet wurden", "Welches Modell für welche Art Aufgabe?",
+                     "Konfiguration und Code", "Was die Modellnamen bedeuten"):
             self.assertIn(teil, html)
-        self.assertIn("Klein · Router fängt an", html)
-        self.assertIn("an Gross", html, "the box's own model before Claude at the same points")
+        self.assertIn("<b>Klein</b> fängt an und gibt 30 % der Aufgaben an <b>Gross</b> ab: zusammen <b>100 % der Punkte</b>", html,
+                      "the box's own helper before Claude at the same points")
+        for wort in ("Router", "Suite", "Probe", "tok/s", "Median", "Karte", "Bote", "wie die Arbeiter</option>", " ± "):
+            self.assertNotIn(wort, html.split("<body", 1)[1].split("<script>", 1)[0], wort)
         self.assertNotIn("<script src", html)
         self.assertNotRegex(html.split("<style>", 1)[1], r"#[0-9a-fA-F]{3,6}\b", "only gestaltung's tokens")
+
+    def test_under_ten_common_tasks_no_pair_is_named(self):   # owner 2026-12-09
+        for e in (KLEIN, GROSS):
+            self.speicher.lauf_ablegen(json.loads(json.dumps(e)))
+        html = self.seite()
+        self.assertIn("<b>Noch zu wenige Aufgaben.</b>", html)
+        self.assertNotIn("fängt an und gibt", html)
 
     def test_a_run_sent_by_mistake_goes_with_the_werkstatts_key_only(self):
         self.speicher.lauf_ablegen(json.loads(json.dumps(GROSS)))
@@ -190,8 +204,8 @@ class Seite(unittest.TestCase):
     def test_without_any_answer_the_page_says_what_comes(self):
         self.speicher.lauf_ablegen(json.loads(json.dumps(GROSS)))
         html = self.seite()
-        self.assertIn("Noch keine Selbsteinschätzung", html)
-        self.assertIn("Noch nichts zu berechnen", html)
+        self.assertIn("Noch keine Antworten auf die Frage", html)
+        self.assertIn("Noch zu wenige Aufgaben", html)
 
 
 if __name__ == "__main__":

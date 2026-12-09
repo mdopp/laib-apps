@@ -63,8 +63,8 @@ class Annehmen(Basis):
         self.assertEqual(st, 200)
         st, html = self.get("/")
         self.assertEqual(st, 200)
-        self.assertIn("QWEN4-Q4", html)
-        self.assertIn("1,00 von 1", html)
+        self.assertIn("Qwen 4 Q4", html, "one name per preset, whatever its short name says")
+        self.assertIn("1,0 von 1", html)
 
     def test_the_same_run_again_replaces_it(self):   # Ablauf A-1
         lid = "20261208-204508-qwen4-q4-agent"
@@ -175,8 +175,23 @@ class Vergleich(Basis):
             self.post("/api/lauf", x)
         _, html = self.get("/")
         self.assertIn("Welches Modell für mich?", html)
-        self.assertIn("Schneller und fast so gut: <b>KLEIN</b>", html)
+        self.assertIn("Noch zu wenige Aufgaben</b> (3, gebraucht sind mindestens 10)", html, "no winner from 3 tasks")
+        self.assertNotIn("Schneller und fast so gut:", html)
         self.assertIn("<svg class=bb", html)
+
+    def test_from_ten_tasks_one_plain_answer_and_claude_only_beside_it(self):   # owner 2026-12-09
+        ids = [str(i) for i in range(10)]
+        laeufe = [lauf("20261208-100000-gross-agent", "gross", [aufgabe("schwer", i, 1.0, zeit_s=600) for i in ids]),
+                  lauf("20261208-110000-klein-agent", "klein", [aufgabe("schwer", i, 0.95, zeit_s=60) for i in ids]),
+                  lauf("20261208-120000-claude-opus-agent", "claude-opus", [aufgabe("schwer", i, 1.0, zeit_s=30) for i in ids])]
+        for x in laeufe:
+            self.post("/api/lauf", x)
+        _, html = self.get("/")
+        teil = html.split("id=empfehlung", 1)[1].split("</h2>", 2)[1]
+        self.assertIn("<b>GROSS</b>: 10,0 von 10 Punkten, 10,0 min je Aufgabe", teil)
+        self.assertIn("Schneller und fast so gut: <b>KLEIN</b>, 9,5 von 10 Punkten, 60 s je Aufgabe.", teil)
+        self.assertIn("Zum Vergleich Claude Opus, im Netz statt auf der Box: 10,0 von 10.", teil)
+        self.assertIn("Jede Aufgabe lief bisher nur einmal", teil)
 
     def test_a_run_over_part_of_a_suite_is_ranked_apart(self):   # Ablauf A-4
         teil = lauf("20261208-130000-teil-agent", "teil", [aufgabe("schwer", "a", 1.0, zeit_s=10)])
@@ -186,11 +201,12 @@ class Vergleich(Basis):
         emp = aw.empfehlung(rang)[0]
         self.assertEqual((emp["best"]["lauf"]["modell"], emp["schneller"]["lauf"]["modell"]), ("gross", "klein"))
 
-    def test_a_near_tie_is_said_as_one(self):   # Ablauf A-4
-        a = lauf("20261208-100000-a-agent", "a", [aufgabe("schwer", "x", 1.0), aufgabe("schwer", "x", 0.0, probe=1)])
-        b = lauf("20261208-110000-b-agent", "b", [aufgabe("schwer", "x", 0.5), aufgabe("schwer", "x", 0.5, probe=1)])
-        emp = aw.empfehlung(aw.vergleich([a, b]))[0]
-        self.assertEqual([g["lauf"]["modell"] for g in emp["gleich"]], ["b"])
+    def test_the_answer_is_the_boxs_own_model_not_claude(self):   # owner 2026-12-09
+        c = lauf("20261208-100000-claude-agent", "claude-opus", [aufgabe("schwer", "x", 1.0)])
+        b = lauf("20261208-110000-b-agent", "b", [aufgabe("schwer", "x", 0.5)])
+        emp = aw.empfehlung(aw.vergleich([c, b]))[0]
+        self.assertEqual((emp["best"]["lauf"]["modell"], emp["vergleich"]["lauf"]["modell"]), ("b", "claude-opus"))
+        self.assertFalse(emp["genug"])
 
     def test_strengths_and_weaknesses_by_kind(self):   # Ablauf A-4
         st = aw.staerken(aw.vergleich(self.laeufe()))
@@ -216,7 +232,7 @@ class Vergleich(Basis):
         self.assertIn("OHNE", html)
         self.assertNotIn("GROSS", html)
         _, html = self.get("/?suite=haushalt")
-        self.assertIn("Kein Lauf passt zu diesem Filter", html)
+        self.assertIn("Kein Test passt zu dieser Auswahl", html)
         self.assertEqual(self.get("/?suite=<x>")[0], 200)   # an unknown value is no filter
 
 
@@ -227,11 +243,11 @@ class Verlauf(Basis):
             abbruch="abgebrochen nach 1 von 4 Aufgaben")
         self.post("/api/lauf", x)
         _, html = self.get("/")
-        self.assertIn("a → b", html)
-        self.assertIn("unvollständig", html)
+        self.assertIn("a, bei Bedarf b", html)
+        self.assertIn("nicht fertig", html)
         st, html = self.get("/lauf/20261208-204508-route_a_b-agent")
         self.assertEqual(st, 200)
-        for s in ("abgebrochen nach 1 von 4 Aufgaben", "falsch: Zeile 3", "19 000 / 1 000", "2 min 0 s", "Websuchen"):
+        for s in ("abgebrochen nach 1 von 4 Aufgaben", "falsch: Zeile 3", "19 000 / 1 000", "2 min 0 s", "Websuchen", "Durchgang 1"):
             self.assertIn(s, html)
         self.assertEqual(self.get("/lauf/gibt-es-nicht")[0], 404)
 
