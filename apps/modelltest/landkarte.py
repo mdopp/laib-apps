@@ -5,13 +5,14 @@ compare with. Every percent axis runs 0 to 100, never cropped. Inline SVG, gesta
 mixes --ok, --warn and --bad), labels placed so they never overlap."""
 import math
 
+import bilder
+from bilder import ZEILE
 from seite import e, zahl
 
 B, H = 360, 410                     # the viewBox
 L, R, OBEN, U = 34, 8, 12, 92          # margins: left (y labels), right, top, bottom (x labels, title, legend)
 PB, PH = B - L - R, H - OBEN - U       # the plane
 ROT_AB = 0.55                       # „behält Falsches“ from here on is fully red
-ZEILE, ZEICHEN = 12.5, 5.3         # a label line's height and a character's width (font 10.5 in the viewBox), estimated
 
 
 def px(x: float) -> float:
@@ -62,20 +63,13 @@ def _legende() -> str:
 
 # --- labels that never overlap ---------------------------------------------------------
 
-def _frei(box: tuple, belegt: list[tuple]) -> bool:
-    x, y, w, h = box
-    if x < L + 1 or x + w > B - R or y < OBEN or y + h > OBEN + PH:
-        return False
-    return all(x + w <= bx or bx + bw <= x or y + h <= by or by + bh <= y for bx, by, bw, bh in belegt)
-
-
 def spalte(bl: list[dict], belegt: list[tuple]) -> list[tuple]:
     """the labels' boxes: one column right of every bubble, in the bubbles' order from top to bottom (so no two
     leader lines cross), each as near its bubble's height as the one above allows, all inside the plane and below
     what is already placed at the top (Claude's words)"""
     if not bl:
         return []
-    w = max(_breite(b["zeilen"]) for b in bl)
+    w = max(bilder._breite(b["zeilen"]) for b in bl)
     x = min(max(b["cx"] + b["r"] for b in bl) + 8, B - R - w)
     h = ZEILE * 2 + 2
     oben = max([OBEN] + [by + bh for bx, by, bw, bh in belegt if bx + bw > x and by < OBEN + PH / 3])
@@ -90,20 +84,14 @@ def spalte(bl: list[dict], belegt: list[tuple]) -> list[tuple]:
     return [(x, y, w, h) for y in ys]
 
 
-def _breite(zeilen: list[str]) -> float:
-    return max(len(z) for z in zeilen) * ZEICHEN + 4
-
-
-# --- the parts ---------------------------------------------------------------------------
-
 def _claude(ks: list[dict], belegt: list[tuple]) -> list[str]:
     """a dashed line per Claude model at its points alone, its words right-aligned above or below it"""
     out = []
     for k in sorted((k for k in ks if k["claude"] and k["punkte"] is not None), key=lambda k: -k["punkte"]):
         y = py(k["punkte"] * 100)
         text = f"{k['name']} allein: {round(k['punkte'] * 100)} %"
-        w = _breite([text])
-        box = next((b for b in ((B - R - w, y - ZEILE - 2, w, ZEILE), (B - R - w, y + 2, w, ZEILE)) if _frei(b, belegt)),
+        w = bilder._breite([text])
+        box = next((b for b in ((B - R - w, y - ZEILE - 2, w, ZEILE), (B - R - w, y + 2, w, ZEILE)) if bilder._frei(b, belegt, (L + 1, OBEN, B - R - L - 1, PH))),
                    (B - R - w, y - ZEILE - 2, w, ZEILE))
         belegt.append(box)
         out.append(f"<line class=claude x1='{L}' x2='{L + PB}' y1='{y:.1f}' y2='{y:.1f}'/>"
@@ -135,8 +123,7 @@ def _blasen(ks: list[dict], belegt: list[tuple]) -> list[str]:
         belegt.append((x, y, w, h))
         if x - (b["cx"] + b["r"]) > 10 or not y <= b["cy"] <= y + h:   # away from its bubble: a thin line says whose
             texte.append(f"<line class=leit x1='{b['cx'] + b['r']:.1f}' y1='{b['cy']:.1f}' x2='{x:.1f}' y2='{y + h / 2:.1f}'/>")
-        texte.append(f"<text class=pl x='{x + 2:.1f}' y='{y + ZEILE - 2:.1f}'><tspan font-weight='600'>{e(b['zeilen'][0])}</tspan>"
-                     f"<tspan x='{x + 2:.1f}' dy='{ZEILE:.1f}'>{e(b['zeilen'][1])}</tspan></text>")
+        texte.append(bilder._text(x, y, b["zeilen"]))
     return kreise + texte
 
 
@@ -151,9 +138,10 @@ STIL = """<style>
 def bild(ks: list[dict]) -> str:
     belegt: list[tuple] = [(px(0), py(100), px(15) - px(0), py(90) - py(100))]   # the ideal corner keeps its word
     teile = _achsen() + _claude(ks, belegt) + _blasen(ks, belegt) + _y_zahlen() + [_legende()]
-    return (STIL + "<figure class=chart><figcaption>Wer kann anfangen und weiß, wann er abgeben muss?</figcaption>"
-            f"<svg class='sv lkarte' viewBox='0 0 {B} {H}' role=img aria-label='Landkarte der Modelle'>{''.join(teile)}</svg>"
-            "<p class='klein muted'>Jeder Kreis ist ein Modell. Je höher, desto mehr Punkte. Je weiter rechts, desto öfter gab "
-            "es eine Aufgabe ab, die es schon richtig gelöst hatte: ein unnötiger Wechsel. Grün bis Rot: wie oft es eine falsche "
-            "Lösung behielt, ohne etwas zu sagen. Je größer der Kreis, desto länger braucht es für eine typische Antwort. "
-            "Gestrichelt: Claude zum Vergleich, es läuft im Netz. Gut ist oben links und grün.</p></figure>")
+    return (STIL + f"<svg class='sv lkarte' viewBox='0 0 {B} {H}' role=img aria-label='Landkarte der Modelle'>{''.join(teile)}</svg>")
+
+
+LESEN = ("Jeder Kreis ist ein Modell. Je höher, desto mehr Punkte. Je weiter rechts, desto öfter gab es eine Aufgabe ab, die "
+         "es schon richtig gelöst hatte: ein unnötiger Wechsel. Grün bis Rot: wie oft es eine falsche Lösung behielt, ohne etwas "
+         "zu sagen. Je größer der Kreis, desto länger braucht es für eine typische Antwort. Gestrichelt: Claude zum Vergleich, "
+         "es läuft im Netz.")

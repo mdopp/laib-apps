@@ -86,22 +86,3 @@ class ModellName(unittest.TestCase):
         self.assertEqual(aw.name({"modell": "qwen4-q4"}), "Qwen 4 Q4")
         self.assertEqual(aw.name({"modell": "qwen4-35b-a3b", "preset": {"short": "Qwen 4"}}), "Qwen 4 Q2", "one name per preset")
         self.assertEqual(aw.name({"modell": "neu-1", "preset": {"short": "Neu"}}), "Neu")
-        
-
-
-class Ebene(unittest.TestCase):
-    def test_percent_axis_from_0_and_named_points_numbered_with_a_list(self):
-        import kombiseite as ks
-        punkte = [{"x": 0, "y": 1.0, "name": "Claude Opus · allein → Qwen 4 Q3", "titel": "a"},
-                  {"x": 50, "y": 1.0, "name": "Bonsai 27B · hoch", "titel": "b"},
-                  {"x": 1, "y": .99, "name": "Qwen 4 Q4 → Qwen 4", "titel": "c"},
-                  {"x": 30, "y": .9, "titel": "d", "leise": True}]
-        svg = ks.ebene(punkte, "Punkte gegen Wechsel", "Wechsel", "Punkte, %", 100, lambda v: f"{round(v)}", ideal="ideal")
-        self.assertIn("text-anchor=end>0</text>", svg)
-        self.assertEqual(re.findall(r"<li>([^<]+)</li>", svg),
-                         ["Claude Opus · allein → Qwen 4 Q3", "Bonsai 27B · hoch", "Qwen 4 Q4 → Qwen 4"])
-        nummern = re.findall(r"<text class='pl nr' x='([\d.]+)' y='([\d.]+)'", svg)
-        self.assertEqual(len(nummern), 3)
-        self.assertEqual(len(set(nummern)), 3, "no two numbers in the same place")
-        gleich = ks.ebene([dict(punkte[0]), dict(punkte[0], name="Zwei")], "t", "x", "y", 100, str)
-        self.assertIn(">1, 2</text>", gleich, "points on the same spot share one label")

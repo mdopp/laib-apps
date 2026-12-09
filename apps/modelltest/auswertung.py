@@ -10,9 +10,7 @@ SUITE_NAME = {"basis": "Einfache Aufgaben", "real": "Echte Fälle aus dem Hausha
 SUITE_REIHE = ("haushalt", "schwer", "real", "offen", "basis")
 ZWECK = {"haushalt": "Im Haus sprechen: Licht, Termine, Einkauf",
          "schwer": "Aufträge an die Box: Code, Einstellungen, Texte",
-         "real": "Echte Fälle aus dem Haushalt",
-         "offen": "Im Netz nachschlagen: was gerade aktuell ist",
-         "basis": "Einfache Aufgaben"}
+         "offen": "Im Netz nachschlagen: was gerade aktuell ist"}
 EMPFEHLEN = ("haushalt", "schwer", "offen")   # the three uses the page answers first (owner 2026-12-09)
 MIN_AUFGABEN = 10       # below this many tasks no winner is named: „noch zu wenige Aufgaben“ (owner 2026-12-09)
 # one name per preset, the same everywhere, and what it is in a sentence a stranger reads (owner 2026-12-09)
@@ -373,24 +371,16 @@ def _claude(z: dict) -> bool:
 
 def empfehlung(rang: dict) -> list[dict]:
     """„Welches Modell für mich“, one answer per use (EMPFEHLEN): the box's best complete run at today's version,
-    a faster one that is almost as good, Claude's best beside it; no winner below MIN_AUFGABEN tasks"""
+    Claude's best beside it; no winner below MIN_AUFGABEN tasks"""
     out = []
     for s in (x for x in EMPFEHLEN if x in rang):
         zeilen = sorted((z for z in rang[s]["rang"] if not z["teil"]), key=lambda z: (not z["lauf"].get("vollstaendig"), -z["summe"]["punkte"]))
         haus = [z for z in zeilen if not _claude(z)]
         if not zeilen:
             continue
-        best = haus[0] if haus else None
-        schneller = None
-        for z in haus[1:]:
-            m, mb = z["summe"]["min_je_aufgabe"], best["summe"]["min_je_aufgabe"]
-            if m is not None and mb and m <= 0.6 * mb and z["summe"]["punkte"] >= 0.9 * best["summe"]["punkte"]:
-                schneller = z
-                break
         aufgaben = zeilen[0]["summe"]["von"]
-        out.append({"suite": s, "zweck": ZWECK.get(s, s), "best": best, "schneller": schneller, "aufgaben": aufgaben,
-                    "genug": aufgaben >= MIN_AUFGABEN, "vergleich": next((z for z in zeilen if _claude(z)), None),
-                    "proben": (best or zeilen[0])["summe"]["proben"]})
+        out.append({"suite": s, "zweck": ZWECK.get(s, s), "best": haus[0] if haus else None, "aufgaben": aufgaben,
+                    "genug": aufgaben >= MIN_AUFGABEN, "vergleich": next((z for z in zeilen if _claude(z)), None)})
     return out
 
 

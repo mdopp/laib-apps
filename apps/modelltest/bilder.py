@@ -1,0 +1,210 @@
+"""Two pictures the owner approved (2026-12-09: „möglichst viele Infos verständlich kurz und übersichtlich“):
+the pairs over time (each box model alone, and with handing on to the strongest box model: an arrow) and the
+self-assessment per broad kind of task (one stacked bar per model). Inline SVG, gestaltung's tokens only, every
+percent axis 0 to 100, labels placed so they never overlap."""
+import math
+
+from seite import e, zahl
+
+ZEILE, ZEICHEN = 12.5, 5.3          # a label line's height and a character's width at 10.5 in the viewBox
+
+
+def _breite(zeilen: list[str]) -> float:
+    return max(len(z) for z in zeilen) * ZEICHEN + 4
+
+
+def _frei(box: tuple, belegt: list[tuple], rahmen: tuple) -> bool:
+    x, y, w, h = box
+    rx, ry, rw, rh = rahmen
+    if x < rx or x + w > rx + rw or y < ry or y + h > ry + rh:
+        return False
+    return all(x + w <= bx or bx + bw <= x or y + h <= by or by + bh <= y for bx, by, bw, bh in belegt)
+
+
+def _abstand(box: tuple, cx: float, cy: float) -> float:
+    x, y, w, h = box
+    return math.hypot(max(x - cx, 0, cx - x - w), max(y - cy, 0, cy - y - h))
+
+
+def _orte(cx: float, cy: float, r: float, w: float, h: float, weit: int) -> list[tuple]:
+    """places for a w×h label around a mark, nearest first: right, left or centred, up to weit units up or down"""
+    orte = []
+    for dy in range(-weit, weit + 1, 3):
+        for x in (cx + r + 3, cx - r - 3 - w, cx - w / 2):
+            y = cy - h / 2 + dy
+            orte.append((math.hypot(x + w / 2 - cx, y + h / 2 - cy), x, y))
+    return [(x, y) for _, x, y in sorted(orte)]
+
+
+def setzen(marken: list[dict], belegt: list[tuple], rahmen: tuple) -> dict:
+    """every mark's label {cx, cy, r, w, h}: those that fit beside their own mark first, the most crowded first; the
+    rest nearest, never closer to another mark than to its own (so no label reads as a neighbour's). Returns
+    index → (x, y, beside it)"""
+    out = {}
+
+    def gut(i, box, streng=True):
+        m = marken[i]
+        eigen = _abstand(box, m["cx"], m["cy"]) - m["r"]
+        return _frei(box, belegt, rahmen) and (not streng or all(
+            _abstand(box, n["cx"], n["cy"]) - n["r"] > max(eigen, 0) + 4 for j, n in enumerate(marken) if j != i))
+
+    for weit, nah, streng in ((6, True, True), (160, False, True), (300, False, False)):
+        offen = [i for i in range(len(marken)) if i not in out]
+        moegl = {i: [o for o in _orte(**marken[i], weit=weit) if gut(i, (*o, marken[i]["w"], marken[i]["h"]), streng)] for i in offen}
+        for i in sorted(offen, key=lambda i: len(moegl[i])):
+            m = marken[i]
+            o = next((o for o in _orte(m["cx"], m["cy"], m["r"], m["w"], m["h"], weit) if gut(i, (*o, m["w"], m["h"]), streng)), None)
+            if o:
+                out[i] = (*o, nah)
+                belegt.append((*o, m["w"], m["h"]))
+    for i, m in enumerate(marken):   # no place at all: beside it on the right, overlapping rather than missing
+        out.setdefault(i, (m["cx"] + m["r"] + 3, m["cy"] - m["h"] / 2, True))
+    return out
+
+
+def strecke(x1: float, y1: float, x2: float, y2: float) -> list[tuple]:
+    """a line as small boxes, so a label keeps off it"""
+    n = max(1, int(math.hypot(x2 - x1, y2 - y1) / 6))
+    return [(x1 + (x2 - x1) * i / n - 2, y1 + (y2 - y1) * i / n - 2, 4, 4) for i in range(n + 1)]
+
+
+def _text(x: float, y: float, zeilen: list[str], klasse: str = "pl") -> str:
+    out = f"<text class={klasse} x='{x + 2:.1f}' y='{y + ZEILE - 2:.1f}'><tspan font-weight='600'>{e(zeilen[0])}</tspan>"
+    return out + "".join(f"<tspan x='{x + 2:.1f}' dy='{ZEILE:.1f}'>{e(z)}</tspan>" for z in zeilen[1:]) + "</text>"
+
+
+STIL = """<style>
+.bild text{fill:var(--muted);font-size:10px}.bild .pl{fill:var(--ink);font-size:10.5px}.bild .ax{stroke:var(--line)}
+.bild .kreis{fill:var(--accent);fill-opacity:.75;stroke:var(--ink);stroke-width:.8}.bild .ref{fill:var(--faint);stroke:var(--muted)}
+.bild .groesse{fill:none;stroke:var(--muted)}.bild .pfeil{stroke:var(--ink);stroke-width:1.6;fill:none}.bild .spitze{fill:var(--ink)}
+.bild .leit{stroke:var(--faint);stroke-width:.6}.bild .g{fill:var(--ok)}.bild .r{fill:var(--bad)}.bild .w{fill:var(--warn)}
+.bild .inn{fill:var(--card);font-size:9.5px;font-weight:600}
+.legende{display:flex;flex-wrap:wrap;gap:var(--space-1) var(--space-3);font-size:var(--text-s);color:var(--muted);margin:var(--space-1) 0}
+.legende i{display:inline-block;width:.9em;height:.9em;border-radius:2px;margin-right:.35em;vertical-align:-.1em}.legende .g{background:var(--ok)}
+.legende .r{background:var(--bad)}.legende .w{background:var(--warn)}
+</style>"""
+
+
+# --- 1. pairs over time ------------------------------------------------------------------
+
+B, H = 360, 520
+L, R, OBEN, U = 34, 8, 12, 112
+PB, PH = B - L - R, H - OBEN - U
+
+
+def _radius(richtig: float) -> float:
+    return 3 + 12 * math.sqrt(max(richtig, 0.0))
+
+
+def schritt(x_max: float) -> float:
+    """a round step for at most six ticks"""
+    return next(s for s in (0.5, 1, 2, 5, 10, 20, 50) if x_max / s <= 6)
+
+
+def _achsen(x_max: float) -> list[str]:
+    out, st = [], schritt(x_max)
+    for i in range(round(x_max / st) + 1):
+        v = i * st
+        x = L + PB * v / x_max
+        out.append(f"<line class=ax x1='{x:.1f}' x2='{x:.1f}' y1='{OBEN}' y2='{OBEN + PH}'/>"
+                   f"<text x='{x:.1f}' y='{OBEN + PH + 12}' text-anchor=middle>{zahl(v, 1 if st < 1 else 0)}</text>")
+    for v in (0, 25, 50, 75, 100):
+        y = OBEN + (1 - v / 100) * PH
+        out.append(f"<line class=ax x1='{L}' x2='{L + PB}' y1='{y:.1f}' y2='{y:.1f}'/>"
+                   f"<text x='{L - 4}' y='{y + 3:.1f}' text-anchor=end>{v}</text>")
+    out.append(f"<text x='{L + PB / 2}' y='{OBEN + PH + 26}' text-anchor=middle>Minuten je Aufgabe, im Schnitt →</text>"
+               f"<text x='10' y='{OBEN + PH / 2}' text-anchor=middle transform='rotate(-90 10 {OBEN + PH / 2})'>Punkte, %</text>")
+    return out
+
+
+def _groessen(claude: str) -> str:
+    """the size legend: two circles and what they mean; the grey dots' names"""
+    y = OBEN + PH + 58
+    teile = [f"<text x='{L}' y='{y - 14}'>Kreisgröße: wie oft es richtig sagt, ob es abgeben sollte</text>"]
+    if claude:
+        teile.append(f"<circle class=ref cx='{L + 5}' cy='{y + 37}' r='5'/><text x='{L + 14}' y='{y + 40}'>{e(claude)}, im Netz</text>")
+    x = L + 14
+    for v in (0.9, 0.6):
+        r = _radius(v)
+        teile.append(f"<circle class=groesse cx='{x:.1f}' cy='{y + 8:.1f}' r='{r:.1f}'/>"
+                     f"<text x='{x + r + 4:.1f}' y='{y + 11:.1f}'>{round(v * 100)} %</text>")
+        x += 2 * r + 50
+    return "".join(teile)
+
+
+def _zeile2(d: dict, helfer: str | None) -> str:
+    if d["mit"]:
+        return f"{round(d['abgabe'] * 100)} % ab → {round(d['mit']['punkte'] * 100)} %"
+    return "der Helfer" if d["name"] == helfer else "gibt nie ab"
+
+
+def paare(bild: dict) -> str:
+    ms = bild["modelle"]
+    roh = max([0.5] + [d["zeit"] for d in ms] + [d["mit"]["zeit"] for d in ms if d["mit"]])
+    x_max = math.ceil(roh / schritt(roh)) * schritt(roh)
+    px = lambda v: L + v / x_max * PB              # noqa: E731
+    py = lambda v: OBEN + (1 - v) * PH             # noqa: E731
+    rahmen = (L + 1, OBEN, PB - 1, PH)
+    teile = _achsen(x_max) + ["<defs><marker id=spitze viewBox='0 0 8 8' refX='7' refY='4' markerWidth='7' markerHeight='7' "
+                              "orient=auto><path class=spitze d='M0,0 L8,4 L0,8 z'/></marker></defs>"]
+    belegt = []
+    for d in ms:
+        d["cx"], d["cy"], d["r"] = px(d["zeit"]), py(d["punkte"]), _radius(d["richtig"])
+        belegt.append((d["cx"] - d["r"], d["cy"] - d["r"], 2 * d["r"], 2 * d["r"]))
+        if d["mit"]:
+            tx, ty = px(d["mit"]["zeit"]), py(d["mit"]["punkte"])
+            laenge = math.hypot(tx - d["cx"], ty - d["cy"]) or 1
+            sx, sy = d["cx"] + (tx - d["cx"]) * d["r"] / laenge, d["cy"] + (ty - d["cy"]) * d["r"] / laenge
+            teile.append(f"<line class=pfeil x1='{sx:.1f}' y1='{sy:.1f}' x2='{tx:.1f}' y2='{ty:.1f}' marker-end='url(#spitze)'/>")
+            belegt += strecke(sx, sy, tx, ty)
+    for d in sorted(ms, key=lambda d: -d["r"]):
+        teile.append(f"<circle class='{'ref' if d['claude'] else 'kreis'}' cx='{d['cx']:.1f}' cy='{d['cy']:.1f}' r='{d['r']:.1f}'>"
+                     f"<title>{e(d['name'])}: {round(d['punkte'] * 100)} % allein, {zahl(d['zeit'], 1)} min, schätzt sich "
+                     f"{round(d['richtig'] * 100)} % richtig ein</title></circle>")
+    alle, ms = ms, [d for d in ms if not d["claude"]]   # Claude's dots are named in the legend, not in the plane
+    for d in ms:
+        d["zeilen"] = [f"{d['name']} {round(d['punkte'] * 100)} %", _zeile2(d, bild["helfer"])]
+    marken = [{"cx": d["cx"], "cy": d["cy"], "r": d["r"], "w": _breite(d["zeilen"]), "h": len(d["zeilen"]) * ZEILE} for d in ms]
+    for i, (x, y, nah) in setzen(marken, belegt, rahmen).items():
+        d, w, h = ms[i], marken[i]["w"], marken[i]["h"]
+        if not nah:
+            teile.append(f"<line class=leit x1='{d['cx']:.1f}' y1='{d['cy']:.1f}' x2='{min(max(d['cx'], x), x + w):.1f}' "
+                         f"y2='{y if y > d['cy'] else y + h:.1f}'/>")
+        teile.append(_text(x, y, d["zeilen"]))
+    teile.append(_groessen(", ".join(f"{d['name']} {round(d['punkte'] * 100)} %" for d in alle if d["claude"])))
+    return (f"<svg class='sv bild' viewBox='0 0 {B} {H}' role=img aria-label='Paare: Punkte gegen Zeit'>{''.join(teile)}</svg>")
+
+
+# --- 2. self-assessment per kind ---------------------------------------------------------
+
+NAME_B, BALKEN_B, ZEILE_H = 96, 222, 22
+
+
+def _balken(r: dict, y: float) -> str:
+    x0, out = NAME_B, [f"<text class=pl x='0' y='{y + 14:.1f}'>{e(r['name'])}</text>"]
+    for klasse, v in (("g", r["richtig"]), ("r", r["verpasst"]), ("w", r["unnoetig"])):
+        w = v * BALKEN_B
+        if w > 0:
+            out.append(f"<rect class={klasse} x='{x0:.1f}' y='{y + 3:.1f}' width='{w:.1f}' height='15'/>")
+        x0 += w
+    if r["richtig"] >= 0.18:
+        out.append(f"<text class=inn x='{NAME_B + 4}' y='{y + 14:.1f}'>{round(r['richtig'] * 100)} %</text>")
+    out.append(f"<text x='{NAME_B + BALKEN_B + 6}' y='{y + 14:.1f}'>{r['n']}</text>")
+    return "".join(out)
+
+
+def je_art(rows: list[dict], gruppen: tuple) -> str:
+    teile = []
+    for g in gruppen:
+        rs = [r for r in rows if r["gruppe"] == g]
+        if not rs:
+            continue
+        hoch = len(rs) * ZEILE_H + 18
+        achse = "".join(f"<line class=ax x1='{NAME_B + BALKEN_B * v:.1f}' x2='{NAME_B + BALKEN_B * v:.1f}' y1='0' y2='{hoch - 16}'/>"
+                        f"<text x='{NAME_B + BALKEN_B * v:.1f}' y='{hoch - 4}' text-anchor=middle>{round(v * 100)}</text>"
+                        for v in (0, 0.5, 1))
+        teile.append(f"<p class=klein><b>{e(g)}</b></p><svg class='sv bild' viewBox='0 0 {NAME_B + BALKEN_B + 24} {hoch}' role=img "
+                     f"aria-label='{e(g)}'>{achse}{''.join(_balken(r, i * ZEILE_H) for i, r in enumerate(rs))}</svg>")
+    return ("".join(teile) + "<p class=legende><span><i class=g></i>richtig eingeschätzt</span><span><i class=r></i>behält "
+            "Falsches, sagt nichts</span><span><i class=w></i>gibt Richtiges unnötig ab</span><span>Zahl rechts: wie viele "
+            "Aufgaben</span></p>")

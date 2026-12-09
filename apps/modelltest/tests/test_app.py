@@ -61,7 +61,7 @@ class Annehmen(Basis):
     def test_a_run_sent_by_the_werkstatt_is_on_the_page(self):   # Ablauf A-1
         st, _, _ = self.post("/api/lauf", lauf("20261208-204508-qwen4-q4-agent", "qwen4-q4", [aufgabe("schwer", "csv", 1.0)]))
         self.assertEqual(st, 200)
-        st, html = self.get("/")
+        st, html = self.get("/details")
         self.assertEqual(st, 200)
         self.assertIn("Qwen 4 Q4", html, "one name per preset, whatever its short name says")
         self.assertIn("1,0 von 1", html)
@@ -100,7 +100,7 @@ class Zugang(Basis):
 
     def test_links_stay_on_the_path(self):   # Ablauf A-7
         self.post("/api/lauf", lauf("20261208-204508-q-agent", "q", [aufgabe("schwer", "csv", 1.0)]))
-        _, html = self.get("/")
+        _, html = self.get("/details")
         self.assertIn("href='/modelltest/gestaltung.css'", html)
         self.assertIn("href='/modelltest/lauf/20261208-204508-q-agent'", html)
         self.assertIn("data-stand='/modelltest/stand.json'", html)
@@ -170,14 +170,12 @@ class Vergleich(Basis):
     def test_which_model_for_me(self):   # Ablauf A-4
         emp = aw.empfehlung(aw.vergleich(self.laeufe()))[0]
         self.assertEqual(emp["best"]["lauf"]["modell"], "gross")
-        self.assertEqual(emp["schneller"]["lauf"]["modell"], "klein")   # 93 % of the points in a tenth of the time
         for x in self.laeufe():
             self.post("/api/lauf", x)
         _, html = self.get("/")
-        self.assertIn("Welches Modell für mich?", html)
-        self.assertIn("Noch zu wenige Aufgaben</b> (3, gebraucht sind mindestens 10)", html, "no winner from 3 tasks")
-        self.assertNotIn("Schneller und fast so gut:", html)
-        self.assertIn("<svg class=bb", html)
+        self.assertIn("Welches Modell wofür", html)
+        self.assertIn("noch zu wenige Aufgaben (3 von 10)", html, "no winner from 3 tasks")
+        self.assertIn("<svg class=bb", self.get("/details")[1])
 
     def test_from_ten_tasks_one_plain_answer_and_claude_only_beside_it(self):   # owner 2026-12-09
         ids = [str(i) for i in range(10)]
@@ -187,11 +185,10 @@ class Vergleich(Basis):
         for x in laeufe:
             self.post("/api/lauf", x)
         _, html = self.get("/")
-        teil = html.split("id=empfehlung", 1)[1].split("</h2>", 2)[1]
-        self.assertIn("<b>GROSS</b>: 10,0 von 10 Punkten, 10,0 min je Aufgabe", teil)
-        self.assertIn("Schneller und fast so gut: <b>KLEIN</b>, 9,5 von 10 Punkten, 60 s je Aufgabe.", teil)
-        self.assertIn("Zum Vergleich Claude Opus, im Netz statt auf der Box: 10,0 von 10.", teil)
-        self.assertIn("Jede Aufgabe lief bisher nur einmal", teil)
+        teil = html.split("id=empfehlung", 1)[1].split("</ul>", 1)[0]
+        self.assertIn("<b>GROSS</b></a> 100 % · 10,0 min", teil)
+        self.assertIn("<span class=muted>· Claude Opus 100 %</span>", teil, "Claude grey beside it")
+        self.assertNotIn("KLEIN", teil, "one line per use")
 
     def test_a_run_over_part_of_a_suite_is_ranked_apart(self):   # Ablauf A-4
         teil = lauf("20261208-130000-teil-agent", "teil", [aufgabe("schwer", "a", 1.0, zeit_s=10)])
@@ -199,7 +196,7 @@ class Vergleich(Basis):
         self.assertEqual([z["lauf"]["modell"] for z in rang["schwer"]["rang"]], ["gross", "klein", "mini", "teil"])
         self.assertTrue(rang["schwer"]["rang"][-1]["teil"])
         emp = aw.empfehlung(rang)[0]
-        self.assertEqual((emp["best"]["lauf"]["modell"], emp["schneller"]["lauf"]["modell"]), ("gross", "klein"))
+        self.assertEqual(emp["best"]["lauf"]["modell"], "gross")
 
     def test_the_answer_is_the_boxs_own_model_not_claude(self):   # owner 2026-12-09
         c = lauf("20261208-100000-claude-agent", "claude-opus", [aufgabe("schwer", "x", 1.0)])
@@ -242,7 +239,7 @@ class Verlauf(Basis):
             "punkte": 0.5, "wie": "maschine", "details": {"falsch": ["Zeile 3"]}})], route=["a", "b"], vollstaendig=False,
             abbruch="abgebrochen nach 1 von 4 Aufgaben")
         self.post("/api/lauf", x)
-        _, html = self.get("/")
+        _, html = self.get("/details")
         self.assertIn("a, bei Bedarf b", html)
         self.assertIn("nicht fertig", html)
         st, html = self.get("/lauf/20261208-204508-route_a_b-agent")
