@@ -61,6 +61,10 @@ class App:
             return 403, "text/plain; charset=utf-8", "Bitte über die Seiten der Box öffnen und anmelden.\n".encode()
         if p == "/planen":
             return self.planen(methode, kopf, koerper, teile.query)
+        return self.lesen(p, teile.query)
+
+    def lesen(self, p: str, query: str) -> tuple[int, str, bytes]:
+        """the pages, for an admin"""
         if p == "/gestaltung.css":
             return 200, "text/css; charset=utf-8", CSS
         if p == "/stand.json":
@@ -68,7 +72,7 @@ class App:
             lauf = self.speicher.lauf(stand["lauf"]) if stand and isinstance(stand.get("lauf"), str) else None
             return 200, "application/json", json.dumps(aw.live(stand, empfangen, lauf, self.uhr()), ensure_ascii=False).encode()
         if p in ("/", "/details"):
-            return self.html(self.seite(p, teile.query))
+            return self.html(self.seite(p, query))
         if p.startswith("/lauf/"):
             lid = unquote(p[len("/lauf/"):])
             x = self.speicher.lauf(lid) if LAUF_ID.match(lid) else None
