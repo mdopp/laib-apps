@@ -1,3 +1,3 @@
-IMAGE: ghcr.io/mdopp/modelltest:latest   # pinned to :<sha> on the box (a database: apps.md, Data)
+IMAGE: ghcr.io/mdopp/modelltest:latest   # follows main: the database is a cache of the run files
 PROXY_SECRET: !secret MODELLTEST_PROXY_SECRET
 KEY: !secret MODELLTEST_KEY
