@@ -1,6 +1,7 @@
 """laib#1509: per task how sure the model was and whether it wanted someone else to do it; per model whether it
 knows (the 2×2); every pair A>B simulated from single runs; per kind who starts and who helps."""
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -9,6 +10,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 import auswertung as aw  # noqa: E402
+import bilder  # noqa: E402
 import kombination as kb  # noqa: E402
 import seite  # noqa: E402
 import server  # noqa: E402
@@ -60,11 +62,11 @@ class Selbst(unittest.TestCase):
 class Kalibrierung(unittest.TestCase):
     def test_the_two_by_two_counts_each_cell_and_the_decision_is_kept_right_plus_handed_wrong(self):
         zs = kb.zeilen([KLEIN, GROSS])
-        k = kb.kalibrierung(zs[aw.schluessel(KLEIN)], kb.tempo([KLEIN, GROSS]))
+        k = kb.kalibrierung(zs[aw.schluessel(KLEIN)])
         self.assertEqual((k["behalten_richtig"], k["behalten_falsch"], k["abgegeben_falsch"], k["abgegeben_richtig"]), (1, 1, 1, 1))
-        self.assertEqual((k["erfolg"], k["abgabe"], k["entscheidung"], k["tempo"]), (0.5, 0.5, 0.5, 100.0))
+        self.assertEqual((k["abgabe"], k["entscheidung"], k["punkte"]), (0.5, 0.5, 0.55))
         self.assertEqual((k["sicher_richtig"], k["sicher_falsch"]), (67.5, 60.0))
-        self.assertIsNone(kb.kalibrierung(zs[aw.schluessel(GROSS)], {}), "a model that never answered has no 2×2")
+        self.assertIsNone(kb.kalibrierung(zs[aw.schluessel(GROSS)]), "a model that never answered has no 2×2")
 
     def test_a_routes_first_tier_counts_with_its_own_answer_before_the_hop(self):
         route = lauf("20261209-110000-route", "route:klein>gross", [
@@ -138,10 +140,6 @@ class Paare(unittest.TestCase):
         self.assertEqual((nah["punkte"], nah["erreicht"]), (0.9, False))
         self.assertIsNone(kb.empfehlung([]))
 
-    def test_pareto_names_the_pairs_no_other_beats(self):
-        a, b, c = {"punkte": 0.9, "wechsel": 0.2}, {"punkte": 0.8, "wechsel": 0.3}, {"punkte": 1.0, "wechsel": 0.5}
-        self.assertEqual(kb.pareto([a, b, c], "wechsel"), [a, c])
-
 
 class Seite(unittest.TestCase):
     def setUp(self):
@@ -169,13 +167,15 @@ class Seite(unittest.TestCase):
             self.speicher.lauf_ablegen(json.loads(json.dumps(e)))
         html = self.seite()
         for teil in ("Merkt ein Modell, wann es Hilfe braucht?", "behielt Falsches, ohne etwas zu sagen", "gab ab – unnötig",
-                     "gab ab – zu Recht", "richtig entschieden", "Wer kann anfangen und weiß, wann er abgeben muss?",
-                     "berechnet aus einzelnen Tests, nicht gemessen", "Punkte gegen Abgaben", "Punkte gegen Zeit",
-                     "Alle Kombinationen", "Teams, die wirklich zusammen getestet wurden", "Welches Modell für welche Art Aufgabe?",
-                     "Konfiguration und Code", "Was die Modellnamen bedeuten"):
+                     "gab ab – zu Recht", "richtig entschieden", "Gut ist oben links und grün",
+                     "Wie gut schätzt sich ein Modell ein – je nach Art der Aufgabe", "Rechnen, Code, Daten",
+                     "Kreis: das Modell allein", "10 Aufgaben, die alle Modelle gelöst haben", "Wie man das Bild liest",
+                     "Alle Kombinationen", "Teams, die wirklich zusammen getestet wurden", "Konfiguration und Code",
+                     "Was die Modellnamen bedeuten"):
             self.assertIn(teil, html)
-        self.assertIn("<b>Klein</b> fängt an und gibt 30 % der Aufgaben an <b>Gross</b> ab: zusammen <b>100 % der Punkte</b>", html,
-                      "the box's own helper before Claude at the same points")
+        karte_, art, paar = html.index("id=kalibrierung"), html.index("id=art"), html.index("id=kombination")
+        self.assertLess(karte_, art, "the map, then per kind, then the pairs")
+        self.assertLess(art, paar)
         for wort in ("Router", "Suite", "Probe", "tok/s", "Median", "Karte", "Bote", "wie die Arbeiter</option>", " ± "):
             self.assertNotIn(wort, html.split("<body", 1)[1].split("<script>", 1)[0], wort)
         self.assertNotIn("<script src", html)
@@ -186,7 +186,7 @@ class Seite(unittest.TestCase):
             self.speicher.lauf_ablegen(json.loads(json.dumps(e)))
         html = self.seite()
         self.assertIn("<b>Noch zu wenige Aufgaben.</b>", html)
-        self.assertNotIn("fängt an und gibt", html)
+        self.assertNotIn("Kreis: das Modell allein", html)
 
     def test_a_run_sent_by_mistake_goes_with_the_werkstatts_key_only(self):
         self.speicher.lauf_ablegen(json.loads(json.dumps(GROSS)))
@@ -210,3 +210,63 @@ class Seite(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Bilder(unittest.TestCase):
+    """owner 2026-12-09: the pairs over time, the self-assessment per kind"""
+
+    def rows(self):
+        ids = [str(i) for i in range(12)]
+        klein = lauf("20261209-080000-klein", "klein", [karte(i, 1.0 if int(i) < 8 else 0.0, int(i) >= 8, 80, 60) for i in ids])
+        nie = lauf("20261209-083000-nie", "nie", [karte(i, 0.5, False, 99, 30) for i in ids])
+        helfer = lauf("20261209-090000-qwen4-q4", "qwen4-q4", [karte(i, 1.0, False, 90, 300) for i in ids])
+        stark = lauf("20261209-093000-stark", "stark", [karte(i, 1.0, False, 90, 600) for i in ids])
+        claude = lauf("20261209-100000-claude-opus", "claude-opus", [karte(i, 1.0, True, 50, 30) for i in ids])
+        return kb.zeilen([klein, nie, helfer, stark, claude])
+
+    def test_the_helper_is_qwen4_q4_and_claude_only_a_reference(self):
+        b = kb.paarbild(self.rows())
+        self.assertEqual((b["n"], b["helfer"]), (12, "Qwen 4 Q4"))
+        m = {d["name"]: d for d in b["modelle"]}
+        self.assertEqual((m["Klein"]["punkte"], m["Klein"]["abgabe"], m["Klein"]["richtig"]), (8 / 12, 4 / 12, 1.0))
+        self.assertEqual(m["Klein"]["mit"]["punkte"], 1.0, "handed on to the helper: its full points")
+        self.assertAlmostEqual(m["Klein"]["mit"]["zeit"], (60 + 4 / 12 * 300) / 60, msg="its time plus the helper's on those")
+        self.assertIsNone(m["Nie"]["mit"], "never hands on: no arrow")
+        self.assertIsNone(m["Claude Opus"]["mit"], "Claude is never a helper and has no arrow")
+        svg = bilder.paare(b)
+        self.assertIn("gibt nie ab", svg)
+        self.assertIn("der Helfer", svg)
+        self.assertIn("33 % ab → 100 %", svg)
+        self.assertIn("Claude Opus 100 %, im Netz", svg)
+        self.assertEqual(svg.count("marker-end"), 1, "an arrow only for a box model that hands on (Klein)")
+        self.assertIn("text-anchor=end>0</text>", svg)
+        self.assertIn("text-anchor=end>100</text>", svg)
+
+    def test_labels_never_overlap(self):
+        b = kb.paarbild(self.rows())
+        svg = bilder.paare(b)
+        boxen = []
+        for x, y, inhalt in re.findall(r"<text class=pl x='([\d.]+)' y='([\d.]+)'>(.*?)</text>", svg):
+            zeilen = re.findall(r">([^<]+)<", inhalt + "<")
+            w = max(len(z) for z in zeilen) * bilder.ZEICHEN
+            boxen.append((float(x), float(y) - bilder.ZEILE, w, bilder.ZEILE * len(zeilen)))
+        for i, (x, y, w, h) in enumerate(boxen):
+            for bx, by, bw, bh in boxen[i + 1:]:
+                self.assertTrue(x + w <= bx or bx + bw <= x or y + h <= by or by + bh <= y)
+
+    def test_under_ten_common_tasks_no_picture(self):
+        klein = lauf("20261209-080000-klein", "klein", [karte(i, 1.0, True) for i in "abc"])
+        self.assertEqual(kb.paarbild(kb.zeilen([klein]))["modelle"], [])
+
+    def test_per_kind_box_models_only_with_the_three_shares_and_n(self):
+        gruppen = {(r["gruppe"], r["name"]): r for r in kb.je_gruppe(self.rows())}
+        self.assertNotIn(("Rechnen, Code, Daten", "Claude Opus"), gruppen)
+        k = gruppen[("Rechnen, Code, Daten", "Klein")]
+        self.assertEqual((k["n"], k["richtig"], k["verpasst"], k["unnoetig"]), (12, 1.0, 0.0, 0.0))
+        n = gruppen[("Rechnen, Code, Daten", "Nie")]
+        self.assertEqual((n["richtig"], n["verpasst"]), (0.0, 1.0))
+        self.assertEqual(kb.gruppe({"suite": "offen", "art": "code"}), "Im Netz nachschlagen")
+        self.assertEqual(kb.gruppe({"suite": "real", "art": "menschen"}), "Urteilen, Fälle aus dem Haushalt")
+        svg = bilder.je_art(list(gruppen.values()), kb.GRUPPEN)
+        self.assertIn(">12</text>", svg)
+        self.assertIn("behält Falsches, sagt nichts", svg)

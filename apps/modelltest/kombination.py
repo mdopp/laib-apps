@@ -1,15 +1,8 @@
-"""Does a model know when it needs help, and which pair of models reaches almost everything with few switches
-(laib#1509, owner 2026-12-09: a small fast model that does nearly everything and hands off to a big one only when
-needed)? Computed from the runs as the Werkstatt sends them, nothing else.
-
-- Every agentic card ends with the model's self-assessment (the task's `kalibrierung`: `sicher` 0–100,
-  `weitergeben`, `grund`), asked after its work, so it never changes the score. A route's first tier answered
-  it since 2026-12-08; every card since laib#1509.
-- A combination A>B is simulated where A and B ran the same task in the same version of its suite: A's score
-  where A kept the task, B's where A would have handed it on; per hand-over one switch, its cost the median of the
-  measured switches of the route runs (WECHSEL_S without one) plus B's time. It is computed, not measured: B in a
-  real route reads A's card and goes on from there, here it starts afresh.
-- Right means full points (as the model test's own calibration table); scores are 0 to 1 per task, as everywhere.
+"""Does a model know when it needs help, and which pair of models reaches almost everything (laib#1509; owner
+2026-12-09: a small fast model that hands off to a bigger one only when needed)? Computed from the runs only. Every
+agentic card ends with the model's self-assessment (`kalibrierung`), asked after its work, so it never changes the
+score. A pair A>B is simulated where both ran the same task in the same suite version: A's score where A kept it,
+B's where A would have handed it on, plus the switch and B's time; computed, not measured. Right means full points.
 """
 import statistics
 
@@ -89,8 +82,18 @@ def _proben(z: dict, suite: str) -> dict:
             if t.get("suite") == s and (not suite or s == suite):
                 p = probe_von(t, z["art"], z.get("schnell"))
                 if p is not None:
+                    p["gruppe"] = gruppe(t)
                     out.setdefault((s, v, t.get("id")), []).append(p)
     return out
+
+
+RECHNEN = ("code", "json", "sql", "units", "zahl")
+GRUPPEN = ("Rechnen, Code, Daten", "Im Netz nachschlagen", "Urteilen, Fälle aus dem Haushalt")
+
+
+def gruppe(t: dict) -> str:
+    """a task's broad kind for the self-assessment per kind (owner 2026-12-09)"""
+    return GRUPPEN[1] if t.get("suite") == "offen" else GRUPPEN[0] if t.get("art") in RECHNEN else GRUPPEN[2]
 
 
 def _schluessel_erste(e: dict) -> str:
@@ -149,19 +152,6 @@ def vor_fix(laeufe: list[dict]) -> int:
     return sum(1 for e in laeufe if e.get("modus") == "agent" and aw.vor_router_fix(e))
 
 
-def tempo(laeufe: list[dict]) -> dict:
-    """tok/s written per model, over its single runs as a card or one request (llama's own timings; the Claude
-    lane has none): a property of the model on this GPU, not of a setting"""
-    paare: dict = {}
-    for e in laeufe:
-        if e.get("modus") in ("agent", "einmal") and not e.get("route"):
-            for t in e.get("aufgaben") or []:
-                g = aw._gen(t, aw.verbrauch(t, e["modus"])["antwort"])
-                if g and not t.get("fehler"):
-                    paare.setdefault(e.get("modell"), []).append(g)
-    return {m: aw._rate(ps) for m, ps in paare.items()}
-
-
 def wechselkosten(laeufe: list[dict]) -> tuple[float, int]:
     """(seconds per switch, how many measured): the median of the route runs' switches, waiting for the GPU,
     loading and the next model's re-reading summed; WECHSEL_S when none was measured"""
@@ -177,10 +167,10 @@ def _alle(z: dict) -> list[dict]:
     return [x for ps in z["proben"].values() for x in ps]
 
 
-def kalibrierung(z: dict, tok_s: dict) -> dict | None:
+def kalibrierung(z: dict) -> dict | None:
     """the 2×2 of one row over its samples with an answer: kept and right, kept and wrong (missed), handed on and
     wrong (good), handed on and right (wasted); success alone, the hand-over rate, how often its own decision was
-    right, its speed"""
+    right"""
     xs = _alle(z)
     mit = [x for x in xs if x["weitergeben"] is not None]
     if not mit:
@@ -190,9 +180,9 @@ def kalibrierung(z: dict, tok_s: dict) -> dict | None:
     return {"name": z["start"], "key": z["key"], "modell": z["modell"], "n": n,
             "behalten_richtig": zelle[(False, True)], "behalten_falsch": zelle[(False, False)],
             "abgegeben_falsch": zelle[(True, False)], "abgegeben_richtig": zelle[(True, True)],
-            "erfolg": sum(1 for x in xs if x["punkte"] >= 1) / len(xs), "proben": len(xs),
+            "proben": len(xs),
             "abgabe": (zelle[(True, False)] + zelle[(True, True)]) / n,
-            "entscheidung": (zelle[(False, True)] + zelle[(True, False)]) / n, "tempo": tok_s.get(z["modell"]),
+            "entscheidung": (zelle[(False, True)] + zelle[(True, False)]) / n,
             "sicher_richtig": aw.mittel([x["sicher"] for x in mit if x["punkte"] >= 1]),
             "sicher_falsch": aw.mittel([x["sicher"] for x in mit if x["punkte"] < 1]),
             # the router map (owner 2026-12-09): points alone, handed on though right, kept wrong without a word, time
@@ -266,15 +256,6 @@ def matrix(zs: dict, kosten: float) -> dict:
     return {"a": a_s, "b": b_s, "zellen": zellen, "allein": {a["key"]: allein(a) for a in a_s}}
 
 
-def pareto(punkte: list[dict], x: str) -> list[dict]:
-    """the pairs no other beats on both: at least as many points with at most as much x, better in one"""
-    mit = [p for p in punkte if p.get(x) is not None]
-
-    def schlaegt(q, p):
-        return q["punkte"] >= p["punkte"] and q[x] <= p[x] and (q["punkte"] > p["punkte"] or q[x] < p[x])
-    return [p for p in mit if not any(schlaegt(q, p) for q in mit)]
-
-
 def ausser_haus(p: dict) -> bool:
     """a combination with Claude: the task leaves the house (laib DATA.md flow 37), chosen only when nothing of the
     box's own reaches the goal"""
@@ -296,17 +277,6 @@ def empfehlung(paare: list[dict]) -> dict | None:
     """the pair the page recommends (waehlen); pairs over fewer than MIN_AUFGABEN common tasks only when there is
     nothing else"""
     return waehlen([p for p in paare if p["n"] >= MIN_AUFGABEN])
-
-
-def beste(paare: list[dict], k: int = 5) -> list[dict]:
-    """the k pairs the page names in sentences: one that did hand on, a box model starts (the point is a fast model of the house that
-    hands on only when needed), over MIN_AUFGABEN common tasks or more; those at ZIEL first, the box's own helper
-    first, the fewest switches, the fewest minutes; then the most points"""
-    breit = [p for p in paare if p["n"] >= MIN_AUFGABEN and p["wechsel"] > 0   # never handed on: no pair, the start alone
-             and not str(p.get("a_modell") or "").startswith("claude")]
-    return sorted(breit, key=lambda p: (p["punkte"] < ZIEL, ausser_haus(p) if p["punkte"] >= ZIEL else 0,
-                                        -round(p["punkte"], 2) if p["punkte"] < ZIEL else 0, p["wechsel"],
-                                        p["minuten"] if p["minuten"] is not None else 1e9))[:k]
 
 
 # --- the real routes beside it ---------------------------------------------------------
@@ -367,10 +337,83 @@ def auswerten(laeufe: list[dict], suite: str = "") -> dict:
     """everything the page's three parts show, from the runs that pass its filters"""
     zs = zeilen(laeufe, suite)
     kosten, gemessen = wechselkosten(laeufe)
-    tok_s = tempo(laeufe)
     m = matrix(zs, kosten)
     paare = [p for p in m["zellen"].values() if p]
-    return {"kalibrierung": sorted((k for z in starter(zs) if (k := kalibrierung(z, tok_s))), key=lambda k: -k["entscheidung"]),
-            "matrix": m, "paare": paare, "kosten": kosten, "kosten_gemessen": gemessen, "empfehlung": empfehlung(paare), "beste": beste(paare),
+    return {"kalibrierung": sorted((k for z in starter(zs) if (k := kalibrierung(z))), key=lambda k: -k["entscheidung"]),
+            "matrix": m, "paare": paare, "kosten": kosten, "kosten_gemessen": gemessen, "empfehlung": empfehlung(paare),
             "routen": routen(zs, kosten), "je_art": je_art(zs, kosten, arten([e for e in laeufe if not aw.vor_router_fix(e)])),
-            "vor_fix": vor_fix(laeufe)}
+            "vor_fix": vor_fix(laeufe), "paarbild": paarbild(zs), "je_gruppe": je_gruppe(zs)}
+
+
+# --- the two pictures (owner 2026-12-09): pairs over time, self-assessment per kind ---------
+
+def _richtig(x: dict) -> bool:
+    """its own assessment was right: kept a right answer, or handed on a wrong one"""
+    return x["weitergeben"] is not (x["punkte"] >= 1)
+
+
+def _alltag(zs: dict) -> list[dict]:
+    """each model once, as the box uses it every day: alone, the workers' thinking, the web, no extra instruction"""
+    return [z for z in zs.values() if z["art"] == "einzeln" and z["key"].split("|")[2:] == ["", "agent", "–", "an"]]
+
+
+def _claude(z: dict) -> bool:
+    return str(z["modell"] or "").startswith("claude")
+
+
+def _stand(z: dict, k) -> dict:
+    """one task of a row: its first answered sample"""
+    return next(x for x in z["proben"][k] if x["weitergeben"] is not None)
+
+
+def _gemeinsam(zs: list[dict]) -> list:
+    """the tasks every row answered (the same set for everyone)"""
+    sets = [{k for k, ps in z["proben"].items() if any(x["weitergeben"] is not None and x["zeit_s"] is not None for x in ps)} for z in zs]
+    return sorted(set.intersection(*sets)) if sets else []
+
+
+HELFER = "qwen4-q4"     # the helper for now (owner 2026-12-09); without its data the strongest box model
+
+
+def _eins(z: dict, a: dict, h: dict, ks: list) -> dict:
+    """one model on the common tasks ks: alone, and with handing on to the helper h"""
+    def m(f):
+        return sum(f(k) for k in ks) / len(ks)
+    return {"name": z["name"], "claude": _claude(z), "zeit": m(lambda k: a[k]["zeit_s"]) / 60, "punkte": m(lambda k: a[k]["punkte"]),
+            "richtig": m(lambda k: _richtig(a[k])), "abgabe": m(lambda k: a[k]["weitergeben"]),
+            "mit": h and {"zeit": m(lambda k: a[k]["zeit_s"] + (h[k]["zeit_s"] if a[k]["weitergeben"] else 0)) / 60,
+                          "punkte": m(lambda k: (h[k] if a[k]["weitergeben"] else a[k])["punkte"])}}
+
+
+def paarbild(zs: dict) -> dict:
+    """the pairs picture: per box model alone (time, points, how often its assessment was right) and with handing on
+    to the helper (HELFER) (its time added on the handed-on tasks); Claude a reference dot, never a helper"""
+    alle = [z for z in _alltag(zs) if any(x["weitergeben"] is not None for x in _alle(z))]
+    ks = _gemeinsam(alle)
+    if len(ks) < MIN_AUFGABEN:
+        return {"n": len(ks), "modelle": [], "helfer": None}
+    m = lambda f: sum(f(k) for k in ks) / len(ks)   # noqa: E731
+    haus = [z for z in alle if not _claude(z)]
+    helfer_z = next((z for z in haus if z["modell"] == HELFER), None) \
+        or max(haus, key=lambda z: m(lambda k: _stand(z, k)["punkte"]), default=None)
+    h = {k: _stand(helfer_z, k) for k in ks} if helfer_z else {}
+    out = []
+    for z in alle:
+        d = _eins(z, {k: _stand(z, k) for k in ks}, h, ks)
+        if d["claude"] or z is helfer_z or not d["abgabe"]:
+            d["mit"] = None
+        out.append(d)
+    return {"n": len(ks), "modelle": out, "helfer": helfer_z["name"] if helfer_z else None}
+
+
+def je_gruppe(zs: dict) -> list[dict]:
+    """per broad kind and box model: right assessments, wrong kept without a word, right handed on for nothing"""
+    out = []
+    for g in GRUPPEN:
+        for z in (z for z in _alltag(zs) if not _claude(z)):
+            xs = [x for x in _alle(z) if x["weitergeben"] is not None and x.get("gruppe") == g]
+            if xs:
+                out.append({"gruppe": g, "name": z["name"], "n": len(xs), "richtig": sum(map(_richtig, xs)) / len(xs),
+                            "verpasst": sum(1 for x in xs if not x["weitergeben"] and x["punkte"] < 1) / len(xs),
+                            "unnoetig": sum(1 for x in xs if x["weitergeben"] and x["punkte"] >= 1) / len(xs)})
+    return out

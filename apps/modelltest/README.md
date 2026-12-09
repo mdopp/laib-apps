@@ -9,7 +9,7 @@ wird, jede fertige Aufgabe, den Vergleich und welches Modell wofür passt.
 - The page (`/`, `/lauf/<id>`, `/stand.json`) answers only with the route's proxy secret: Authelia, group admins.
 - Code: `server.py` (the doors), `speicher.py` (SQLite in WAL, `/data/modelltest.db`), `auswertung.py` (the
   numbers, the model test's own rules), `seite.py` (the pages, inline SVG, one inline script), `kombination.py`
-  and `kombiseite.py` (laib#1509: each model's self-assessment at its cards' end as a 2×2, and `landkarte.py`, the router map: points alone against cards handed on although right, coloured by wrong answers kept without a word, Claude as a dashed ceiling, every percent axis 0–100; every
+  and `kombiseite.py` (laib#1509: each model's self-assessment at its cards' end as a 2×2, and `landkarte.py`, the router map, and `bilder.py`, the pairs over time and the self-assessment per kind of task: points alone against cards handed on although right, coloured by wrong answers kept without a word, Claude as a dashed ceiling, every percent axis 0–100; every
   pair A>B computed from single runs where both ran the same task in the same suite version — A's score where it
   kept the task, B's where it would have handed it on, the measured switch cost — with its Pareto charts, a
   recommendation with its sample size, the real routes beside it, and per router kind who starts and who helps;

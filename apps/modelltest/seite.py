@@ -55,17 +55,14 @@ STIL = """<style>
 .filter{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);align-items:end}
 .filter label{display:flex;flex-direction:column;gap:var(--space-1);font-size:var(--text-s);color:var(--muted)}
 .filter select{min-height:var(--touch);border-radius:var(--radius-s);border:1px solid var(--edge);background:var(--card);
- color:var(--ink);font:inherit;padding:0 var(--space-2)}
-.filter .button{grid-column:1/-1}
+ color:var(--ink);font:inherit;padding:0 var(--space-2)}.filter .button{grid-column:1/-1}
 @media(min-width:40rem){.filter{grid-template-columns:repeat(4,minmax(0,1fr)) auto}.filter .button{grid-column:auto}}
 .zahlen{display:grid;grid-template-columns:repeat(auto-fill,minmax(9rem,1fr));gap:var(--space-1) var(--space-3);margin:var(--space-2) 0 0}
 .zahlen div{min-width:0}.zahlen dt{font-size:var(--text-s);color:var(--muted)}.zahlen dd{margin:0;font-variant-numeric:tabular-nums}
-.chart{margin:var(--space-2) 0}.chart figcaption{font-size:var(--text-s);color:var(--muted);margin-bottom:var(--space-1)}
-.bz{margin:var(--space-2) 0}
+.chart{margin:var(--space-2) 0}.chart figcaption{font-size:var(--text-s);color:var(--muted);margin-bottom:var(--space-1)}.bz{margin:var(--space-2) 0}
 .bn{display:block;font-size:var(--text-s);overflow-wrap:anywhere}.bw{display:flex;align-items:center;gap:var(--space-2);min-width:0}
 .bb{display:block;height:14px;flex:1 1 0;min-width:2rem}.bb rect{fill:var(--accent)}.bb .grund{fill:var(--line)}
-.bv{font-size:var(--text-s);font-variant-numeric:tabular-nums;white-space:nowrap}
-progress{width:100%;height:10px;accent-color:var(--accent)}
+.bv{font-size:var(--text-s);font-variant-numeric:tabular-nums;white-space:nowrap}progress{width:100%;height:10px;accent-color:var(--accent)}
 .gut{color:var(--ok)}.schlecht{color:var(--bad)}.klein{font-size:var(--text-s)}
 details>summary{cursor:pointer;min-height:var(--touch);display:flex;align-items:center;color:var(--accent)}
 .probe{border-top:1px solid var(--line);padding-top:var(--space-2);margin-top:var(--space-2)}

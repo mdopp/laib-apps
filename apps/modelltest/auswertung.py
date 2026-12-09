@@ -10,9 +10,7 @@ SUITE_NAME = {"basis": "Einfache Aufgaben", "real": "Echte Fälle aus dem Hausha
 SUITE_REIHE = ("haushalt", "schwer", "real", "offen", "basis")
 ZWECK = {"haushalt": "Im Haus sprechen: Licht, Termine, Einkauf",
          "schwer": "Aufträge an die Box: Code, Einstellungen, Texte",
-         "real": "Echte Fälle aus dem Haushalt",
-         "offen": "Im Netz nachschlagen: was gerade aktuell ist",
-         "basis": "Einfache Aufgaben"}
+         "offen": "Im Netz nachschlagen: was gerade aktuell ist"}
 EMPFEHLEN = ("haushalt", "schwer", "offen")   # the three uses the page answers first (owner 2026-12-09)
 MIN_AUFGABEN = 10       # below this many tasks no winner is named: „noch zu wenige Aufgaben“ (owner 2026-12-09)
 # one name per preset, the same everywhere, and what it is in a sentence a stranger reads (owner 2026-12-09)
