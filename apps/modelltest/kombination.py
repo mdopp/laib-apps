@@ -32,8 +32,11 @@ def _probe(t: dict, punkte_von: dict | None, zeit_s) -> dict | None:
     if p is None:
         return None
     k = selbst(t)
-    return {"punkte": p, "zeit_s": aw._zahl(zeit_s), "weitergeben": k["weitergeben"] if k else None,
-            "sicher": k["sicher"] if k else None}
+    out = {"punkte": p, "zeit_s": aw._zahl(zeit_s), "weitergeben": k["weitergeben"] if k else None, "sicher": k["sicher"] if k else None}
+    if isinstance(t.get("leiter"), dict):   # a ladder's task: its first step, thinking off, on its own
+        s1 = (t["leiter"].get("schritte") or [{}])[0]
+        out["erst"] = {"punkte": aw._zahl(s1.get("punkte")), "zeit_s": aw._zahl(s1.get("zeit_s"))}
+    return out
 
 
 def _zeit_erste(t: dict):
@@ -333,16 +336,39 @@ def je_art(zs: dict, kosten: float, art_von: dict) -> list[dict]:
     return out
 
 
+def leiter(z: dict) -> bool:
+    """a ladder run's row (laib modelltest --leiter): drawn as a line from its first step, never as a model of its own"""
+    return str(z.get("modell") or "").startswith("leiter:")
+
+
+def leitern(zs: dict, ks: list) -> list[dict]:
+    """every ladder that answered all of ks: from its first step (thinking off) to where it ended (checked, perhaps
+    reworked; the checker's load counted); the same model twice dashed, another checker solid"""
+    out = []
+    for z in zs.values():
+        xs = [(z["proben"].get(k) or [None])[0] for k in ks] if leiter(z) and ks else [None]
+        if any(x is None or x["zeit_s"] is None or None in (x.get("erst") or {None: None}).values() for x in xs):
+            continue
+        a, _, b = z["modell"][len("leiter:"):].partition(">")
+        m = lambda f: sum(map(f, xs)) / len(xs)   # noqa: E731,B023
+        start = z["name"].removeprefix("Leiter: ").split(", prüft ")[0].split(" · ")[0]   # its preset's name for the start
+        out.append({"name": start, "pruefer": aw.modell_name(b) if b not in ("", a) else start, "gleich": b in ("", a),
+                    "von": {"zeit": m(lambda x: x["erst"]["zeit_s"]) / 60, "punkte": m(lambda x: x["erst"]["punkte"])},
+                    "nach": {"zeit": m(lambda x: x["zeit_s"]) / 60, "punkte": m(lambda x: x["punkte"])}})
+    return out
+
+
 def auswerten(laeufe: list[dict], suite: str = "") -> dict:
     """everything the page's three parts show, from the runs that pass its filters"""
-    zs = zeilen(laeufe, suite)
+    alle = zeilen(laeufe, suite)
+    zs = {k: z for k, z in alle.items() if not leiter(z)}
     kosten, gemessen = wechselkosten(laeufe)
     m = matrix(zs, kosten)
     paare = [p for p in m["zellen"].values() if p]
     return {"kalibrierung": sorted((k for z in starter(zs) if (k := kalibrierung(z))), key=lambda k: -k["entscheidung"]),
             "matrix": m, "paare": paare, "kosten": kosten, "kosten_gemessen": gemessen, "empfehlung": empfehlung(paare),
             "routen": routen(zs, kosten), "je_art": je_art(zs, kosten, arten([e for e in laeufe if not aw.vor_router_fix(e)])),
-            "vor_fix": vor_fix(laeufe), "paarbild": paarbild(zs), "je_gruppe": je_gruppe(zs)}
+            "vor_fix": vor_fix(laeufe), "paarbild": paarbild(zs, alle), "je_gruppe": je_gruppe(zs)}
 
 
 # --- the two pictures (owner 2026-12-09): pairs over time, self-assessment per kind ---------
@@ -386,7 +412,7 @@ def _eins(z: dict, a: dict, h: dict, ks: list) -> dict:
                           "punkte": m(lambda k: (h[k] if a[k]["weitergeben"] else a[k])["punkte"])}}
 
 
-def paarbild(zs: dict) -> dict:
+def paarbild(zs: dict, mit_leitern: dict | None = None) -> dict:
     """the pairs picture: per box model alone (time, points, how often its assessment was right) and with handing on
     to the helper (HELFER) (its time added on the handed-on tasks); Claude a reference dot, never a helper"""
     alle, ohne = [z for z in _alltag(zs) if any(x["weitergeben"] is not None for x in _alle(z))], []
@@ -395,7 +421,7 @@ def paarbild(zs: dict) -> dict:
         alle = [z for z in alle if z is not ohne[-1]]
     ks = _gemeinsam(alle)
     if len(ks) < MIN_AUFGABEN:
-        return {"n": len(ks), "modelle": [], "helfer": None, "ohne": []}
+        return {"n": len(ks), "modelle": [], "helfer": None, "ohne": [], "leitern": []}
     m = lambda f: sum(f(k) for k in ks) / len(ks)   # noqa: E731
     haus = [z for z in alle if not _claude(z)]
     helfer_z = next((z for z in haus if z["modell"] == HELFER), None) \
@@ -407,7 +433,8 @@ def paarbild(zs: dict) -> dict:
         if d["claude"] or z is helfer_z or not d["abgabe"]:
             d["mit"] = None
         out.append(d)
-    return {"n": len(ks), "modelle": out, "helfer": helfer_z["name"] if helfer_z else None, "ohne": [z["name"] for z in ohne]}
+    return {"n": len(ks), "modelle": out, "helfer": helfer_z["name"] if helfer_z else None, "ohne": [z["name"] for z in ohne],
+            "leitern": leitern(mit_leitern or {}, ks)}
 
 
 def je_gruppe(zs: dict) -> list[dict]:
@@ -428,7 +455,7 @@ ZWECKE = (("haushalt",), ("schwer", "real"), ("offen",))   # „Welches Modell w
 
 def _anders(zs: dict) -> dict | None:
     """the best box model at another thinking level (otherwise as every day), over its own tasks, MIN_AUFGABEN at least"""
-    rows = [z for z in zs.values() if z["art"] == "einzeln" and not _claude(z) and z["key"].split("|")[2] != ""
+    rows = [z for z in zs.values() if z["art"] == "einzeln" and not _claude(z) and not leiter(z) and z["key"].split("|")[2] != ""
             and z["key"].split("|")[3:] == ["agent", "–", "an"]]
     out = [{"name": z["name"], "n": len(z["proben"]), "punkte": aw.mittel([aw.mittel([x["punkte"] for x in ps]) for ps in z["proben"].values()]),
             "zeit": (aw.mittel([x["zeit_s"] for x in _alle(z)]) or 0) / 60} for z in rows]

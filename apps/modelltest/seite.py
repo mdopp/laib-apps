@@ -271,10 +271,11 @@ def gerade_html(j: dict, base: str, knapp: bool) -> str:
 def uebersicht(laeufe: list[dict], j: dict, base: str) -> str:
     import kombiseite   # it borrows this module's words and numbers: imported here, not at the top
     innen = ("<h1>Modelltest</h1><p class=muted>Welches Sprachmodell auf der Box wofür taugt: jedes bekommt dieselben "
-             "Aufgaben, die Box prüft die Antworten.</p>" + gerade_html(j, base, True)
+             f"Aufgaben, die Box prüft die Antworten. <a href='{e(link(base, 'planen'))}'>Tests planen</a></p>" + gerade_html(j, base, True)
              + f"<h2 id=empfehlung>Welches Modell wofür</h2>{wofuer_html(kombiseite.kb.wofuer(laeufe))}"
              + kombiseite.bilder_html(laeufe)
-             + f"<p class=weiter><a class=button href='{e(link(base, 'details'))}'>Alle Zahlen und Läufe</a></p>")
+             + f"<p class=weiter><a class=button href='{e(link(base, 'details'))}'>Alle Zahlen und Läufe</a> "
+             f"<a class=button href='{e(link(base, 'planen'))}'>Tests planen</a></p>")
     return rahmen("Modelltest", innen, base, link(base, "details"))
 
 
@@ -321,8 +322,13 @@ var dz=document.body.dataset.details,h=decodeURIComponent(location.hash.slice(1)
 if(dz&&h&&!document.getElementById(h)){location.replace(dz+location.search+location.hash);return}
 document.querySelectorAll('[data-auto]').forEach(function(s){s.addEventListener('change',function(){
  var b=s.form.querySelector('button');b.textContent=b.dataset.laeuft;b.setAttribute('aria-busy','true');b.disabled=true;s.form.submit()})});
-document.querySelectorAll('form.filter').forEach(function(f){f.addEventListener('submit',function(){
- var b=f.querySelector('button');b.textContent=b.dataset.laeuft;b.setAttribute('aria-busy','true')})});
+document.querySelectorAll('form.filter,form.planen').forEach(function(f){f.addEventListener('submit',function(ev){
+ var b=ev.submitter||f.querySelector('button');if(b.dataset.laeuft)b.textContent=b.dataset.laeuft;b.setAttribute('aria-busy','true')})});
+document.querySelectorAll('.figur .chip').forEach(function(c){c.addEventListener('click',function(){
+ var an=c.getAttribute('aria-pressed')!=='true';c.setAttribute('aria-pressed',an);
+ c.closest('.figur').querySelectorAll('g[data-m]').forEach(function(g){if(g.dataset.m===c.dataset.m)g.classList.toggle('an',an)})})});
+var pl=document.getElementById('planart');if(pl){var pr=function(){document.getElementById('pruefer').hidden=pl.querySelector(':checked').value!=='leiter_pruefer'};
+ pl.addEventListener('change',pr);pr()}
 var box=document.getElementById('jetzt');if(!box)return;var knapp='knapp' in box.dataset,teil=document.getElementById('gerade');
 var geladen=Date.now(),letzte=null,warLaufend=false;
 function el(t,txt,cls){var x=document.createElement(t);if(txt!=null)x.textContent=txt;if(cls)x.className=cls;return x}

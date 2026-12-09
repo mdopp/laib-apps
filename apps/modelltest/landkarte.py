@@ -86,7 +86,8 @@ def _blase(k: dict, langsam: float) -> dict:
             "r": 4 + 11 * math.sqrt(d / langsam) if d and langsam else 5.0, "k": k}
 
 
-def _blasen(ks: list[dict], belegt: list[tuple]) -> list[str]:
+def _blasen(ks: list[dict], belegt: list[tuple], an: set) -> list[str]:
+    """the bubbles; the named ones' labels in one column on the right, any other's beside its bubble, shown by its chip"""
     eigene = [k for k in ks if not k["claude"] and k["punkte"] is not None]
     langsam = max((k["dauer_s"] or 0 for k in eigene), default=0)
     bl = [_blase(k, langsam) for k in eigene]
@@ -94,15 +95,22 @@ def _blasen(ks: list[dict], belegt: list[tuple]) -> list[str]:
     kreise, texte = [], []
     for b in sorted(bl, key=lambda b: -b["r"]):
         k = b["k"]
-        kreise.append(f"<circle class=lk cx='{b['cx']:.1f}' cy='{b['cy']:.1f}' r='{b['r']:.1f}' style='fill:{b['farbe']}'><title>"
+        kreise.append(f"<g class='m{' an' if k['name'] in an else ''}' data-m='{e(k['name'])}'><circle class=lk cx='{b['cx']:.1f}' cy='{b['cy']:.1f}' r='{b['r']:.1f}' style='fill:{b['farbe']}'><title>"
                       f"{e(k['name'])}: {round(k['punkte'] * 100)} % der Punkte, gab Richtiges ab {round(k['verschwendet'] * 100)} %, "
-                      f"behielt Falsches {round(k['verpasst'] * 100)} %, {k['n']} Aufgaben</title></circle>")
-    bl.sort(key=lambda b: b["cy"])
-    for b, (x, y, w, h) in zip(bl, spalte(bl, belegt), strict=True):
+                      f"behielt Falsches {round(k['verpasst'] * 100)} %, {k['n']} Aufgaben</title></circle></g>")
+    benannt = sorted((b for b in bl if b["k"]["name"] in an), key=lambda b: b["cy"])
+    for b, (x, y, w, h) in zip(benannt, spalte(benannt, belegt), strict=True):
         belegt.append((x, y, w, h))
+        leit = ""
         if x - (b["cx"] + b["r"]) > 10 or not y <= b["cy"] <= y + h:   # away from its bubble: a thin line says whose
-            texte.append(f"<line class=leit x1='{b['cx'] + b['r']:.1f}' y1='{b['cy']:.1f}' x2='{x:.1f}' y2='{y + h / 2:.1f}'/>")
-        texte.append(bilder._text(x, y, b["zeilen"]))
+            leit = f"<line class=leit x1='{b['cx'] + b['r']:.1f}' y1='{b['cy']:.1f}' x2='{x:.1f}' y2='{y + h / 2:.1f}'/>"
+        texte.append(bilder.gruppe(b["k"]["name"], an, f"<g class=lab>{leit}{bilder._text(x, y, b['zeilen'])}</g>"))
+    andere = [b for b in bl if b["k"]["name"] not in an]
+    marken = [{"cx": b["cx"], "cy": b["cy"], "r": b["r"], "w": bilder._breite(b["zeilen"]), "h": ZEILE * 2} for b in andere]
+    plaetze = bilder.setzen(marken, belegt, (L + 1, OBEN, PB - 1, PH))
+    for i, b in enumerate(andere):   # no room left: on its bubble's right, over whatever is there, while its chip is on
+        x, y, _ = plaetze.get(i, (min(b["cx"] + b["r"] + 3, B - R - marken[i]["w"]), b["cy"] - ZEILE, True))
+        texte.append(bilder.gruppe(b["k"]["name"], an, f"<g class=lab>{bilder._text(x, y, b['zeilen'])}</g>"))
     return kreise + texte
 
 
@@ -116,8 +124,11 @@ STIL = """<style>
 
 def bild(ks: list[dict]) -> str:
     belegt: list[tuple] = [(px(0), py(100), px(15) - px(0), py(90) - py(100))]   # the ideal corner keeps its word
-    teile = _achsen() + _claude(ks, belegt) + _blasen(ks, belegt) + _y_zahlen() + [bilder.legende(L, OBEN + PH + 40)]
-    return (STIL + f"<svg class='sv lkarte' viewBox='0 0 {B} {H}' role=img aria-label='Landkarte der Modelle'>{''.join(teile)}</svg>")
+    an = bilder.oben(ks)
+    teile = _achsen() + _claude(ks, belegt) + _blasen(ks, belegt, an) + _y_zahlen() + [bilder.legende(L, OBEN + PH + 40)]
+    namen = [k["name"] for k in sorted(ks, key=lambda k: -(k["punkte"] or 0)) if not k["claude"] and k["punkte"] is not None]
+    return (STIL + f"<div class=figur><svg class='sv lkarte bild' viewBox='0 0 {B} {H}' role=img aria-label='Landkarte der Modelle'>"
+            f"{''.join(teile)}</svg>{bilder.chips(namen, an)}</div>")
 
 
 LESEN = ("Jeder Kreis ist ein Modell. Je höher, desto mehr Punkte. Je weiter rechts, desto öfter gab es eine Aufgabe ab, die "

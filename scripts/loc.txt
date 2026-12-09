@@ -4,4 +4,7 @@
 # 2,040: modelltest's „Welches Modell wofür“ on the pairs picture's basis, with n and a second line for another
 #   thinking level (owner 2026-12-09: the old line showed one thinking-high run as the headline); the coordinator
 #   allowed up to 2,050, the owner's yes on the PR
-2040 apps
+# 2,600: modelltest's plan page, the charts for ten models and more (chips, the ladder's lines), the task page and
+#   the ladder's results (owner 2026-12-09: „Und gib mir die Möglichkeit die Modelle die ich testen möchte
+#   auszuwählen“); the owner allowed 2,600
+2600 apps

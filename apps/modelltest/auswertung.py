@@ -187,7 +187,11 @@ def vor_router_fix(e: dict) -> bool:
 
 
 def modell_name(m: str | None, preset: dict | None = None) -> str:
-    """one model's one name (MODELLE), else its preset's short name, else its id"""
+    """one model's one name (MODELLE), else its preset's short name, else its id; a ladder „Leiter: A“ or „Leiter: A,
+    prüft B“ (laib modelltest --leiter)"""
+    if str(m).startswith("leiter:"):
+        a, _, b = m[len("leiter:"):].partition(">")
+        return "Leiter: " + modell_name(a, preset) + (f", prüft {modell_name(b)}" if b and b != a else "")
     if m in MODELLE:
         return MODELLE[m][0]
     p = preset or {}
@@ -383,7 +387,7 @@ def live(stand: dict | None, empfangen: float | None, lauf: dict | None, jetzt: 
     run newest first (from the run as the Werkstatt sent it after each task)"""
     if not stand:
         return {"laeuft": False}
-    out = {k: stand.get(k) for k in ("lauf", "modell", "bedingungen", "suiten", "n", "von", "aufgabe", "start", "ende")}
+    out = {k: stand.get(k) for k in ("lauf", "modell", "bedingungen", "suiten", "n", "von", "aufgabe", "start", "ende", "plan")}
     out["laeuft"] = bool(stand.get("laeuft"))
     out["empfangen"] = empfangen
     seit = _zeit((stand.get("aufgabe") or {}).get("seit"))
