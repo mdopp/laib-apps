@@ -11,7 +11,9 @@ Environment=MODELLTEST_KEY=${KEY}
 Environment=BASE_PATH=${BASE_PATH}
 Volume=${DATA_DIR}/modelltest:/data:z
 UserNS=keep-id:uid=65532,gid=65532
-# a database: no AutoUpdate; the image moves by a proposal of IMAGE (apps.md, Data)
+# The database is a cache of the Werkstatt's run files (/workspace/modelltest/laeufe), rebuilt by
+# `werkstatt modelltest senden`: a new image may come by itself (owner 2026-12-09: changes live in minutes).
+AutoUpdate=registry
 
 [Service]
 Restart=always
