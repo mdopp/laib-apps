@@ -56,3 +56,36 @@ Dann sieht er jede Aufgabe jeder Probe mit ihren Zahlen und was ihr gefehlt hat.
 ### A-7 Nur mit Anmeldung
 Wenn jemand die Seite nicht über die Anmeldung der Box öffnet,
 Dann bekommt er nichts zu sehen; die Links bleiben unter /modelltest/, und die Seite lädt nichts von außen.
+
+### A-8 Die Werkstatt schickt ein Spiel, die Spielhalle zeigt es
+Wenn die Werkstatt ein Spiel aus dem Modelltest bewertet hat und es mit ihrem Schlüssel schickt,
+Dann steht es in der Spielhalle unter seinem Spiel, mit dem Modell, seinen Punkten und dem Tag, das beste zuerst,
+Und schickt sie dasselbe Spiel noch einmal, ersetzt das neue das alte.
+
+### A-9 Ohne den Schlüssel oder ohne Spiel wird nichts gespeichert
+Wenn jemand ohne den richtigen Schlüssel etwas schickt, oder etwas, das kein Spiel ist,
+Dann lehnt die Spielhalle ab und speichert nichts,
+Und ist noch kein Spiel da, sagt die Seite, dass die Spiele nach dem nächsten Modelltest kommen.
+
+### A-10 Die Spielhalle nur mit Anmeldung
+Wenn jemand die Spielhalle nicht über die Anmeldung der Box öffnet,
+Dann bekommt er weder die Liste noch ein Spiel zu sehen, und kein Spiel fragt ein Modell.
+
+### A-11 Ein Spiel läuft abgeschirmt
+Wenn jemand ein Spiel öffnet,
+Dann läuft es in einem abgeschirmten Rahmen ohne Netz: es erreicht weder eine andere Seite der Box noch die Anmeldung,
+Und nur seine Fragen an ./agent gehen über die Spielhalle hinaus, oben steht, wie viele Züge die KI gemacht hat.
+
+### A-12 Die Seiten einer Voxel-Welt fragen das kleinste Modell
+Wenn ein Agent in einer Voxel-Welt seinen nächsten Zug erfragt,
+Dann antwortet das kleinste Modell der Box, das neben der Stimme auf die Grafikkarte passt, nach seiner Größe gewählt,
+Und kennt die Spielhalle die Größe eines Modells noch nicht, nimmt sie es einmal, um sie zu lernen.
+
+### A-13 Ohne freies Modell gibt es sofort den Standardzug
+Wenn die Grafikkarte belegt ist, jemand gerade mit dem Haushaltsmodell gesprochen hat, das Modell noch lädt, zu langsam ist oder etwas anderes antwortet,
+Dann bekommt der Agent sofort den Standardzug „halten“ mit dem Grund, und das Spiel läuft weiter.
+
+### A-14 Die Spielhalle gibt die Grafikkarte wieder her
+Wenn zwei Minuten kein Agent gefragt hat, oder die Spielhalle das Modell zehn Minuten am Stück hatte,
+Dann gibt sie die Grafikkarte zurück, nach zehn Minuten für fünf Minuten Pause, damit der Bote und die Stimme antworten,
+Und mehr als 20 Züge in der Minute je Zuschauer oder 60 insgesamt werden zum Standardzug.
