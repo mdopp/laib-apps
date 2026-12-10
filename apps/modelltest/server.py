@@ -99,7 +99,7 @@ class App:
 
     def planen(self, methode: str, kopf, koerper: bytes, query: str) -> tuple[int, str, bytes]:
         """the owner's queue: the page, a new item per chosen model, an item taken out before it started"""
-        ms = planen.modelle(self.speicher.gemerkt("modelle")[0], self.speicher.laeufe())
+        ms = planen.modelle(self.speicher.gemerkt("modelle")[0])
         satz, status = "", 200
         if methode == "POST":
             if not gleiche_herkunft(kopf):

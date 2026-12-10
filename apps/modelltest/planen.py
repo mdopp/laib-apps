@@ -17,23 +17,21 @@ MAX_WDH = 3
 STATUS = {"geplant": "wartet", "laeuft": "läuft", "fertig": "fertig", "fehler": "Fehler"}
 
 
-def modelle(gesendet: list | None, laeufe: list[dict]) -> list[dict]:
-    """what can be chosen: llama's presets as the Werkstatt last sent them, and every box model a run used; never
-    Claude (a ladder runs on the box only), a route or a ladder"""
+def modelle(gesendet: list | None) -> list[dict]:
+    """what can be chosen: llama's presets as the Werkstatt last sent them, nothing else (2026-12-10: an old run's
+    qwen4-q3-d4 was offered, planned and refused at night); never Claude, a route or a ladder"""
     out = {}
     for m in gesendet or []:
         if isinstance(m, dict) and ID.match(str(m.get("id", ""))):
             out[m["id"]] = {"id": m["id"], "name": aw.modell_name(m["id"], m), "haus": bool(m.get("household"))}
-    for x in laeufe:
-        m = str(x.get("modell") or "")
-        if ID.match(m) and not m.startswith("claude") and not x.get("route") and m not in out:
-            out[m] = {"id": m, "name": aw.modell_name(m, x.get("preset")), "haus": False}
     return sorted(out.values(), key=lambda m: (not m["haus"], m["name"].lower()))
 
 
 def lesen(form: dict, erlaubt: set) -> tuple[list[dict], str | None]:
     """the form's items, or the sentence why not"""
-    gewaehlt = [m for m in dict.fromkeys(form.get("modell", [])) if m in erlaubt]
+    gewaehlt = list(dict.fromkeys(form.get("modell", [])))
+    if weg := [m for m in gewaehlt if m not in erlaubt]:
+        return [], (f"Die Grafikkarte hat {', '.join(weg)} nicht mehr. Lade die Seite neu und wähle aus der Liste.")
     art, suite = (form.get("art") or [""])[0], (form.get("suite") or [""])[0]
     pruefer = (form.get("pruefer") or [""])[0]
     try:
@@ -70,6 +68,8 @@ def _eintrag(x: dict, namen: dict, j: dict, base: str) -> str:
         rechts = ("<span class=muted>wartet</span> <button class='button klein' name=weg value='" + str(x["nr"])
                   + "' data-laeuft='Nimmt raus …'>Herausnehmen</button>")
     satz = f"<br><span class='klein muted'>{e(x['satz'])}</span>" if x.get("satz") else ""
+    if st == "geplant" and namen and not {x["modell"], x.get("pruefer") or x["modell"]} <= set(namen):   # planned before it went
+        satz += "<br><span class='klein schlecht'>Die Grafikkarte hat dieses Modell nicht mehr: nimm es heraus.</span>"
     return (f"<li><span><b>{e(namen.get(x['modell'], x['modell']))}</b><br><span class='klein muted'>{e(_was(x, namen))} · "
             f"geplant {e(uhr(x['angelegt']))}</span>{satz}</span><span class=st>{rechts}</span></li>")
 

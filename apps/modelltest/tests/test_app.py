@@ -274,15 +274,20 @@ class Planen(Basis):
         super().setUp()
         self.post("/api/lauf", lauf("20261208-204508-qwen4-q4-agent", "qwen4-q4", [aufgabe("schwer", "csv", 1.0)]))
         self.post("/api/lauf", lauf("20261208-214508-claude-opus-agent", "claude-opus", [aufgabe("schwer", "csv", 1.0)]))
+        self.post("/api/lauf", lauf("20261208-224508-qwen4-q3-d4-agent", "qwen4-q3-d4", [aufgabe("schwer", "csv", 1.0)]))
+        self.post("/api/modelle", {"modelle": [{"id": "qwen4-q4", "short": "Qwen 4 Q4"}]})
 
-    def test_the_page_offers_the_box_models_and_says_when_the_werkstatt_takes_the_list(self):
+    def test_the_page_offers_the_models_llama_has_and_says_when_the_werkstatt_takes_the_list(self):
         self.assertEqual(self.post("/api/modelle", {"modelle": [{"id": "bonsai-27b", "label": "Bonsai 27B (Test)"},
                                                                 {"id": "haus-m", "short": "Haus", "household": True}]})[0], 200)
         st, html = self.get("/planen")
         self.assertEqual(st, 200)
-        for m in ("value='qwen4-q4'", "value='bonsai-27b'", "Bonsai 27B", "das Modell des Haushalts"):
+        for m in ("value='bonsai-27b'", "Bonsai 27B", "das Modell des Haushalts"):
             self.assertIn(m, html)
         self.assertNotIn("value='claude-opus'", html, "a ladder runs on the box only")
+        # 2026-12-10: a preset llama no longer has, offered because an old run used it, was planned and refused at night
+        self.assertNotIn("value='qwen4-q3-d4'", html)
+        self.assertNotIn("value='qwen4-q4'", html, "only what the Werkstatt sent last")
         self.assertIn("ab dem nächsten Werkstatt-Update abgearbeitet", html)
         self.assertIn("Durchgang 1: Leiter im selben Modell", html)
         self.assertEqual(self.get("/planen", geheim=None)[0], 403)
@@ -292,7 +297,7 @@ class Planen(Basis):
     def test_planen_queues_one_item_per_model_and_the_werkstatt_takes_them(self):
         st, typ, body = self.form("modell=qwen4-q4&modell=qwen4-q4&art=leiter&suite=schwer&wiederholungen=1&planen=1")
         self.assertEqual((st, body), (303, b"/modelltest/planen?neu=1"))
-        self.post("/api/modelle", {"modelle": [{"id": "bonsai-27b"}]})
+        self.post("/api/modelle", {"modelle": [{"id": "bonsai-27b"}, {"id": "qwen4-q4", "short": "Qwen 4 Q4"}]})
         st, _, _ = self.form("modell=bonsai-27b&art=leiter_pruefer&pruefer=qwen4-q4&suite=real&wiederholungen=2")
         self.assertEqual(st, 303)
         self.assertIn("1 Test geplant.", self.get("/planen?neu=1")[1])
@@ -323,6 +328,8 @@ class Planen(Basis):
         self.assertEqual(self.post("/api/plan/9", {"status": "fertig"})[0], 404)
         self.assertEqual(self.post("/api/plan/1", {"status": "gelöscht"})[0], 422)
         self.assertEqual(self.post("/api/plan/1", {"status": "fertig", "lauf": "../x"})[0], 422)
+        self.post("/api/modelle", {"modelle": [{"id": "bonsai-27b"}]})   # llama no longer has qwen4-q4: the waiting item says so
+        self.assertIn("Die Grafikkarte hat dieses Modell nicht mehr: nimm es heraus.", self.get("/planen")[1])
         self.assertEqual(self.form("weg=1")[0], 303)   # done: stays
         self.assertEqual(self.form("weg=3")[0], 303)   # waiting: out
         self.assertEqual([x["nr"] for x in self.speicher.plan()], [1, 2])
@@ -333,6 +340,9 @@ class Planen(Basis):
         self.assertIn("Wähle mindestens ein Modell.", body.decode())
         self.assertIn("Wähle für Durchgang 2", self.form("modell=qwen4-q4&art=leiter_pruefer&suite=schwer&wiederholungen=1")[2].decode())
         self.assertEqual(self.form("modell=claude-opus&art=leiter&suite=schwer&wiederholungen=1")[0], 400, "not offered, not taken")
+        st, _, body = self.form("modell=qwen4-q4&modell=qwen4-q3-d4&art=leiter&suite=schwer&wiederholungen=1")
+        self.assertEqual(st, 400)
+        self.assertIn("Die Grafikkarte hat qwen4-q3-d4 nicht mehr.", body.decode(), "said, not silently dropped")
         self.assertEqual(self.form("modell=qwen4-q4&art=x&suite=schwer&wiederholungen=1")[0], 400)
         self.assertEqual(self.form("modell=qwen4-q4&art=leiter&suite=schwer&wiederholungen=9")[0], 400)
         self.assertEqual(self.form("modell=qwen4-q4&art=leiter&suite=schwer", herkunft="cross-site")[0], 403)
@@ -369,6 +379,30 @@ class Aufgaben(Basis):
         self.assertIn("https://www.example.org/neuer-auftrag?text=Modelltest-Aufgabe%20schwer/csv", html)
         self.assertIn("suiten/schwer.py", html)
         self.assertEqual(self.get("/aufgaben", geheim=None)[0], 403)
+
+    def test_each_task_shows_its_folder_what_is_expected_and_every_models_answer(self):
+        """owner 2026-12-10: „fehlen da Anhänge und Antworten?“"""
+        kat = {"schwer": {"version": "v2", "aufgaben": [
+            {"id": "muell", "titel": "Abholtage.", "art": "code", "wie": "Maschine", "auftrag": "Was: Termine",
+             "ordner": {"ergebnis": "loesung.py", "pruefe": {"pruefung": "code", "datei": "loesung.py", "faelle": ["assert abholtage(1) == [1]"]}},
+             "erwartet": {"tests": ["assert abholtage(1) == [1]", "assert abholtage(2) == []"], "referenz": "Die Lösung <des Besitzers>"}},
+            {"id": "dns", "titel": "DNS.", "art": "rubrik", "wie": "Richter", "auftrag": "Was: DNS", "erwartet": {"soll": 354}}]}}
+        richter = {"muss": {"M1": {"erfuellt": True, "grund": "nennt die Ursache"}}, "nicht": {"N1": {"verletzt": True, "grund": "rät"}},
+                   "gesamt": "halb richtig"}
+        self.post("/api/lauf", lauf("20261208-204508-qwen4-q4-agent", "qwen4-q4", [
+            aufgabe("schwer", "muell", 0.5, antwort_text="def abholtage(n): return [n]", antwort_bild="iVBORw==",
+                    antwort_erste_text="def abholtage(n): pass", bewertung={"punkte": 0.5, "details": {"faelle": {"Fall 1": True, "Fall 2": False}}}),
+            aufgabe("schwer", "dns", 0.5, art="rubrik", bewertung={"punkte": 0.5, "details": richter})], katalog=kat))
+        self.post("/api/lauf", lauf("20261208-214508-bonsai-agent", "bonsai", [aufgabe("schwer", "muell", 0.0)]))
+        html = self.get("/aufgaben")[1]
+        for teil in ("Im Ordner: pruefe.py, Ergebnis in loesung.py", "Keine Anhänge", "Der eine sichtbare Fall",
+                     "Was erwartet wird", "Verdeckte Testfälle", "assert abholtage(2) == []", "Referenzlösung des Besitzers",
+                     "Die Lösung &lt;des Besitzers&gt;", "Richtige Antwort</dt><dd>354",
+                     "Antworten (2)", "Qwen 4 Q4 · 50 %", "def abholtage(n): return [n]", "src='data:image/png;base64,iVBORw=='",
+                     "Erste Antwort, vor der Leiter", "✓ Fall 1", "✗ Fall 2", "✓ muss M1", "✗ nicht N1", "halb richtig",
+                     "BONSAI · 0 %", "Antwort nicht übertragen"):
+            self.assertIn(teil, html)
+        self.assertEqual(html.count("<details class=ant>"), 3)
 
     def test_without_a_catalogue_the_page_says_when_it_comes(self):
         self.assertIn("mit ihrem nächsten Test", self.get("/aufgaben")[1])
