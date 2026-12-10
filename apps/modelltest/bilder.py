@@ -222,6 +222,7 @@ def paare(bild: dict) -> str:
             f"{round(x['von']['punkte'] * 100)} %; mit Prüfung durch {e(x['pruefer'])}: {round(x['nach']['punkte'] * 100)} %</title></circle>")
         belegt += boxen + [(sx - 4, sy - 4, 8, 8)]
     namen = [d["name"] for d in sorted(ms, key=lambda d: -d["punkte"])] + [x["name"] for x in ls]
+    claude = {d["name"] for d in ms if d["claude"]}   # the reference has no label to name: no chip (owner 2026-12-10)
     for n in dict.fromkeys(namen):
         teile.append(gruppe(n, an, linien.get(n, "") + "".join(
             f"<circle class='{'ref' if d['claude'] else 'kreis'}' cx='{d['cx']:.1f}' cy='{d['cy']:.1f}' r='{d['r']:.1f}'"
@@ -245,7 +246,7 @@ def paare(bild: dict) -> str:
         teile.append(gruppe(d["name"], an, f"<g class=lab>{leit}{_text(x, y, d['zeilen'])}</g>"))
     teile.append(_groessen(", ".join(f"{d['name']} {round(d['punkte'] * 100)} %" for d in ms if d["claude"])))
     return (f"<div class=figur><svg class='sv bild' viewBox='0 0 {B} {H}' role=img aria-label='Paare: Punkte gegen Zeit'>"
-            f"{''.join(teile)}</svg>{chips(namen, an)}</div>")
+            f"{''.join(teile)}</svg>{chips([n for n in namen if n not in claude], an)}</div>")
 
 
 # --- 2. self-assessment per kind ---------------------------------------------------------
