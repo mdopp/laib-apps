@@ -34,24 +34,25 @@ Wenn jemand ohne den richtigen Schlüssel einen Lauf oder einen Fortschritt schi
 Dann lehnt die Seite ab und speichert nichts.
 
 ### A-3 Was gerade läuft
-Wenn ein Modelltest läuft,
-Dann sieht ein Admin das Modell, die Einstellungen, „Aufgabe n von m“ und seit wann sie läuft,
-Und jede fertige Aufgabe mit Start, Ende, Dauer, Tokens, tok/s, Schritten, Weitergaben und Punkten,
-Und läuft eine Aufgabe länger als eine Stunde, sagt die Seite, dass der Lauf wohl hängt.
+Wenn ein Modelltest läuft, aus dem Plan oder von Hand gestartet,
+Dann sieht ein Admin oben auf der Übersicht, vor allen Ergebnissen, das Modell, die Aufgabensammlung, „Aufgabe k von n“ mit dem Namen der Aufgabe, seit wann sie und der ganze Test laufen, und ihre Karte auf dem Auftragsbrett,
+Und die Zeiten zählen weiter, der Block erneuert sich von selbst,
+Und läuft eine Aufgabe länger als eine Stunde, sagt die Seite, dass der Test wohl hängt.
 
-### A-4 Vergleich und „Welches Modell für mich?“
+### A-4 Nur ehrliche Zahlen
 Wenn Läufe da sind,
-Dann zeigt die Seite je Suite eine Rangliste mit Balken (Punkte, Minuten, Tokens je Punkt) und Stärken und Schwächen,
-Und je Zweck das beste Modell, Gleichstand innerhalb der Streuung und ein schnelleres, das fast so gut ist,
-Und was nicht gemessen wurde, steht als „–“, nie als 0.
+Dann zeigt die Übersicht je Aufgabensammlung nur Tests, die alle Aufgaben ihrer heutigen Fassung gelöst haben und deren Aufgaben alle bewertet sind, je Modell und Einstellung den neuesten, mit Prozent, Zahl der Aufgaben und Datum,
+Und ein Spiel zählt nur, wenn es mit seinem Kern als Tor bewertet wurde,
+Und ältere Fassungen, halbe Läufe, Aufgaben mit Fehler oder ohne Bewertung zählen nicht; wie viele Tests so wegfallen, steht dabei.
 
-### A-5 Filter
-Wenn ein Admin nach Suite, Denken, Websuche oder Art filtert,
-Dann zeigen Vergleich, Empfehlung und Verlauf nur die passenden Läufe.
+### A-5 Was wartet
+Wenn Tests geplant sind oder ein Befehl nach dem laufenden noch weitere Modelle hat,
+Dann stehen sie in ihrer Reihenfolge unter „Wartet“, jeder mit Modell, Aufgabensammlung, Art (einfach oder Leiter) und wie oft jede Aufgabe läuft.
 
-### A-6 Verlauf und ein Lauf im Ganzen
-Wenn ein Admin im Verlauf einen Lauf antippt,
-Dann sieht er jede Aufgabe jeder Probe mit ihren Zahlen und was ihr gefehlt hat.
+### A-6 Was in den letzten 24 Stunden endete
+Wenn ein Test in den letzten 24 Stunden fertig wurde, abbrach oder abgelehnt wurde,
+Dann steht er unter „Letzte 24 Stunden“, der neueste oben, ein Fehler mit seinem Grund in einem Satz,
+Und ein alter Link auf die frühere Unterseite oder einen einzelnen Lauf führt zur Übersicht.
 
 ### A-7 Nur mit Anmeldung
 Wenn jemand die Seite nicht über die Anmeldung der Box öffnet,

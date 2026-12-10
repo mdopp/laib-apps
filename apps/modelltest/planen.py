@@ -55,15 +55,15 @@ def _was(x: dict, namen: dict) -> str:
     return f"{art}{pr} · {suite}" + (f" · {x.get('wiederholungen')}×" if (x.get("wiederholungen") or 1) > 1 else "")
 
 
-def _eintrag(x: dict, namen: dict, j: dict, base: str) -> str:
+def _eintrag(x: dict, namen: dict, j: dict) -> str:
     st = x["status"]
     if st == "laeuft":
         jetzt = f"läuft: Aufgabe {j.get('n')} von {j.get('von')}" if j.get("laeuft") and j.get("plan") == x["nr"] else "läuft"
         rechts = f"<b>{e(jetzt)}</b>"
     elif st == "fertig":
-        rechts = "<span class=gut>fertig</span>" + (f" · <a href='{e(link(base, 'lauf/' + x['lauf']))}'>Ergebnis</a>" if x.get("lauf") else "")
+        rechts = "<span class=gut>fertig</span>"
     elif st == "fehler":
-        rechts = "<b class=schlecht>Fehler</b>" + (f" · <a href='{e(link(base, 'lauf/' + x['lauf']))}'>was fertig wurde</a>" if x.get("lauf") else "")
+        rechts = "<b class=schlecht>Fehler</b>"
     else:
         rechts = ("<span class=muted>wartet</span> <button class='button klein' name=weg value='" + str(x["nr"])
                   + "' data-laeuft='Nimmt raus …'>Herausnehmen</button>")
@@ -110,7 +110,7 @@ def seite(ms: list[dict], plan: list[dict], j: dict, abgeholt: float | None, bas
              + f"<fieldset class=wahl><legend>Wie oft jede Aufgabe?</legend>{wahl('wiederholungen', [(str(i), f'{i}×') for i in range(1, MAX_WDH + 1)])}</fieldset>"
              + "<button class=button name=planen value=1 data-laeuft='Plant …'>Planen</button></form>"
              + f"<h2>Geplant und laufend ({len(offen)})</h2>"
-             + (f"<form class=planen method=post action='{ziel}'><ul class='liste card'>{''.join(_eintrag(x, namen, j, base) for x in offen)}</ul></form>"
+             + (f"<form class=planen method=post action='{ziel}'><ul class='liste card'>{''.join(_eintrag(x, namen, j) for x in offen)}</ul></form>"
                 if offen else "<p class=muted>Nichts geplant.</p>")
-             + (f"<h2>Zuletzt</h2><ul class='liste card'>{''.join(_eintrag(x, namen, j, base) for x in fertig)}</ul>" if fertig else ""))
+             + (f"<h2>Zuletzt</h2><ul class='liste card'>{''.join(_eintrag(x, namen, j) for x in fertig)}</ul>" if fertig else ""))
     return rahmen("Modelltest: Tests planen", STIL + innen, base)
