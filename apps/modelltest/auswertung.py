@@ -6,8 +6,9 @@ from datetime import datetime
 
 DENKSTUFEN = ("aus", "niedrig", "mittel", "hoch", "maximal")
 SUITE_NAME = {"basis": "Einfache Aufgaben", "real": "Echte Fälle aus dem Haushalt", "schwer": "Knifflige Aufträge",
-              "offen": "Im Netz nachschlagen", "haushalt": "Im Haus sprechen"}
-SUITE_REIHE = ("haushalt", "schwer", "real", "offen", "basis")
+              "offen": "Im Netz nachschlagen", "haushalt": "Im Haus sprechen",
+              "spiele": "Spiele bauen: Voxel-Welt und Flipper"}
+SUITE_REIHE = ("haushalt", "schwer", "real", "offen", "basis", "spiele")
 ZWECK = {"haushalt": "Im Haus sprechen: Licht, Termine, Einkauf",
          "schwer": "Aufträge an die Box: Code, Einstellungen, Texte",
          "offen": "Im Netz nachschlagen: was gerade aktuell ist"}

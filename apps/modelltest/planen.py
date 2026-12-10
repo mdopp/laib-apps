@@ -12,7 +12,7 @@ ARTEN = {"einfach": ("Einfacher Lauf", "wie jeden Tag: das Modell löst jede Auf
          "leiter": ("Durchgang 1: Leiter im selben Modell",
                     "erst ohne Nachdenken; ist es sich nicht ganz sicher, prüft es mit vollem Nachdenken und rechnet bei Bedarf neu"),
          "leiter_pruefer": ("Durchgang 2: Leiter mit Prüfer", "wie Durchgang 1, aber Prüfen und Neurechnen macht das Modell, das du hier wählst")}
-SUITEN = ("schwer", "real", "offen", "haushalt", "basis", "alle")
+SUITEN = ("schwer", "real", "offen", "haushalt", "basis", "spiele", "alle")   # spiele: voxel, flipper (owner 2026-12-10)
 MAX_WDH = 3
 STATUS = {"geplant": "wartet", "laeuft": "läuft", "fertig": "fertig", "fehler": "Fehler"}
 
