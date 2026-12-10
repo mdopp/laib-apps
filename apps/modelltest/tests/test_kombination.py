@@ -1,5 +1,5 @@
-"""laib#1509: per task how sure the model was and whether it wanted someone else to do it; per model whether it
-knows (the 2×2); every pair A>B simulated from single runs; per kind who starts and who helps."""
+"""laib#1509: the two pictures the overview keeps (owner 2026-12-09, 2026-12-10): the pairs over time, the
+self-assessment per kind, from the honest runs only."""
 import json
 import math
 import re
@@ -14,7 +14,6 @@ import auswertung as aw  # noqa: E402
 import bilder  # noqa: E402
 import kombination as kb  # noqa: E402
 import kombiseite as kbs  # noqa: E402
-import seite  # noqa: E402
 import server  # noqa: E402
 from speicher import Speicher  # noqa: E402
 
@@ -38,112 +37,31 @@ def lauf(lid, modell, aufgaben, version="v2", datum="2026-12-09T08:00:00+00:00",
 
 # the small model: a kept right, b kept wrong (missed), c handed on and wrong (good), d handed on though right (wasted)
 KLEIN = lauf("20261209-080000-klein", "klein", [karte("a", 1.0, False, 95, 60), karte("b", 0.0, False, 90, 60),
-                                                karte("c", 0.2, True, 30, 100), karte("d", 1.0, True, 40, 100)],
-             llama_protokoll={"karten": 4})
-for _t in KLEIN["aufgaben"]:
-    _t["llama"] = {"gen_n": 6000, "gen_ms": 60000}          # 100 tok/s
+                                                karte("c", 0.2, True, 30, 100), karte("d", 1.0, True, 40, 100)])
 GROSS = lauf("20261209-090000-gross", "gross", [karte(i, 1.0, zeit=600) for i in "abcd"])
-CLAUDE = lauf("20261209-100000-claude-opus", "claude-opus", [karte(i, 1.0, zeit=30) for i in "abcd"])
 
 
-class Selbst(unittest.TestCase):
-    def test_a_task_shows_how_sure_and_whether_it_wanted_to_hand_on_and_the_score_stays_its_own(self):
-        mit = aw.probe(KLEIN["aufgaben"][2], "agent")
-        self.assertEqual((mit["sicher"], mit["weitergeben"], mit["grund"], mit["punkte"]), (30, True, "weil", 0.2))
-        ohne = aw.probe(karte("c", 0.2), "agent")
-        self.assertEqual((ohne["sicher"], ohne["weitergeben"], ohne["punkte"]), (None, None, 0.2))
-        kaputt = aw.probe(dict(karte("c", 0.2), kalibrierung={"unbekannt": "keine Antwort in der verlangten Form"}), "agent")
-        self.assertIsNone(kaputt["weitergeben"], "an answer not in the asked form is no answer")
-        html = seite.probe_karte(mit)
-        for teil in ("30 von 100", "wollte abgeben", "ja</b> – weil", "0,20"):
-            self.assertIn(teil, html)
-        self.assertIn("wollte behalten", seite.selbst_kurz(dict(mit, weitergeben=False)))
-        self.assertEqual(seite.selbst_kurz(ohne), "", "no answer: nothing beside the score")
+class Zeilen(unittest.TestCase):
+    def test_a_model_is_one_row_a_route_is_no_model_and_two_presets_of_one_name_are_told_apart(self):
+        route = lauf("20261209-110000-route", "route:klein>gross", [karte("a", 1.0, False, hops=0, einteilung="regel")],
+                     route=["klein", "gross"])
+        anders = lauf("20261209-120000-klein2", "klein", [karte("a", 1.0, True)], preset={"id": "klein", "short": "Klein", "hash": "h-anders"})
+        zs = kb.zeilen([KLEIN, GROSS, route, anders])
+        self.assertEqual(len(zs), 3, "the route's run is no row of its own")
+        namen = sorted(z["name"] for z in zs.values() if z["modell"] == "klein")
+        self.assertTrue(all("Einstellung h-" in n for n in namen), namen)
 
-
-class Kalibrierung(unittest.TestCase):
-    def test_the_two_by_two_counts_each_cell_and_the_decision_is_kept_right_plus_handed_wrong(self):
-        zs = kb.zeilen([KLEIN, GROSS])
-        k = kb.kalibrierung(zs[aw.schluessel(KLEIN)])
-        self.assertEqual((k["behalten_richtig"], k["behalten_falsch"], k["abgegeben_falsch"], k["abgegeben_richtig"]), (1, 1, 1, 1))
-        self.assertEqual((k["abgabe"], k["entscheidung"], k["punkte"]), (0.5, 0.5, 0.55))
-        self.assertEqual((k["sicher_richtig"], k["sicher_falsch"]), (67.5, 60.0))
-        self.assertIsNone(kb.kalibrierung(zs[aw.schluessel(GROSS)]), "a model that never answered has no 2×2")
-
-    def test_a_routes_first_tier_counts_with_its_own_answer_before_the_hop(self):
-        route = lauf("20261209-110000-route", "route:klein>gross", [
-            karte("a", 1.0, True, 40, 400, hops=1, modelle=["klein", "gross"], bewertung_erste={"punkte": 0.0},
-                  wechsel=[{"von": "klein", "nach": "gross", "laden_s": 30.0, "warten_s": 10.0, "einlesen_s": 5.0, "lauf_von": 1150}]),
-            karte("b", 1.0, False, 90, 80, hops=0, modelle=["klein"], einteilung="regel"),
-            karte("c", 1.0, None, hops=0, modelle=["gross"], art_der_karte="code")], route=["klein", "gross"])
-        zs = kb.zeilen([route])
-        erste = next(z for z in zs.values() if z["art"] == "erste")
-        p = {k[2]: ps[0] for k, ps in erste["proben"].items()}
-        self.assertEqual(sorted(p), ["a", "b"], "a task its kind started higher was never the fast model's")
-        self.assertEqual((p["a"]["punkte"], p["a"]["zeit_s"]), (0.0, 148.0), "its own answer; up to the next run, the question out")
-        self.assertEqual(kb.wechselkosten([route]), (45.0, 1))
-        self.assertEqual(kb.wechselkosten([KLEIN]), (kb.WECHSEL_S, 0))
-
-
-class EinModellEineBlase(unittest.TestCase):
-    """owner 2026-12-09 on the live page: „Da steht zweimal das selbe Modell“"""
-
-    def route(self, lid, leiter, ids, datum, fix=True, **extra):
-        return lauf(lid, "route:" + ">".join(leiter), [
-            karte(i, 1.0, False, 90, 100, hops=0, modelle=[leiter[0]], **({"einteilung": "regel"} if fix else {})) for i in ids],
-            route=leiter, datum=datum, preset={"id": leiter[0], "short": "Klein", "hash": "h-klein"}, **extra)
-
-    def test_one_model_under_the_same_conditions_is_one_row_whatever_ladder_is_above_it(self):
-        a = self.route("20261209-010000-r1", ["klein", "gross"], "ab", "2026-12-09T01:00:00+00:00")
-        b = self.route("20261209-020000-r2", ["klein", "mittel"], "cd", "2026-12-09T02:00:00+00:00")
-        ks = kb.auswerten([a, b, KLEIN])["kalibrierung"]
-        self.assertEqual(sorted(k["name"] for k in ks), ["Klein", "Klein · mit Helfer"], "the chain's first and the plain run apart, said so")
-        router = next(k for k in ks if k["name"] == "Klein · mit Helfer")
-        self.assertEqual(router["n"], 4, "both ladders' first tiers add up")
-
-    def test_a_route_run_before_the_router_fix_is_left_out_and_marked(self):
-        alt = self.route("20261208-183940-r", ["klein", "gross"], "abcd", "2026-12-08T18:39:40+00:00", fix=False)
-        neu = self.route("20261209-020000-r", ["klein", "gross"], "ab", "2026-12-09T02:00:00+00:00")
-        r = kb.auswerten([alt, neu])
-        self.assertEqual(([k["n"] for k in r["kalibrierung"]], r["vor_fix"]), ([2], 1))
-        self.assertTrue(aw.name(alt).endswith("(alter Verteiler)"))
-        self.assertFalse(aw.name(neu).endswith("(alter Verteiler)"))
+    def test_claude_without_a_preset_is_named_like_the_product(self):
+        self.assertEqual(aw.name({"modell": "claude-opus"}), "Claude Opus")
+        self.assertEqual(aw.name({"modell": "qwen4-35b-a3b", "preset": {"short": "Qwen 4"}}), "Qwen 4 Q2", "one name per preset")
+        self.assertEqual(aw.name({"modell": "neu-1", "preset": {"short": "Neu"}}), "Neu")
         self.assertEqual(aw.name(lauf("x", "route:bonsai-27b>qwen4-q4", [], route=["bonsai-27b", "qwen4-q4"], route_denken={"qwen4-q4": "hoch"})),
                          "Bonsai 27B, bei Bedarf Qwen 4 Q4 (denkt gründlich nach) (alter Verteiler)", "each model's thinking in its name")
 
-    def test_two_presets_of_one_name_are_told_apart(self):
-        anders = lauf("20261209-120000-klein2", "klein", [karte("a", 1.0, True)], preset={"id": "klein", "short": "Klein", "hash": "h-anders"})
-        namen = sorted(k["name"] for k in kb.auswerten([KLEIN, anders])["kalibrierung"])
-        self.assertEqual(len(set(namen)), 2)
-        self.assertTrue(all("Einstellung h-" in n for n in namen), namen)
-
-
-class Paare(unittest.TestCase):
-    def test_a_pair_takes_as_result_when_a_kept_bs_when_a_asked_and_counts_the_switches_and_their_cost(self):
-        zs = kb.zeilen([KLEIN, GROSS])
-        p = kb.paar(zs[aw.schluessel(KLEIN)], zs[aw.schluessel(GROSS)], 75.0)
-        # a 1.0 (kept), b 0.0 (kept, missed), c → 1.0, d → 1.0
-        self.assertEqual((p["n"], p["punkte"], p["wechsel"]), (4, 0.75, 0.5))
-        self.assertAlmostEqual(p["minuten"], (60 + 60 + (100 + 75 + 600) * 2) / 4 / 60)
-        self.assertEqual((p["a_allein"], p["b_allein"]), (0.55, 1.0))
-
-    def test_only_the_same_version_of_a_suite_pairs(self):
-        alt = lauf("20261201-090000-gross", "gross", [karte(i, 1.0) for i in "abcd"], version="v1")
-        zs = kb.zeilen([KLEIN, alt])
-        self.assertIsNone(kb.paar(zs[aw.schluessel(KLEIN)], zs[aw.schluessel(alt)], 75.0))
-
-    def test_the_recommendation_takes_the_fewest_switches_at_95_percent_the_box_before_claude(self):
-        gut = dict(kb.paar(*[kb.zeilen([KLEIN, GROSS])[aw.schluessel(x)] for x in (KLEIN, GROSS)], 75.0), n=10)
-        kandidaten = [dict(gut, punkte=0.96, wechsel=0.4, b_modell="gross"), dict(gut, punkte=0.99, wechsel=0.5, b_modell="gross"),
-                      dict(gut, punkte=1.0, wechsel=0.1, b_modell="claude-opus"), dict(gut, punkte=1.0, wechsel=0.05, n=2)]
-        best = kb.empfehlung(kandidaten)
-        self.assertEqual((best["punkte"], best["wechsel"], best["erreicht"]), (0.96, 0.4, True))
-        nah = kb.empfehlung([dict(gut, punkte=0.8, wechsel=0.3), dict(gut, punkte=0.9, wechsel=0.6)])
-        self.assertEqual((nah["punkte"], nah["erreicht"]), (0.9, False))
-        self.assertIsNone(kb.empfehlung([]))
-
 
 class Seite(unittest.TestCase):
+    """the two pictures on the overview, drawn only from the honest runs (owner 2026-12-10)"""
+
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.speicher = Speicher(str(Path(self.tmp.name) / "m.db"))
@@ -157,55 +75,38 @@ class Seite(unittest.TestCase):
         self.assertEqual(st, 200)
         return body.decode()
 
-    def daten(self):
-        ids = [str(i) for i in range(10)]
+    def daten(self, n=10):
+        ids = [str(i) for i in range(n)]
         klein = lauf("20261209-080000-klein", "klein", [karte(i, 1.0 if int(i) < 7 else 0.0, int(i) >= 7, 80, 60) for i in ids])
         gross = lauf("20261209-090000-gross", "gross", [karte(i, 1.0, False, 90, 600) for i in ids])
         claude = lauf("20261209-100000-claude-opus", "claude-opus", [karte(i, 1.0, zeit=30) for i in ids])
-        route = lauf("20261209-110000-route", "route:klein>gross", [
-            karte(i, 1.0, False, 90, 100, hops=0, modelle=["klein"], art_der_karte="code", einteilung="regel") for i in ids],
-            route=["klein", "gross"], preset={"id": "klein", "short": "Klein", "hash": "h-klein"})
-        for e in (klein, gross, claude, route):
+        for e in (klein, gross, claude):
             self.speicher.lauf_ablegen(json.loads(json.dumps(e)))
 
-    def test_the_overview_holds_the_pictures_only_one_line_each(self):   # owner 2026-12-09
+    def test_the_pictures_stand_below_the_results_one_line_each(self):   # owner 2026-12-09, 2026-12-10
         self.daten()
         html = self.seite()
-        for teil in ("Welches Modell wofür", "Farbe: behielt Falsches, ohne etwas zu sagen", "Wie gut schätzt sich ein Modell ein – je nach Art der Aufgabe", "Rechnen, Code, Daten",
-                     "Kreis: das Modell allein", "Grundlage: alle Arten, 10 gleiche Aufgaben", "Alle Zahlen und Läufe",
-                     "data-details='/modelltest/details'"):
+        for teil in ("Farbe: behielt Falsches, ohne etwas zu sagen", "Rechnen, Code, Daten", "Kreis: das Modell allein",
+                     "Pfeil: berechnet", "Grundlage: 10 gleiche Aufgaben je Modell, jede einmal"):
             self.assertIn(teil, html)
-        for weg in ("<form", "gab ab – unnötig", "Alle Kombinationen", "id=verlauf", "Was die Modellnamen bedeuten",
-                    "Wie gezählt wird", "<details", "id=suite-"):
+        tests, erg, paar, art = (html.index(f"id={x}") for x in ("tests", "ergebnisse", "kombination", "art"))
+        self.assertTrue(tests < erg < paar < art, "the tests first, then the results, the pairs, per kind")
+        for weg in ("Alle Zahlen und Läufe", "modelltest/details", "modelltest/lauf/", "Welches Modell wofür", "gab ab – unnötig", "Textbausteine", "tok/s"):
             self.assertNotIn(weg, html.split("<script>", 1)[0], weg)
-        self.assertNotIn("id=kalibrierung", html, "the map is on the details page (owner 2026-12-09: „bietet kaum Mehrwert“)")
-        empf, paar, art = (html.index(f"id={x}") for x in ("empfehlung", "kombination", "art"))
-        self.assertTrue(empf < paar < art, "what for, the pairs, per kind")
-        self.assertIn("<section id=gerade hidden>", html, "nothing runs: no progress line")
-        self.pruefe_worte(html)
-
-    def test_the_details_page_holds_the_rest(self):   # owner 2026-12-09
-        self.daten()
-        html = self.seite("/details")
-        for teil in ("behielt Falsches, ohne etwas zu sagen", "gab ab – unnötig", "gab ab – zu Recht", "richtig entschieden",
-                     "Alle Kombinationen", "Teams, die wirklich zusammen getestet wurden", "Konfiguration und Code",
-                     "Was die Modellnamen bedeuten", "id=verlauf", "id=kalibrierung", "Gut ist oben links und grün", "Wie gezählt wird", "<form class='filter card'",
-                     "action='/modelltest/details'", "id=suite-", "← Übersicht"):
-            self.assertIn(teil, html)
-        self.assertIn("id=verlauf", self.seite("/?suite=schwer"), "an old link with filters gets the details")
-        self.pruefe_worte(html)
-
-    def pruefe_worte(self, html):
-        for wort in ("Router", "Suite", "Probe", "tok/s", "Median", "Karte", "Bote", "wie die Arbeiter</option>", " ± "):
-            self.assertNotIn(wort, html.split("<body", 1)[1].split("<script>", 1)[0], wort)
         self.assertNotIn("<script src", html)
         self.assertNotRegex(html.split("<style>", 1)[1], r"#[0-9a-fA-F]{3,6}\b", "only gestaltung's tokens")
 
-    def test_under_ten_common_tasks_no_pair_is_named(self):   # owner 2026-12-09
+    def test_a_partial_run_feeds_no_picture_and_under_ten_common_tasks_one_line_says_so(self):
+        self.daten(n=10)
+        teil = lauf("20261209-110000-teil", "teil", [karte(str(i), 1.0, True, 50, 60) for i in range(4)])
+        self.speicher.lauf_ablegen(json.loads(json.dumps(teil)))
+        self.assertNotIn("data-m='Teil'", self.seite(), "a run over 4 of 10 tasks is in no picture")
+        tmp = Speicher(str(Path(self.tmp.name) / "n.db"))
         for e in (KLEIN, GROSS):
-            self.speicher.lauf_ablegen(json.loads(json.dumps(e)))
+            tmp.lauf_ablegen(json.loads(json.dumps(e)))
+        self.app.speicher = tmp
         html = self.seite()
-        self.assertIn("<b>Noch zu wenige Aufgaben.</b>", html)
+        self.assertIn("Noch zu wenige Aufgaben für das Bild", html)
         self.assertNotIn("Kreis: das Modell allein", html)
 
     def test_a_run_sent_by_mistake_goes_with_the_werkstatts_key_only(self):
@@ -220,15 +121,6 @@ class Seite(unittest.TestCase):
         self.assertEqual(self.app.antwort("DELETE", pfad, {"Authorization": "Bearer " + "k" * 32}, b"")[0], 200)
         self.assertEqual(self.speicher.laeufe(), [])
         self.assertEqual(self.app.antwort("DELETE", pfad, {"Authorization": "Bearer " + "k" * 32}, b"")[0], 404)
-
-    def test_without_any_answer_the_page_says_what_comes(self):
-        self.speicher.lauf_ablegen(json.loads(json.dumps(GROSS)))
-        self.assertIn("Noch keine Antworten auf die Frage", self.seite("/details"))
-        self.assertIn("Noch zu wenige Aufgaben", self.seite())
-
-
-if __name__ == "__main__":
-    unittest.main()
 
 
 class Bilder(unittest.TestCase):
@@ -339,7 +231,6 @@ class Bilder(unittest.TestCase):
         r = kb.auswerten(basis + [gleich, anders])
         b = r["paarbild"]
         self.assertNotIn("Leiter: Klein", [d["name"] for d in b["modelle"]], "a ladder is no model of its own")
-        self.assertFalse([k for k in r["kalibrierung"] if k["name"].startswith("Leiter")])
         ls = {(x["gleich"], x["pruefer"]): x for x in b["leitern"]}
         self.assertEqual(ls[(True, "Klein")]["von"], {"zeit": 1.0, "punkte": 0.5})
         self.assertEqual(ls[(True, "Klein")]["nach"], {"zeit": 200 / 60, "punkte": 0.75})

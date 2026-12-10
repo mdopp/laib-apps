@@ -2,7 +2,7 @@
 
 Two doors, one port:
 - The family's: Caddy, after Authelia let an admin in, sends X-Modelltest-Proxy with the route's secret. The
-  pages answer only with it (ADR 0012 §3): the port is published beyond loopback for the Werkstatt, so a
+  pages (the overview, its stand.json, the plan, the tasks) answer only with it (ADR 0012 §3): the port is published beyond loopback for the Werkstatt, so a
   container on the box could otherwise read them without a login.
 - The Werkstatt's: POST /api/lauf (a run, whole, as `werkstatt modelltest` keeps it), POST /api/fortschritt
   (what runs now), POST /api/modelle (llama's presets), GET /api/plan and POST /api/plan/<nr> (the owner's queue
@@ -20,7 +20,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, unquote, urlsplit
 
 import aufgaben
-import auswertung as aw
+import jetzt
 import planen
 import seite
 from speicher import Speicher
@@ -66,36 +66,30 @@ class App:
         if p == "/aufgaben":
             return self.html(aufgaben.seite(self.speicher.gemerkt("katalog")[0], self.speicher.laeufe(), self.base,
                                             aufgaben.homes_von(kopf, self.homes)))
-        return self.lesen(p, teile.query)
+        return self.lesen(p, kopf)
 
-    def lesen(self, p: str, query: str) -> tuple[int, str, bytes]:
-        """the pages, for an admin"""
+    def lesen(self, p: str, kopf) -> tuple[int, str, bytes]:
+        """the pages, for an admin; the details page and a run's page are gone (owner 2026-12-10: „Die Unterseite kann
+        weg“): an old link lands on the overview"""
         if p == "/gestaltung.css":
             return 200, "text/css; charset=utf-8", CSS
         if p == "/stand.json":
-            stand, empfangen = self.speicher.stand()
-            lauf = self.speicher.lauf(stand["lauf"]) if stand and isinstance(stand.get("lauf"), str) else None
-            return 200, "application/json", json.dumps(aw.live(stand, empfangen, lauf, self.uhr()), ensure_ascii=False).encode()
-        if p in ("/", "/details"):
-            return self.html(self.seite(p, query))
-        if p.startswith("/lauf/"):
-            lid = unquote(p[len("/lauf/"):])
-            x = self.speicher.lauf(lid) if LAUF_ID.match(lid) else None
-            if x is None:
-                return 404, "text/html; charset=utf-8", seite.rahmen("Nicht gefunden", "<h1>Diesen Lauf gibt es hier nicht</h1>"
-                                                                     f"<p><a href='{seite.e(seite.link(self.base, '/'))}'>Zur Übersicht</a></p>",
-                                                                     self.base).encode()
-            return self.html(seite.lauf_seite(x, self.base))
+            stand, html = self.tests(kopf)
+            return 200, "application/json", json.dumps({"laeuft": jetzt.laeuft(stand), "html": html}, ensure_ascii=False).encode()
+        if p == "/":
+            stand, html = self.tests(kopf)
+            return self.html(seite.uebersicht(self.speicher.laeufe(), self.speicher.gemerkt("katalog")[0],
+                                              jetzt.abschnitt(html, jetzt.laeuft(stand), self.base), self.base))
+        if p == "/details" or p.startswith("/lauf/"):
+            return self.weiter("/")
         return 404, "text/plain; charset=utf-8", "Nicht gefunden.\n".encode()
 
-    def seite(self, p: str, query: str) -> str:
-        """the overview, or the details page (also for an old overview link with filters: they are there now)"""
-        stand, empfangen = self.speicher.stand()
-        j = aw.live(stand, empfangen, None, self.uhr())
-        if p == "/" and not query:
-            return seite.uebersicht(self.speicher.laeufe(), j, self.base)
-        f = seite.filter_von({k: v[0] for k, v in parse_qs(query).items()})
-        return seite.details(self.speicher.laeufe(), j, f, self.base)
+    def tests(self, kopf) -> tuple[dict | None, str]:
+        """what runs, waits and ended: the stand and the block's html"""
+        stand, _ = self.speicher.stand()
+        namen = {m["id"]: m["name"] for m in planen.modelle(self.speicher.gemerkt("modelle")[0])}
+        return stand, jetzt.block(stand, self.speicher.plan(), self.speicher.laeufe(), self.speicher.gemerkt("katalog")[0],
+                                  namen, aufgaben.homes_von(kopf, self.homes), self.uhr())
 
     def planen(self, methode: str, kopf, koerper: bytes, query: str) -> tuple[int, str, bytes]:
         """the owner's queue: the page, a new item per chosen model, an item taken out before it started"""
@@ -113,11 +107,10 @@ class App:
                 self.speicher.planen(eintraege)
                 return self.weiter(f"planen?neu={len(eintraege)}")
             status = 400
-        stand, empfangen = self.speicher.stand()
+        stand, _ = self.speicher.stand()
         neu = parse_qs(query).get("neu", [""])[0]
         ok = f"{neu} {'Test' if neu == '1' else 'Tests'} geplant." if neu.isdigit() else ""
-        html = planen.seite(ms, self.speicher.plan(), aw.live(stand, empfangen, None, self.uhr()),
-                            self.speicher.gemerkt("abgeholt")[1], self.base, satz, ok)
+        html = planen.seite(ms, self.speicher.plan(), stand or {}, self.speicher.gemerkt("abgeholt")[1], self.base, satz, ok)
         return status, "text/html; charset=utf-8", html.encode()
 
     def weiter(self, p: str) -> tuple[int, str, bytes]:
