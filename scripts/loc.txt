@@ -7,4 +7,8 @@
 # 2,600: modelltest's plan page, the charts for ten models and more (chips, the ladder's lines), the task page and
 #   the ladder's results (owner 2026-12-09: „Und gib mir die Möglichkeit die Modelle die ich testen möchte
 #   auszuwählen“); the owner allowed 2,600
-2600 apps
+# 3,300: the Spielhalle (owner 2026-12-10: „Jedes Spiel soll seine Variante als App veröffentlichen.“), about 730
+#   lines: the games the Werkstatt sends, the gallery, the sandboxed player and the voxel agents' relay to the
+#   household model alongside, its limits and the default move; the owner's yes: his choice of 2026-12-10 (option A)
+#   and his tap on its install card
+3300 apps

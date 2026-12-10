@@ -1,0 +1,27 @@
+[Unit]
+Description=spielhalle (a Werkstatt app): the games the box's models wrote, for the family to play
+
+[Container]
+Image=${IMAGE}
+# beyond loopback: the Werkstatt sends each scored game to this port (host.containers.internal); lan: false keeps the LAN out
+PublishPort=18742:8080
+Environment=PROXY_SECRET=${PROXY_SECRET}
+Environment=SPIELHALLE_KEY=${KEY}
+# the voxel games' agents ask the household model alongside, blocking nothing: the model proxy (and the lease's
+# GET, only to see whether a window stands; never taken), with the box's model key
+Environment=MODEL_URL=${MODEL_URL}
+Environment=MODEL_LEASE=${MODEL_LEASE}
+Environment=MODEL_KEY=${MODEL_KEY}
+# /spielhalle on the path of box.yml sites.host: the app builds its links from it (laib#1330)
+Environment=BASE_PATH=${BASE_PATH}
+Volume=${DATA_DIR}/spielhalle:/data:z
+UserNS=keep-id:uid=65532,gid=65532
+# Its files are a copy of the Werkstatt's run files (`werkstatt modelltest spielhalle` sends them again): a new
+# image may come by itself.
+AutoUpdate=registry
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

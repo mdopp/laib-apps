@@ -1,0 +1,3 @@
+IMAGE: ghcr.io/mdopp/spielhalle:latest   # follows main: its files are a copy of the Werkstatt's run files
+PROXY_SECRET: !secret SPIELHALLE_PROXY_SECRET
+KEY: !secret SPIELHALLE_KEY

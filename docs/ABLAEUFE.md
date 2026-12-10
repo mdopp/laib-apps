@@ -56,3 +56,35 @@ Dann sieht er jede Aufgabe jeder Probe mit ihren Zahlen und was ihr gefehlt hat.
 ### A-7 Nur mit Anmeldung
 Wenn jemand die Seite nicht über die Anmeldung der Box öffnet,
 Dann bekommt er nichts zu sehen; die Links bleiben unter /modelltest/, und die Seite lädt nichts von außen.
+
+### A-8 Die Werkstatt schickt ein Spiel, die Spielhalle zeigt es
+Wenn die Werkstatt ein Spiel aus dem Modelltest bewertet hat und es mit ihrem Schlüssel schickt,
+Dann steht es in der Spielhalle unter seinem Spiel, mit dem Modell, seinen Punkten und dem Tag, das beste zuerst,
+Und schickt sie dasselbe Spiel noch einmal, ersetzt das neue das alte.
+
+### A-9 Ohne den Schlüssel oder ohne Spiel wird nichts gespeichert
+Wenn jemand ohne den richtigen Schlüssel etwas schickt, oder etwas, das kein Spiel ist,
+Dann lehnt die Spielhalle ab und speichert nichts,
+Und ist noch kein Spiel da, sagt die Seite, dass die Spiele nach dem nächsten Modelltest kommen.
+
+### A-10 Die Spielhalle nur mit Anmeldung
+Wenn jemand die Spielhalle nicht über die Anmeldung der Box öffnet,
+Dann bekommt er weder die Liste noch ein Spiel zu sehen, und kein Spiel fragt ein Modell.
+
+### A-11 Ein Spiel läuft abgeschirmt
+Wenn jemand ein Spiel öffnet,
+Dann läuft es in einem abgeschirmten Rahmen ohne Netz: es erreicht weder eine andere Seite der Box noch die Anmeldung,
+Und nur seine Fragen an ./agent gehen über die Spielhalle hinaus, oben steht, wie viele Züge die KI gemacht hat.
+
+### A-12 Die Seiten einer Voxel-Welt fragen das Haushaltsmodell mit
+Wenn ein Agent in einer Voxel-Welt seinen nächsten Zug erfragt,
+Dann antwortet das Haushaltsmodell, das ohnehin geladen ist, nebenher,
+Und die Spielhalle nimmt dafür nie die Grafikkarte: der Bote und die Stimme antworten wie immer.
+
+### A-13 Ohne freies Haushaltsmodell gibt es sofort den Standardzug
+Wenn die Grafikkarte gerade für etwas anderes belegt ist, das Haushaltsmodell lädt oder nicht geladen ist, schon einen anderen Zug beantwortet, zu langsam ist oder etwas anderes antwortet,
+Dann bekommt der Agent sofort den Standardzug „halten“ mit dem Grund, und das Spiel läuft weiter.
+
+### A-14 Die Züge sind begrenzt
+Wenn ein Zuschauer mehr als 20 Züge in der Minute erfragt, oder alle zusammen mehr als 60,
+Dann werden die weiteren zum Standardzug, bis die Minute um ist.

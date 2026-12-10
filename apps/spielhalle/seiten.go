@@ -1,0 +1,189 @@
+package main
+
+import (
+	_ "embed"
+	"fmt"
+	"html/template"
+	"net/http"
+	"regexp"
+	"strings"
+)
+
+//go:embed gestaltung.css
+var gestaltung []byte
+
+func stil(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/css; charset=utf-8")
+	w.Write(gestaltung)
+}
+
+var namen = map[string]string{"asteroid": "Asteroiden", "voxel": "Voxel-Welt", "flipper": "Flipper"}
+
+func spielName(aufgabe string) string {
+	if n, ok := namen[aufgabe]; ok {
+		return n
+	}
+	return strings.ToUpper(aufgabe[:1]) + aufgabe[1:]
+}
+
+func punkteText(s spiel) string {
+	if s.Punkte == nil {
+		return "nicht bewertet"
+	}
+	return fmt.Sprintf("%.0f von 100 Punkten", *s.Punkte*100)
+}
+
+func datumText(s spiel) string {
+	if t := s.zeit(); !t.IsZero() {
+		return t.Format("2.1.2006")
+	}
+	return ""
+}
+
+type karte struct {
+	Spiel, Modell, Punkte, Datum, Link, Aufgabe string
+}
+
+type gruppe struct {
+	Aufgabe, Name string
+	Karten        []karte
+}
+
+var galerieSeite = template.Must(template.New("g").Parse(`<!doctype html><html lang=de><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1"><title>Spielhalle</title>
+<link rel=stylesheet href="{{.Stil}}">
+<style>
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,sans-serif}
+main{max-width:720px;margin:0 auto;padding:16px}
+h1{margin:.2em 0}h2{margin:1.4em 0 .4em;font-size:1.15em}
+p.leise{color:var(--muted);margin:.2em 0 1em}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chips button{background:var(--card);color:var(--ink);border:1px solid var(--edge);border-radius:999px;padding:8px 14px;font:inherit}
+.chips button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent)}
+.liste{display:grid;gap:10px}
+a.karte{display:block;background:var(--card);border:1px solid var(--edge);border-radius:14px;padding:12px 14px;color:var(--ink);text-decoration:none}
+a.karte:active{background:var(--accent-soft);border-color:var(--accent)}
+a.karte b{display:block;font-size:1.05em}a.karte span{color:var(--muted);font-size:.92em}
+a.karte .los{float:right;color:var(--accent)}
+</style>
+<main>
+<h1>Spielhalle</h1>
+<p class=leise>Jedes Spiel hier hat ein Sprachmodell der Box im Modelltest selbst gebaut. Tipp eins an und spiel.</p>
+{{if .Gruppen}}<div class=chips role=group aria-label="Spiel wählen"><button type=button aria-pressed=true data-zeige="">Alle</button>{{range .Gruppen}}<button type=button aria-pressed=false data-zeige="{{.Aufgabe}}">{{.Name}}</button>{{end}}</div>
+{{range .Gruppen}}<section data-aufgabe="{{.Aufgabe}}"><h2>{{.Name}}</h2><div class=liste>
+{{range .Karten}}<a class=karte href="{{.Link}}"><span class=los>Spielen ›</span><b>{{.Modell}}</b><span>{{.Punkte}} · {{.Datum}}</span></a>
+{{end}}</div></section>
+{{end}}{{else}}<p>Noch keine Spiele. Sobald die Werkstatt im Modelltest ein Spiel bewertet hat, steht es hier.</p>{{end}}
+</main>
+<script>
+for (const b of document.querySelectorAll('.chips button')) b.addEventListener('click', () => {
+  for (const x of document.querySelectorAll('.chips button')) x.setAttribute('aria-pressed', x === b);
+  for (const s of document.querySelectorAll('section[data-aufgabe]')) s.hidden = !!b.dataset.zeige && s.dataset.aufgabe !== b.dataset.zeige;
+});
+</script></html>
+`))
+
+func (a *app) galerie(w http.ResponseWriter, _ *http.Request) {
+	var gruppen []gruppe
+	for _, s := range a.store.alle() {
+		if len(gruppen) == 0 || gruppen[len(gruppen)-1].Aufgabe != s.Aufgabe {
+			gruppen = append(gruppen, gruppe{Aufgabe: s.Aufgabe, Name: spielName(s.Aufgabe)})
+		}
+		g := &gruppen[len(gruppen)-1]
+		g.Karten = append(g.Karten, karte{Spiel: g.Name, Modell: s.Label, Punkte: punkteText(s), Datum: datumText(s),
+			Link: link(a.base, "spiel/"+schluessel(s.ID)+"/")})
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	galerieSeite.Execute(w, map[string]any{"Stil": link(a.base, "gestaltung.css"), "Gruppen": gruppen})
+}
+
+// The player: the game in a frame with a sandbox of its own (no allow-same-origin: an opaque origin, it reaches
+// neither this page nor another of apps.<domain>), and the one way out a game has: its fetch of ./agent, which
+// the frame's shim (below) hands to this page as a message, and this page to the app.
+var spielerSeite = template.Must(template.New("s").Parse(`<!doctype html><html lang=de><meta charset=utf-8>
+<meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>{{.Name}} · Spielhalle</title>
+<link rel=stylesheet href="{{.Stil}}">
+<style>
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.3 system-ui,sans-serif;overflow:hidden}
+header{height:44px;display:flex;align-items:center;gap:10px;padding:0 10px;background:var(--panel);border-bottom:1px solid var(--edge)}
+header a{color:var(--accent);text-decoration:none;padding:8px 4px;white-space:nowrap}header a:active{opacity:.6}
+header span{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+#info{flex:1}#ki{flex:none}
+iframe{display:block;border:0;width:100%;height:calc(100% - 45px);background:var(--bg)}
+</style>
+<header><a href="{{.Zurueck}}">‹ Alle Spiele</a><span id=info>{{.Modell}} · {{.Punkte}}</span><span id=ki></span></header>
+<iframe id=spiel src="spiel.html" sandbox="allow-scripts allow-pointer-lock" allow="fullscreen" title="{{.Name}}"></iframe>
+<script>
+const f = document.getElementById('spiel'), ki = document.getElementById('ki');
+let zuege = 0, standard = 0;
+f.addEventListener('load', () => f.focus());
+addEventListener('message', async (e) => {
+  const d = e.data;
+  if (e.source !== f.contentWindow || !d || d.spielhalle !== 1 || typeof d.body !== 'string' || d.body.length > 8192) return;
+  let antwort;
+  try {
+    const r = await fetch('./agent', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: d.body, credentials: 'same-origin'});
+    const text = await r.text();
+    antwort = {spielhalle: 1, nr: d.nr, status: r.status, body: text};
+    zuege++;
+    try { if (JSON.parse(text).standard) standard++; } catch (_) { standard++; }
+  } catch (_) {
+    antwort = {spielhalle: 1, nr: d.nr, fehler: 'keine Verbindung zur Spielhalle'};
+    standard++;
+  }
+  ki.textContent = 'KI-Züge: ' + zuege + (standard ? ', ' + standard + ' Standard' : '');
+  f.contentWindow.postMessage(antwort, '*');
+});
+</script></html>
+`))
+
+func (a *app) spieler(w http.ResponseWriter, r *http.Request) {
+	s, ok := a.store.eins(r.PathValue("id"))
+	if !ok {
+		http.Error(w, "Dieses Spiel gibt es hier nicht (mehr).", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	spielerSeite.Execute(w, map[string]string{"Stil": link(a.base, "gestaltung.css"), "Zurueck": link(a.base, "/"),
+		"Name": spielName(s.Aufgabe), "Modell": s.Label, "Punkte": punkteText(s)})
+}
+
+// shim: the first script of a game's page. Its fetch of ./agent becomes a message to the player (its parent),
+// the answer a Response; every other fetch is the browser's, which the page's CSP refuses (connect-src 'none').
+const shim = `<script>(function(){var of=window.fetch,n=0,w={};
+addEventListener('message',function(e){var d=e.data;if(e.source!==parent||!d||d.spielhalle!==1||!w[d.nr])return;var p=w[d.nr];delete w[d.nr];p(d);});
+window.fetch=function(u,o){var s=String(u&&u.url||u).split(/[?#]/)[0];if(!/(^|\/)agent$/.test(s))return of.apply(this,arguments);o=o||{};
+return new Promise(function(res,rej){var nr=++n,sig=o.signal;if(sig&&sig.aborted)return rej(new DOMException('Abgebrochen','AbortError'));
+if(sig)sig.addEventListener('abort',function(){if(w[nr]){delete w[nr];rej(new DOMException('Abgebrochen','AbortError'));}});
+w[nr]=function(d){if(d.fehler)rej(new TypeError(d.fehler));else res(new Response(d.body,{status:d.status,headers:{'Content-Type':'application/json'}}));};
+parent.postMessage({spielhalle:1,nr:nr,body:typeof o.body==='string'?o.body:''},'*');});};})();</script>`
+
+// the game's own page, as strict as a page that still runs: a sandbox without the origin, nothing from the network
+const spielCSP = "sandbox allow-scripts allow-pointer-lock; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; " +
+	"style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; worker-src blob:; connect-src 'none'; " +
+	"frame-ancestors 'self'; base-uri 'none'; form-action 'none'"
+
+var kopfMuster = []*regexp.Regexp{regexp.MustCompile(`(?i)<head(\s[^>]*)?>`), regexp.MustCompile(`(?i)<html(\s[^>]*)?>`),
+	regexp.MustCompile(`(?i)<!doctype[^>]*>`)}
+
+// mitShim: the shim before the game's first script: after <head>, else after <html>, else after the doctype
+func mitShim(html string) string {
+	for _, m := range kopfMuster {
+		if i := m.FindStringIndex(html); i != nil {
+			return html[:i[1]] + shim + html[i[1]:]
+		}
+	}
+	return shim + html
+}
+
+func (a *app) spielSeite(w http.ResponseWriter, r *http.Request) {
+	s, ok := a.store.eins(r.PathValue("id"))
+	if !ok {
+		http.Error(w, "Dieses Spiel gibt es hier nicht (mehr).", http.StatusNotFound)
+		return
+	}
+	w.Header().Set("Content-Security-Policy", spielCSP)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Write([]byte(mitShim(s.HTML)))
+}

@@ -1,0 +1,32 @@
+# A Werkstatt app (laib-app new; guide: /opt/werkstatt/guide/apps.md).
+name: spielhalle
+title: Spielhalle
+beschreibung: Die Spiele, die die Sprachmodelle der Box gebaut haben
+template: {registry: laib-apps, name: spielhalle, version: 1}
+# what it is for; a second service for one purpose is a HINWEIS
+provides: [spielhalle]
+routes:
+  # <sites.host>.<domain>/spielhalle/ (box.yml sites.host): no Strato record of its own; the app gets BASE_PATH=/spielhalle
+  # internal = the home network only; public is the owner's decision.
+  # Authelia does the login (the app has none) for the LLDAP group; Caddy
+  # then sends X-Spielhalle-Proxy, and the pages answer only with it.
+  - path: spielhalle
+    port: 18742
+    exposure: internal
+    auth: one_factor
+    group: family
+    proxySecret: SPIELHALLE_PROXY_SECRET
+secrets:
+  # generated on the box on first apply, never in the repo
+  - name: SPIELHALLE_PROXY_SECRET
+  - name: SPIELHALLE_KEY            # the Werkstatt's bearer for POST /api/spiel (laib DATA.md „spielhalle“); the werkstatt template borrows it
+# Keys it holds besides its own: the box's model key, the builtin ${MODEL_KEY} (laib-lease's one key; DATA.md
+# „spielhalle“, new 2026-12-10): the voxel games' agents ask the household model alongside („fragt das
+# Haushaltsmodell mit, blockiert nichts“, owner 2026-12-10); the app never takes the model lease (agent.go).
+data:
+  - path: ${DATA_DIR}/spielhalle    # the games, one JSON file each
+health:
+  http: http://127.0.0.1:18742/healthz
+ports:
+  # beyond loopback for the Werkstatt's container (host.containers.internal), never the WLAN
+  - {port: 18742, lan: false}
