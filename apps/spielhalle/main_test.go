@@ -167,6 +167,32 @@ func TestAGameRunsSandboxedWithoutNetworkAndOnlyItsAgentGetsOut(t *testing.T) {
 	}
 }
 
+// Ablauf A-16
+func TestAGameKeepsItsOwnStorageOnThisDeviceOnly(t *testing.T) {
+	a := neueApp(t, "/spielhalle")
+	h := handler(a)
+	senden(t, h, spielJSON("l/spiele-voxel-1", "voxel", 1, "<html><head></head><body></body></html>"))
+	id := schluessel("l/spiele-voxel-1")
+	_, spieler, _ := anfragen(t, h, "GET", "/spiel/"+id+"/", "", angemeldet)
+	for _, soll := range []string{"'spielhalle-speicher:' + location.pathname", "localStorage.getItem(sk)",
+		"f.src = 'spiel.html' + (speicher ? '#' + encodeURIComponent(speicher) : '')",
+		"e.source === f.contentWindow && d && d.spielhalle === 1 && typeof d.speicher === 'string' && d.speicher.length <= 16384"} {
+		if !strings.Contains(spieler, soll) {
+			t.Errorf("the player keeps the game's storage under its own key, from its own frame only: %q", soll)
+		}
+	}
+	if strings.Contains(spieler, `src="spiel.html"`) {
+		t.Error("the frame's address carries the storage, set by the script")
+	}
+	_, seite, _ := anfragen(t, h, "GET", "/spiel/"+id+"/spiel.html", "", angemeldet)
+	for _, soll := range []string{"JSON.parse(decodeURIComponent(location.hash.slice(1))", "Object.defineProperty(window,'localStorage'",
+		"parent.postMessage({spielhalle:1,speicher:JSON.stringify(sp)},'*')"} {
+		if !strings.Contains(seite, soll) {
+			t.Errorf("the shim's localStorage: %q", soll)
+		}
+	}
+}
+
 func TestLinkStartsWithTheBasePath(t *testing.T) {
 	for base, want := range map[string]string{"": "/x/", "/spielhalle": "/spielhalle/x/", "/spielhalle/": "/spielhalle/x/"} {
 		if got := link(base, "x/"); got != want {

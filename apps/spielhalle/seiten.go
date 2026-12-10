@@ -99,7 +99,9 @@ func (a *app) galerie(w http.ResponseWriter, _ *http.Request) {
 
 // The player: the game in a frame with a sandbox of its own (no allow-same-origin: an opaque origin, it reaches
 // neither this page nor another of apps.<domain>), and the one way out a game has: its fetch of ./agent, which
-// the frame's shim (below) hands to this page as a message, and this page to the app.
+// the frame's shim (below) hands to this page as a message, and this page to the app. Its localStorage, which an
+// opaque origin lacks, this page keeps for it on this device, under the game's own key (at most 16 KB): it hands
+// it in with the frame's address (after #) and keeps what the shim sends back; the game reaches no other key.
 var spielerSeite = template.Must(template.New("s").Parse(`<!doctype html><html lang=de><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>{{.Name}} · Spielhalle</title>
 <link rel=stylesheet href="{{.Stil}}">
@@ -112,13 +114,20 @@ header span{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:
 iframe{display:block;border:0;width:100%;height:calc(100% - 45px);background:var(--bg)}
 </style>
 <header><a href="{{.Zurueck}}">‹ Alle Spiele</a><span id=info>{{.Modell}} · {{.Punkte}}</span><span id=ki></span></header>
-<iframe id=spiel src="spiel.html" sandbox="allow-scripts allow-pointer-lock" allow="fullscreen" title="{{.Name}}"></iframe>
+<iframe id=spiel sandbox="allow-scripts allow-pointer-lock" allow="fullscreen" title="{{.Name}}"></iframe>
 <script>
 const f = document.getElementById('spiel'), ki = document.getElementById('ki');
-let zuege = 0, standard = 0;
+let zuege = 0, standard = 0, speicher = '';
+const sk = 'spielhalle-speicher:' + location.pathname;
+try { speicher = localStorage.getItem(sk) || ''; } catch (_) {}
+f.src = 'spiel.html' + (speicher ? '#' + encodeURIComponent(speicher) : '');
 f.addEventListener('load', () => f.focus());
 addEventListener('message', async (e) => {
   const d = e.data;
+  if (e.source === f.contentWindow && d && d.spielhalle === 1 && typeof d.speicher === 'string' && d.speicher.length <= 16384) {
+    try { localStorage.setItem(sk, d.speicher); } catch (_) {}
+    return;
+  }
   if (e.source !== f.contentWindow || !d || d.spielhalle !== 1 || typeof d.body !== 'string' || d.body.length > 8192) return;
   let antwort;
   try {
@@ -150,7 +159,14 @@ func (a *app) spieler(w http.ResponseWriter, r *http.Request) {
 
 // shim: the first script of a game's page. Its fetch of ./agent becomes a message to the player (its parent),
 // the answer a Response; every other fetch is the browser's, which the page's CSP refuses (connect-src 'none').
-const shim = `<script>(function(){var of=window.fetch,n=0,w={};
+// Its localStorage is the player's copy (from the address after #), each change sent back to the player.
+const shim = `<script>(function(){var of=window.fetch,n=0,w={},sp={},K=function(){return Object.keys(sp)};
+try{sp=JSON.parse(decodeURIComponent(location.hash.slice(1))||'{}')||{}}catch(e){}
+function sv(){parent.postMessage({spielhalle:1,speicher:JSON.stringify(sp)},'*')}
+var ls={getItem:function(k){return K().indexOf(String(k))<0?null:sp[k]},setItem:function(k,v){sp[String(k)]=String(v);sv()},
+removeItem:function(k){delete sp[k];sv()},clear:function(){sp={};sv()},key:function(i){return K()[i]||null}};
+Object.defineProperty(ls,'length',{get:function(){return K().length}});
+try{Object.defineProperty(window,'localStorage',{value:ls,configurable:true})}catch(e){}
 addEventListener('message',function(e){var d=e.data;if(e.source!==parent||!d||d.spielhalle!==1||!w[d.nr])return;var p=w[d.nr];delete w[d.nr];p(d);});
 window.fetch=function(u,o){var s=String(u&&u.url||u).split(/[?#]/)[0];if(!/(^|\/)agent$/.test(s))return of.apply(this,arguments);o=o||{};
 return new Promise(function(res,rej){var nr=++n,sig=o.signal;if(sig&&sig.aborted)return rej(new DOMException('Abgebrochen','AbortError'));

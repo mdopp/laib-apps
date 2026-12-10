@@ -19,6 +19,7 @@ type fakeBox struct {
 	antwort  string
 	langsam  time.Duration
 	gefragt  []string
+	gelesen  []string // the system and the user message of each chat
 	leaseAuf []string // lease calls other than GET: must stay empty
 }
 
@@ -38,9 +39,15 @@ func (f *fakeBox) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	case r.URL.Path == "/v1/models":
 		w.Write([]byte(f.modelle))
 	case r.URL.Path == "/v1/chat/completions":
-		var b struct{ Model string }
+		var b struct {
+			Model    string
+			Messages []struct{ Content string }
+		}
 		json.NewDecoder(r.Body).Decode(&b)
 		f.gefragt = append(f.gefragt, b.Model)
+		for _, m := range b.Messages {
+			f.gelesen = append(f.gelesen, m.Content)
+		}
 		if r.Header.Get("X-Laib-Background") != "spielhalle" {
 			w.WriteHeader(400)
 			return
@@ -184,7 +191,8 @@ func TestTheAgentRouteAnswersJSONAlways(t *testing.T) {
 	h := handler(a)
 	senden(t, h, spielJSON("l/spiele-voxel-1", "voxel", 1, "<p>x</p>"))
 	id := schluessel("l/spiele-voxel-1")
-	code, body, kopf := anfragen(t, h, "POST", "/spiel/"+id+"/agent", `{"seite": "Rot", "prompt": "Wachse.", "lage": {"tick": 1}}`, angemeldet)
+	code, body, kopf := anfragen(t, h, "POST", "/spiel/"+id+"/agent", `{"seite": "Rot", "prompt": "Wachse.", "lage": {"tick": 1},
+		"regeln": "Angreifen kostet Zellen.", "merksaetze": ["Wachsen lohnt, solange niemand angrenzt."], "neu": 1}`, angemeldet)
 	if code != 200 || kopf.Get("Content-Type") != "application/json" || !strings.Contains(body, `"zug":"angreifen"`) {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -197,5 +205,48 @@ func TestTheAgentRouteAnswersJSONAlways(t *testing.T) {
 	a.agent = neuerAgent("", "", "")
 	if _, body, _ := anfragen(t, h, "POST", "/spiel/"+id+"/agent", `{"seite": "Rot", "prompt": "x", "lage": {}}`, angemeldet); !strings.Contains(body, `"standard":true`) {
 		t.Fatalf("no model: %s", body)
+	}
+}
+
+// Ablauf A-15
+func TestAnAgentLearnsFromItsLessonsWithinTheGame(t *testing.T) {
+	f, a, _ := neueBox(t)
+	q := frage
+	q.Lage = json.RawMessage(`{"tick": 41, "eigene": {"zellen": 812, "seitLetztemZug": -40}, "letzteZuege": [{"zug": "wachsen", "brachte": -40}]}`)
+	q.Regeln = "Wachsen bringt viele Zellen, macht aber verwundbar; angreifen kostet eigene Zellen."
+	q.Merk = []string{"Wachsen an der Grenze zu Smaragd kostet Zellen.", "Gegen Angreifer hilft verteidigen."}
+	f.antwort = `{"zug": "verteidigen", "begruendung": "Smaragd greift an.", "merksatz": " Verteidigen, sobald ein Nachbar angreift. "}`
+	z, err := a.zug(context.Background(), "anna", q)
+	if err != nil || z.Zug != "verteidigen" || z.Merksatz != "Verteidigen, sobald ein Nachbar angreift." {
+		t.Fatalf("the lesson comes back, trimmed: %+v %v", z, err)
+	}
+	gelesen := strings.Join(f.gelesen, "\n")
+	for _, soll := range []string{"merksatz", "höchstens 120 Zeichen", `"seitLetztemZug": -40`, "Regeln: " + q.Regeln,
+		"- Wachsen an der Grenze zu Smaragd kostet Zellen.\n- Gegen Angreifer hilft verteidigen."} {
+		if !strings.Contains(gelesen, soll) {
+			t.Errorf("the model reads %q:\n%s", soll, gelesen)
+		}
+	}
+	// a lesson too long or not plain text is left out; the move still counts
+	for _, merk := range []string{strings.Repeat("x", 121), "Lies <b>das</b>", "Zeile\\nzwei", "   "} {
+		f.antwort = `{"zug": "halten", "begruendung": "ok", "merksatz": "` + merk + `"}`
+		if z, _ := a.zug(context.Background(), "anna", frage); z.Standard || z.Zug != "halten" || z.Merksatz != "" {
+			t.Errorf("%q: %+v", merk, z)
+		}
+	}
+	// what the game sends is checked the same way
+	for _, falsch := range []anfrage{
+		{Seite: "Rot", Prompt: "x", Lage: json.RawMessage(`{}`), Merk: []string{"a", "b", "c", "d"}},
+		{Seite: "Rot", Prompt: "x", Lage: json.RawMessage(`{}`), Merk: []string{strings.Repeat("ä", 121)}},
+		{Seite: "Rot", Prompt: "x", Lage: json.RawMessage(`{}`), Merk: []string{"<script>"}},
+		{Seite: "Rot", Prompt: "x", Lage: json.RawMessage(`{}`), Regeln: strings.Repeat("r", 501)},
+	} {
+		if _, err := a.zug(context.Background(), "anna", falsch); err == nil {
+			t.Errorf("out of the contract: %+v", falsch)
+		}
+	}
+	if _, err := a.zug(context.Background(), "anna", anfrage{Seite: "Rot", Prompt: "x", Lage: json.RawMessage(`{}`),
+		Merk: []string{strings.Repeat("ä", 120)}}); err != nil {
+		t.Errorf("120 characters are a lesson: %v", err)
 	}
 }
