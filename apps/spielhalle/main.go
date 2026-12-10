@@ -3,7 +3,7 @@
 // veröffentlichen.“). The Werkstatt sends each game once it is scored (POST
 // /api/spiel with its key, to this app's own port); the family opens the
 // gallery under apps.<domain>/spielhalle/ and plays one. A voxel world's
-// agents ask the box's smallest model through POST spiel/<id>/agent
+// agents ask the household model alongside through POST spiel/<id>/agent
 // (agent.go).
 //
 // The pages answer only with the proxy secret, which Caddy adds after
@@ -24,7 +24,6 @@ import (
 	"net/http"
 	"os"
 	"strings"
-	"time"
 )
 
 const proxyHeader = "X-Spielhalle-Proxy" // the header laib renders for the route's proxySecret
@@ -120,13 +119,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("spielhalle: %v", err)
 	}
-	ag := neuerAgent(env("MODEL_URL", ""), env("MODEL_LEASE", ""), os.Getenv("MODEL_KEY"), env("DATA_DIR", "/data"))
-	ag.aufraeumen()
-	go func() {
-		for range time.Tick(15 * time.Second) {
-			ag.pflegen()
-		}
-	}()
+	ag := neuerAgent(env("MODEL_URL", ""), env("MODEL_LEASE", ""), os.Getenv("MODEL_KEY"))
 	a := &app{secret: os.Getenv("PROXY_SECRET"), key: os.Getenv("SPIELHALLE_KEY"), base: os.Getenv("BASE_PATH"), store: st, agent: ag}
 	log.Printf("spielhalle listens on %s", addr)
 	log.Fatal(http.ListenAndServe(addr, handler(a)))

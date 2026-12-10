@@ -6,10 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"net/http"
-	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -17,28 +14,18 @@ import (
 )
 
 // The voxel games' agents (the task's contract, laib werkstatt/modelltest/suiten/spiele.py): POST spiel/<id>/agent
-// with {seite, prompt, lage} → {zug, begruendung}. The owner (2026-12-10): „Dafür bekommen sie das kleinste
-// verfügbare Modell der Karte.“ That is the smallest model llama's list puts in the lease's `shared` window, by
-// its size in bytes (llama's own meta.size, which it reports for a loaded model; remembered in groessen.json).
-// A model whose size is not known yet is taken once to learn it; after that the smallest.
-//
-// The window is laib-lease's (laib ADR 0011), held as holder spielhalle only while games ask: while it stands the
-// household model is not served (the Bote, the voice). So the app takes it only on demand, never while another
-// holder has the GPU or a person asked the household model a moment ago, gives it back after two idle minutes
-// and after ten at a stretch (then five minutes off), and answers the default move at once whenever it has no
-// model ready. Nothing of a call is kept.
+// with {seite, prompt, lage} → {zug, begruendung}. The owner (2026-12-10, option A): they ask the household model
+// that is already loaded, alongside the Bote and the voice, and block nothing. The app never takes the model
+// lease: the household model is the one llama's list marks household (never a name written here), asked only
+// while no lease stands (in a window it is not served), it is loaded and not loading, and no other game's call is
+// open. Otherwise, when it is slow, or over the limits, the game gets the default move „halten“ at once. Nothing
+// of a call is kept.
 
 const (
-	holder       = "spielhalle"
-	fenster      = "shared"
-	leaseTTL     = 300 // s, the contract's least
-	leerlauf     = 2 * time.Minute
-	amStueck     = 10 * time.Minute
-	pause        = 5 * time.Minute
-	menschVorhin = 5 * time.Minute
-	modellZeit   = 6 * time.Second // the game's own limit is 8 s
-	jeZuschauer  = 20              // calls a minute
-	insgesamt    = 60
+	modellZeit  = 6 * time.Second         // the game's own limit is 8 s
+	anstehen    = 1500 * time.Millisecond // a call waits this long for the one open call to end
+	jeZuschauer = 20                      // calls a minute
+	insgesamt   = 60
 )
 
 var zuege = map[string]bool{"wachsen": true, "angreifen": true, "verteidigen": true, "halten": true}
@@ -61,42 +48,25 @@ func standardZug(grund string) antwort {
 }
 
 type agent struct {
-	modelURL, leaseURL, key, groessenDatei string
-	http                                   *http.Client
-	now                                    func() time.Time
-	modellZeit                             time.Duration
+	modelURL, leaseURL, key string
+	http                    *http.Client
+	now                     func() time.Time
+	modellZeit              time.Duration
 
-	mu                                           sync.Mutex
-	gehalten, bereit                             bool
-	modell                                       string
-	seit, letzterZug, pauseBis, erneuern, listeT time.Time
-	groessen                                     map[string]int64
-	liste                                        []modellEintrag
-	zuschauer                                    map[string][]time.Time
-	alle                                         []time.Time
+	mu        sync.Mutex
+	platz     chan struct{} // one call to the household model at a time
+	anstehen  time.Duration
+	zuschauer map[string][]time.Time
+	alle      []time.Time
 }
 
-type modellEintrag struct {
-	ID     string `json:"id"`
-	Window *struct {
-		Name string `json:"name"`
-	} `json:"window"`
-	Meta *struct {
-		Size int64 `json:"size"`
-	} `json:"meta"`
-}
-
-func neuerAgent(modelURL, leaseURL, key, data string) *agent {
+func neuerAgent(modelURL, leaseURL, key string) *agent {
 	modelURL = strings.TrimSuffix(modelURL, "/")
 	if leaseURL == "" && modelURL != "" {
 		leaseURL = strings.TrimSuffix(modelURL, "/v1") + "/api/model-lease"
 	}
-	a := &agent{modelURL: modelURL, leaseURL: leaseURL, key: key, groessenDatei: filepath.Join(data, "groessen.json"),
-		http: &http.Client{Timeout: 15 * time.Second}, now: time.Now, modellZeit: modellZeit, groessen: map[string]int64{}, zuschauer: map[string][]time.Time{}}
-	if b, err := os.ReadFile(a.groessenDatei); err == nil {
-		json.Unmarshal(b, &a.groessen)
-	}
-	return a
+	return &agent{modelURL: modelURL, leaseURL: leaseURL, key: key, http: &http.Client{Timeout: 10 * time.Second},
+		now: time.Now, modellZeit: modellZeit, platz: make(chan struct{}, 1), anstehen: anstehen, zuschauer: map[string][]time.Time{}}
 }
 
 func (a *agent) rufen(ctx context.Context, method, url string, body any, out any) (int, error) {
@@ -110,7 +80,7 @@ func (a *agent) rufen(ctx context.Context, method, url string, body any, out any
 		return 0, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("X-Laib-Background", holder) // a game's agent, not a person asking (laib ADR 0011 #550)
+	req.Header.Set("X-Laib-Background", "spielhalle") // a game's agent, not a person asking (laib ADR 0011 #550)
 	if a.key != "" {
 		req.Header.Set("Authorization", "Bearer "+a.key)
 	}
@@ -126,11 +96,17 @@ func (a *agent) rufen(ctx context.Context, method, url string, body any, out any
 }
 
 type leaseStand struct {
-	State       string `json:"state"`
-	Holder      string `json:"holder"`
-	Alias       string `json:"alias"`
-	RenewAfter  int64  `json:"renew_after"`
-	LastHumanAt *int64 `json:"last_human_at"`
+	State   string `json:"state"`
+	Holder  string `json:"holder"`
+	Loading bool   `json:"loading"`
+}
+
+type modellEintrag struct {
+	ID        string `json:"id"`
+	Household bool   `json:"household"`
+	Status    *struct {
+		Value string `json:"value"`
+	} `json:"status"`
 }
 
 // zug answers one agent's call; the error is a request out of the contract (400), never the model's absence
@@ -141,10 +117,20 @@ func (a *agent) zug(ctx context.Context, wer string, q anfrage) (antwort, error)
 	if !a.darf(wer) {
 		return standardZug("zu viele Züge in der letzten Minute."), nil
 	}
-	modell, grund := a.bereitMachen(ctx)
+	modell, grund := a.haushaltsmodell(ctx)
 	if modell == "" {
 		return standardZug(grund), nil
 	}
+	warte := time.NewTimer(a.anstehen)
+	defer warte.Stop()
+	select {
+	case a.platz <- struct{}{}:
+	case <-warte.C:
+		return standardZug("das Haushaltsmodell beantwortet gerade einen anderen Zug."), nil
+	case <-ctx.Done():
+		return standardZug("der Zug wurde abgebrochen."), nil
+	}
+	defer func() { <-a.platz }()
 	return a.fragen(ctx, modell, q), nil
 }
 
@@ -182,116 +168,37 @@ func (a *agent) darf(wer string) bool {
 	return true
 }
 
-// bereitMachen: the model to ask now, or "" and why not (a German sentence for the game's log)
-func (a *agent) bereitMachen(ctx context.Context) (string, string) {
-	a.mu.Lock()
-	defer a.mu.Unlock()
+// haushaltsmodell: the household model if it may be asked now, or "" and why not (a German sentence for the game)
+func (a *agent) haushaltsmodell(ctx context.Context) (string, string) {
 	if a.modelURL == "" {
 		return "", "kein Sprachmodell auf dieser Box."
-	}
-	jetzt := a.now()
-	if jetzt.Before(a.pauseBis) {
-		return "", "das Haushaltsmodell hat gerade Vorrang."
 	}
 	var st leaseStand
 	if code, err := a.rufen(ctx, http.MethodGet, a.leaseURL, nil, &st); err != nil || code != http.StatusOK {
 		return "", "die Grafikkarte antwortet nicht."
 	}
-	if st.State != "none" && st.Holder != "" && st.Holder != holder {
-		a.gehalten, a.bereit = false, false
-		return "", "die Grafikkarte ist gerade belegt (" + st.Holder + ")."
-	}
-	if a.gehalten && st.Holder != holder {
-		a.gehalten, a.bereit = false, false // lost or expired: take it again below
-	}
-	a.letzterZug = jetzt
-	if !a.gehalten {
-		if st.LastHumanAt != nil && jetzt.Sub(time.Unix(*st.LastHumanAt, 0)) < menschVorhin {
-			return "", "das Haushaltsmodell war gerade in Gebrauch."
-		}
-		m := a.waehlen(ctx)
-		if m == "" {
-			return "", "kein kleines Modell auf der Box."
-		}
-		a.modell, a.seit = m, jetzt
-		return a.nehmen(ctx)
-	}
-	if !a.bereit { // loading: the contract says poll GET, never post again
-		if st.State != "ready" || st.Alias != a.modell {
-			return "", "das kleine Modell lädt noch."
-		}
-		a.bereit, a.erneuern = true, jetzt.Add(time.Duration(max(st.RenewAfter, 30))*time.Second*8/10)
-	}
-	if jetzt.After(a.erneuern) {
-		return a.nehmen(ctx)
-	}
-	return a.modell, ""
-}
-
-// nehmen: POST the lease for a.modell (take or renew); ready, still loading, or refused
-func (a *agent) nehmen(ctx context.Context) (string, string) {
-	var st leaseStand
-	code, err := a.rufen(ctx, http.MethodPost, a.leaseURL, map[string]any{"model": a.modell, "ttl_s": leaseTTL, "holder": holder}, &st)
 	switch {
-	case err != nil:
-		return "", "die Grafikkarte antwortet nicht."
-	case code == http.StatusConflict:
-		a.gehalten, a.bereit = false, false
-		return "", "die Grafikkarte ist gerade belegt."
-	case code == http.StatusAccepted || (code == http.StatusOK && st.State != "ready"):
-		a.gehalten, a.bereit = true, false
-		return "", "das kleine Modell lädt noch."
-	case code != http.StatusOK:
-		return "", "die Grafikkarte nimmt den Auftrag nicht an."
-	}
-	nach := time.Duration(max(st.RenewAfter, 30)) * time.Second * 8 / 10
-	a.gehalten, a.bereit, a.erneuern = true, true, a.now().Add(nach)
-	return a.modell, ""
-}
-
-// waehlen: the smallest model of the shared window by llama's size; one not measured yet first, once
-func (a *agent) waehlen(ctx context.Context) string {
-	liste := a.modelle(ctx)
-	bester, kleinste := "", int64(-1)
-	for _, m := range liste {
-		if m.Window == nil || m.Window.Name != fenster {
-			continue
-		}
-		g, ok := a.groessen[m.ID]
-		if !ok {
-			return m.ID
-		}
-		if kleinste < 0 || g < kleinste {
-			bester, kleinste = m.ID, g
-		}
-	}
-	return bester
-}
-
-// modelle: llama's list (cached a few minutes); every size it reports is remembered
-func (a *agent) modelle(ctx context.Context) []modellEintrag {
-	if a.liste != nil && a.now().Sub(a.listeT) < 3*time.Minute {
-		return a.liste
+	case st.State != "" && st.State != "none":
+		return "", "die Grafikkarte ist gerade für etwas anderes belegt."
+	case st.Loading:
+		return "", "das Haushaltsmodell lädt gerade."
 	}
 	var l struct {
 		Data []modellEintrag `json:"data"`
 	}
 	if code, err := a.rufen(ctx, http.MethodGet, a.modelURL+"/models", nil, &l); err != nil || code != http.StatusOK {
-		return a.liste
+		return "", "die Liste der Modelle fehlt."
 	}
-	neu := false
 	for _, m := range l.Data {
-		if m.Meta != nil && m.Meta.Size > 0 && a.groessen[m.ID] != m.Meta.Size {
-			a.groessen[m.ID], neu = m.Meta.Size, true
+		if !m.Household {
+			continue
 		}
-	}
-	if neu {
-		if b, err := json.Marshal(a.groessen); err == nil {
-			os.WriteFile(a.groessenDatei, b, 0o640)
+		if m.Status == nil || m.Status.Value != "loaded" {
+			return "", "das Haushaltsmodell ist gerade nicht geladen."
 		}
+		return m.ID, ""
 	}
-	a.liste, a.listeT = l.Data, a.now()
-	return a.liste
+	return "", "die Box nennt kein Haushaltsmodell."
 }
 
 const systemText = "Du steuerst eine Seite in einer 3D-Lebenssimulation. Folge der Strategie deiner Seite und entscheide den " +
@@ -316,9 +223,9 @@ func (a *agent) fragen(ctx context.Context, modell string, q anfrage) antwort {
 	code, err := a.rufen(ctx, http.MethodPost, a.modelURL+"/chat/completions", body, &r)
 	if err != nil || code != http.StatusOK || len(r.Choices) == 0 {
 		if errors.Is(ctx.Err(), context.DeadlineExceeded) {
-			return standardZug("das Modell war zu langsam.")
+			return standardZug("das Haushaltsmodell war zu langsam.")
 		}
-		return standardZug("das Modell antwortete nicht.")
+		return standardZug("das Haushaltsmodell antwortete nicht.")
 	}
 	var z antwort
 	text := strings.TrimSpace(r.Choices[0].Message.Content)
@@ -333,48 +240,6 @@ func (a *agent) fragen(ctx context.Context, modell string, q anfrage) antwort {
 	}
 	z.Standard, z.Modell = false, modell
 	return z
-}
-
-// pflegen: every few seconds; gives the window back after leerlauf idle or amStueck at a stretch (then a pause)
-func (a *agent) pflegen() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if !a.gehalten {
-		return
-	}
-	jetzt := a.now()
-	switch {
-	case jetzt.Sub(a.seit) >= amStueck:
-		a.pauseBis = jetzt.Add(pause)
-	case jetzt.Sub(a.letzterZug) >= leerlauf:
-	default:
-		return
-	}
-	a.zurueckgeben()
-}
-
-func (a *agent) zurueckgeben() {
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	if code, err := a.rufen(ctx, http.MethodDelete, a.leaseURL, map[string]string{"holder": holder}, nil); err != nil {
-		log.Printf("spielhalle: lease zurückgeben: %v (%d)", err, code)
-	}
-	a.gehalten, a.bereit = false, false
-}
-
-// aufraeumen: at start, our own window left over from before is given back (the lease's consumer rule)
-func (a *agent) aufraeumen() {
-	if a.leaseURL == "" {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	var st leaseStand
-	if code, err := a.rufen(ctx, http.MethodGet, a.leaseURL, nil, &st); err == nil && code == http.StatusOK && st.Holder == holder && st.State != "none" {
-		a.mu.Lock()
-		a.zurueckgeben()
-		a.mu.Unlock()
-	}
 }
 
 // zug as the app's route: the viewer's call, its answer always JSON

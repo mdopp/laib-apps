@@ -76,16 +76,15 @@ Wenn jemand ein Spiel öffnet,
 Dann läuft es in einem abgeschirmten Rahmen ohne Netz: es erreicht weder eine andere Seite der Box noch die Anmeldung,
 Und nur seine Fragen an ./agent gehen über die Spielhalle hinaus, oben steht, wie viele Züge die KI gemacht hat.
 
-### A-12 Die Seiten einer Voxel-Welt fragen das kleinste Modell
+### A-12 Die Seiten einer Voxel-Welt fragen das Haushaltsmodell mit
 Wenn ein Agent in einer Voxel-Welt seinen nächsten Zug erfragt,
-Dann antwortet das kleinste Modell der Box, das neben der Stimme auf die Grafikkarte passt, nach seiner Größe gewählt,
-Und kennt die Spielhalle die Größe eines Modells noch nicht, nimmt sie es einmal, um sie zu lernen.
+Dann antwortet das Haushaltsmodell, das ohnehin geladen ist, nebenher,
+Und die Spielhalle nimmt dafür nie die Grafikkarte: der Bote und die Stimme antworten wie immer.
 
-### A-13 Ohne freies Modell gibt es sofort den Standardzug
-Wenn die Grafikkarte belegt ist, jemand gerade mit dem Haushaltsmodell gesprochen hat, das Modell noch lädt, zu langsam ist oder etwas anderes antwortet,
+### A-13 Ohne freies Haushaltsmodell gibt es sofort den Standardzug
+Wenn die Grafikkarte gerade für etwas anderes belegt ist, das Haushaltsmodell lädt oder nicht geladen ist, schon einen anderen Zug beantwortet, zu langsam ist oder etwas anderes antwortet,
 Dann bekommt der Agent sofort den Standardzug „halten“ mit dem Grund, und das Spiel läuft weiter.
 
-### A-14 Die Spielhalle gibt die Grafikkarte wieder her
-Wenn zwei Minuten kein Agent gefragt hat, oder die Spielhalle das Modell zehn Minuten am Stück hatte,
-Dann gibt sie die Grafikkarte zurück, nach zehn Minuten für fünf Minuten Pause, damit der Bote und die Stimme antworten,
-Und mehr als 20 Züge in der Minute je Zuschauer oder 60 insgesamt werden zum Standardzug.
+### A-14 Die Züge sind begrenzt
+Wenn ein Zuschauer mehr als 20 Züge in der Minute erfragt, oder alle zusammen mehr als 60,
+Dann werden die weiteren zum Standardzug, bis die Minute um ist.

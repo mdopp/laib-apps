@@ -17,7 +17,7 @@ func neueApp(t *testing.T, base string) *app {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return &app{secret: "s3cret", key: testKey, base: base, store: st, agent: neuerAgent("", "", "", t.TempDir())}
+	return &app{secret: "s3cret", key: testKey, base: base, store: st, agent: neuerAgent("", "", "")}
 }
 
 func anfragen(t *testing.T, h http.Handler, method, path, body string, headers map[string]string) (int, string, http.Header) {

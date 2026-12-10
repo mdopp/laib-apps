@@ -21,10 +21,10 @@ secrets:
   - name: SPIELHALLE_PROXY_SECRET
   - name: SPIELHALLE_KEY            # the Werkstatt's bearer for POST /api/spiel (laib DATA.md „spielhalle“); the werkstatt template borrows it
 # Keys it holds besides its own: the box's model key, the builtin ${MODEL_KEY} (laib-lease's one key; DATA.md
-# „spielhalle“, new 2026-12-10): the voxel games' agents ask the smallest model of the lease's shared window,
-# under a lease the app takes as holder spielhalle only while games ask (agent.go).
+# „spielhalle“, new 2026-12-10): the voxel games' agents ask the household model alongside („fragt das
+# Haushaltsmodell mit, blockiert nichts“, owner 2026-12-10); the app never takes the model lease (agent.go).
 data:
-  - path: ${DATA_DIR}/spielhalle    # the games (one JSON file each) and the models' sizes it learned
+  - path: ${DATA_DIR}/spielhalle    # the games, one JSON file each
 health:
   http: http://127.0.0.1:18742/healthz
 ports:
