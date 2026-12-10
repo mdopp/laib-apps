@@ -165,6 +165,13 @@ class Fortschritt(Basis):
         self.assertIn("„sql“", h, "without a name, its id")
         self.assertIn("Die Karte wird gerade angelegt", h)
 
+    def test_a_model_without_a_preset_is_named_as_its_runs_are(self):   # Ablauf A-3
+        d = lauf("20261210-100000-inkling-agent", "inkling-2-mini", [aufgabe("schwer", "csv", 1.0)],
+                 preset={"short": "Inkling 2 Mini"})
+        self.assertEqual(self.post("/api/lauf", d)[0], 200)
+        self.laeuft(modell="inkling-2-mini", suiten=["spiele"])
+        self.assertIn("<b>Inkling 2 Mini</b>", self.block()["html"].split("<h3>Wartet</h3>")[0])
+
     def test_a_task_past_an_hour_is_said(self):   # Ablauf A-3
         self.laeuft(aufgabe={"suite": "schwer", "id": "a", "probe": 0, "seit": JETZT - 2 * 3600})
         self.assertIn("Vermutlich ist der Test unterbrochen", self.block()["html"])

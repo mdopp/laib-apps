@@ -57,7 +57,12 @@ def _karte(a: dict, stand: dict, homes: str) -> str:
     return "<span class=muted>ohne Karte: eine Frage je Aufgabe direkt an das Modell</span>"
 
 
-def _jetzt(stand: dict | None, katalog: dict | None, homes: str, jetzt: float) -> str:
+def _wer(m: str | None, namen: dict) -> str:
+    """a model's name as the rest of the page says it: the preset's, else the one its runs carry"""
+    return namen.get(m) or aw.modell_name(m)
+
+
+def _jetzt(stand: dict | None, katalog: dict | None, namen: dict, homes: str, jetzt: float) -> str:
     if not laeuft(stand):
         return "<p class=muted>Gerade läuft kein Test.</p>"
     a = stand.get("aufgabe") or {}
@@ -67,7 +72,7 @@ def _jetzt(stand: dict | None, katalog: dict | None, homes: str, jetzt: float) -
           + (f" <span class=muted>(Durchgang {int(a.get('probe') or 0) + 1} von {w})</span>" if a and w > 1 else ""))
     herkunft = f"aus dem Plan (Nr. {e(stand['plan'])})" if stand.get("plan") is not None else "von Hand gestartet"
     haengt = seit and jetzt - seit > aw.STILL_S
-    return (f"<p><b>{e(aw.modell_name(stand.get('modell')))}</b> · {e(_suiten(stand.get('suiten')))}</p>"
+    return (f"<p><b>{e(_wer(stand.get('modell'), namen))}</b> · {e(_suiten(stand.get('suiten')))}</p>"
             f"<p>{wo}</p><progress max='{max(von, 1)}' value='{max(0, n - 1)}'></progress>"
             f"<p class=klein>Diese Aufgabe seit {_seit(seit, jetzt)} · der ganze Test seit "
             f"{_seit(aw._zeit(stand.get('start')), jetzt)} · {herkunft}</p>"
@@ -78,12 +83,12 @@ def _jetzt(stand: dict | None, katalog: dict | None, homes: str, jetzt: float) -
 
 def _warteschlange(stand: dict | None, plan: list[dict], namen: dict, jetzt: float) -> str:
     """the plan's waiting items in order, and the models a command line still has after the running one"""
-    zeilen = [f"<li><b>{e(namen.get(x['modell']) or aw.modell_name(x['modell']))}</b> · "
+    zeilen = [f"<li><b>{e(_wer(x['modell'], namen))}</b> · "
               f"{e('alle Aufgaben' if x.get('suite') == 'alle' else aw.SUITE_NAME.get(x.get('suite'), x.get('suite')))}"
               f"<br><span class='klein muted'>{e(planen.ARTEN.get(x.get('art'), (x.get('art'),))[0])} · "
               f"{int(x.get('wiederholungen') or 1)}× jede Aufgabe</span></li>" for x in plan if x["status"] == "geplant"]
     if laeuft(stand):
-        zeilen = [f"<li><b>{e(namen.get(m) or aw.modell_name(m))}</b> · {e(_suiten(stand.get('suiten')))}<br><span class='klein muted'>"
+        zeilen = [f"<li><b>{e(_wer(m, namen))}</b> · {e(_suiten(stand.get('suiten')))}<br><span class='klein muted'>"
                   "von Hand gestartet, nach dem laufenden</span></li>" for m in stand.get("danach") or []] + zeilen
     if not zeilen:
         return "<p class=muted>Nichts geplant.</p>"
@@ -125,7 +130,9 @@ def block(stand: dict | None, plan: list[dict], laeufe: list[dict], katalog: dic
           jetzt: float) -> str:
     """the three parts, server-side for the first paint and for every poll"""
     zuletzt = _zuletzt(stand, plan, laeufe, jetzt)
-    return (f"<h3>Läuft jetzt</h3>{_jetzt(stand, katalog, homes, jetzt)}"
+    namen = {**{x.get("modell"): aw.name(x) for x in sorted(laeufe, key=lambda x: str(x.get("datum")))
+                if not x.get("route")}, **namen}
+    return (f"<h3>Läuft jetzt</h3>{_jetzt(stand, katalog, namen, homes, jetzt)}"
             f"<h3>Wartet</h3>{_warteschlange(stand, plan, namen, jetzt)}"
             "<h3>Letzte 24 Stunden</h3>"
             + (f"<ul class=reihe>{''.join(h for _, h in zuletzt)}</ul>" if zuletzt else "<p class=muted>Nichts beendet.</p>"))
