@@ -191,7 +191,8 @@ ZWECK_SATZ = {"haushalt": "Wie gut die Modelle als Sprachassistent im Haus antwo
               "schwer": "Aufträge an die Box mit Werkzeugen: Code schreiben und testen, Einstellungen, Texte, Rechnen.",
               "real": "Aufgaben, wie sie im Haushalt wirklich vorkamen.",
               "offen": "Fragen, deren Antwort im Netz nachgeschlagen werden muss, weil sie sich ändert.",
-              "basis": "Einfache Aufgaben, die jedes Modell schaffen sollte."}
+              "basis": "Einfache Aufgaben, die jedes Modell schaffen sollte.",
+              "spiele": "Die schwersten: eine 3D-Voxel-Welt mit KI-Seiten und ein Flipper, jedes Spiel landet in der Spielhalle."}
 
 
 def suite_html(s: str, v: dict, stark: dict, base: str) -> str:
