@@ -318,8 +318,8 @@ class Bilder(unittest.TestCase):
         svg = bilder.paare(kb.paarbild(kb.zeilen(laeufe)))
         self.assertEqual(sorted(re.findall(r"<g class='m an' data-m='([^']+)'><g class=lab>", svg)), ["M10", "M11", "M8", "M9"])
         self.assertEqual(len(re.findall(r"<g class='m' data-m='[^']+'><g class=lab>", svg)), 8, "the others' labels, hidden")
-        self.assertEqual(svg.count("class=chip "), 13)
-        self.assertIn("data-m='Claude Opus' aria-pressed=true", svg)
+        self.assertEqual(svg.count("class=chip "), 12, "no chip for Claude: the reference has no label to name (owner 2026-12-10)")
+        self.assertNotIn("class=chip data-m='Claude Opus'", svg)
         self.assertIn("data-m='M0' aria-pressed=false", svg)
 
     def ladder(self, lid, modell, step1, ende):
