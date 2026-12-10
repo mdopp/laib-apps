@@ -88,3 +88,13 @@ Dann bekommt der Agent sofort den Standardzug „halten“ mit dem Grund, und da
 ### A-14 Die Züge sind begrenzt
 Wenn ein Zuschauer mehr als 20 Züge in der Minute erfragt, oder alle zusammen mehr als 60,
 Dann werden die weiteren zum Standardzug, bis die Minute um ist.
+
+### A-15 Ein Agent lernt im Spiel aus seinen Zügen
+Wenn ein Agent einer Voxel-Welt seinen Zug erfragt und die Regeln, seine Lage und seine Merksätze von früher mitschickt,
+Dann liest das Haushaltsmodell sie mit, und seine Antwort darf einen neuen Merksatz tragen: schlichter Text, höchstens 120 Zeichen,
+Und einen längeren oder einen mit Zeichen wie < oder { lässt die Spielhalle weg; der Zug gilt trotzdem.
+
+### A-16 Ein Spiel merkt sich etwas auf diesem Gerät
+Wenn ein Spiel etwas in seinem Speicher ablegt (etwa die Merksätze seiner Agenten),
+Dann findet es das beim nächsten Öffnen auf demselben Gerät wieder,
+Und es erreicht dabei nur seinen eigenen Speicher, keinen eines anderen Spiels und nichts der Spielhalle.

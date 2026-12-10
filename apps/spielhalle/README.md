@@ -12,6 +12,10 @@ zum Selberspielen.
   blockiert nichts“). It never takes the model lease, and answers the default move `halten` at once whenever the
   household model is not free (a lease stands, it is loading or not loaded, another game's call is open, slow,
   over the limits).
+- An agent learns within a game: the request may carry the game's rules (`regeln`, plain text, ≤ 500 characters) and
+  up to three lessons the side wrote before (`merksaetze`, each ≤ 120 characters, plain text); the answer may carry
+  a new one (`merksatz`), dropped when longer or not plain text. A game's `localStorage` (an opaque origin has none)
+  is the player page's copy on this device, under the game's own key, at most 16 KB (A-15, A-16).
 - Code: `main.go`, `speicher.go`, `seiten.go`, `agent.go`; tests: `go test ./...`.
 - Image: `ghcr.io/mdopp/spielhalle`, built by CI on every push to main.
 - Laib template: `../../templates/spielhalle/` (route `<sites.host>.<domain>/spielhalle/`, the family).
