@@ -1,4 +1,5 @@
 import json
+import re
 import sys
 import tempfile
 import unittest
@@ -117,7 +118,7 @@ class Zugang(Basis):
         _, html = self.get("/")
         self.assertNotIn("<script>x</script>", html)
         self.assertNotIn("<i>m</i>", html)
-        self.assertIn("„&lt;b&gt;t&lt;/b&gt;“", html)
+        self.assertIn("<b>&lt;i&gt;m&lt;/i&gt;</b>", html)
         self.assertNotIn("t_1'><x", html)
 
     def test_only_colours_of_gestaltung(self):   # Ablauf A-7
@@ -145,77 +146,76 @@ class Fortschritt(Basis):
         self.assertEqual(set(j), {"laeuft", "html"}, "the poll carries the block, nothing more")
         return j
 
-    def test_what_runs_now_its_task_its_card_since_when(self):   # Ablauf A-3
+    def test_what_runs_now_in_one_line_a_tap_opens_its_card(self):   # Ablauf A-3
         self.laeuft()
         j = self.block()
         self.assertTrue(j["laeuft"])
-        for teil in ("<b>Bonsai 27B</b> · Knifflige Aufträge", "Aufgabe 2 von 13: „Schreibe eine SQL-Abfrage.“",
-                     f"Diese Aufgabe seit <span data-seit='{JETZT - 300:.0f}'>5 min</span>",
-                     f"der ganze Test seit <span data-seit='{JETZT - 3600:.0f}'>1 h 0 min</span>", "von Hand gestartet",
-                     "<a href='https://www.example.org/auftraege/t_9'>Karte auf dem Auftragsbrett</a>"):
-            self.assertIn(teil, j["html"])
-        self.assertNotIn("Durchgang", j["html"], "one sample each: not said")
+        self.assertIn("<a class=jetzt href='https://www.example.org/auftraege/t_9'>Läuft: <b>Bonsai 27B</b> · Knifflig 2/13 · "
+                      f"<span data-seit='{JETZT - 3600:.0f}'>1 h 0 min</span></a>", j["html"])
+        for weg in ("SQL-Abfrage", "Diese Aufgabe seit", "von Hand gestartet", "Karte wird gerade angelegt", "<progress",
+                    "<h3>", "Letzte 24 Stunden"):
+            self.assertNotIn(weg, j["html"], "the owner 2026-12-11: one short line, no task text, no second time")
         _, html = self.get("/", )
         self.assertLess(html.index("id=tests"), html.index("id=ergebnisse"), "first, before any result")
         self.assertIn("data-laeuft='1'", html)
         self.laeuft(plan=3, wiederholungen=3, aufgabe={"suite": "schwer", "id": "sql", "probe": 1, "seit": JETZT})
         h = self.block()["html"]
-        self.assertIn("aus dem Plan (Nr. 3)", h)
-        self.assertIn("(Durchgang 2 von 3)", h)
-        self.assertIn("„sql“", h, "without a name, its id")
-        self.assertIn("Die Karte wird gerade angelegt", h)
+        self.assertIn("<span class=jetzt>Läuft: <b>Bonsai 27B</b>", h, "no card yet: no link")
 
     def test_a_model_without_a_preset_is_named_as_its_runs_are(self):   # Ablauf A-3
         d = lauf("20261210-100000-inkling-agent", "inkling-2-mini", [aufgabe("schwer", "csv", 1.0)],
                  preset={"short": "Inkling 2 Mini"})
         self.assertEqual(self.post("/api/lauf", d)[0], 200)
-        self.laeuft(modell="inkling-2-mini", suiten=["spiele"])
-        self.assertIn("<b>Inkling 2 Mini</b>", self.block()["html"].split("<h3>Wartet</h3>")[0])
+        self.laeuft(modell="inkling-2-mini", suiten=["spiele"], n=1, von=2)
+        self.assertIn("Läuft: <b>Inkling 2 Mini</b> · Spiele 1/2", self.block()["html"])
 
     def test_a_task_past_an_hour_is_said(self):   # Ablauf A-3
         self.laeuft(aufgabe={"suite": "schwer", "id": "a", "probe": 0, "seit": JETZT - 2 * 3600})
-        self.assertIn("Vermutlich ist der Test unterbrochen", self.block()["html"])
+        self.assertIn("<span class=schlecht>hängt wohl</span>", self.block()["html"])
 
-    def test_nothing_running_nothing_waiting(self):   # Ablauf A-3, A-5
+    def test_nothing_running_nothing_waiting_nothing_failed_shows_nothing(self):   # Ablauf A-3, A-5, A-6
         j = self.block()
-        self.assertFalse(j["laeuft"])
-        for teil in ("Gerade läuft kein Test.", "Nichts geplant.", "Nichts beendet."):
-            self.assertIn(teil, j["html"])
-        self.assertIn("Gerade läuft kein Test", self.get("/")[1])
+        self.assertEqual((j["laeuft"], j["html"]), (False, ""))
+        self.post("/api/lauf", lauf("20261208-100000-gut-agent", "qwen4-q4", [aufgabe("schwer", "a", 1.0)],
+                                    ende=datetime.fromtimestamp(JETZT - 60).astimezone().isoformat()))
+        self.assertEqual(self.block()["html"], "", "a run that ended well is not said")
+        self.assertIn("<div id=tests-innen></div>", self.get("/")[1])
 
-    def test_what_waits_in_order_with_its_kind_and_repetitions(self):   # Ablauf A-5
+    def test_what_waits_in_order_names_only(self):   # Ablauf A-5
         self.speicher.planen([{"modell": "qwen4-q4", "art": "einfach", "suite": "schwer", "wiederholungen": 1},
                               {"modell": "bonsai-27b", "art": "leiter", "suite": "alle", "wiederholungen": 3}])
+        self.assertIn("<span class=danach>Geplant: Qwen 4 Q4, Bonsai 27B</span>", self.block()["html"])
         self.post("/api/modelle", {"modelle": [{"id": "bonsai-27b"}, {"id": "neu-1", "short": "Neu"}]})
         self.laeuft(danach=["neu-1"])
-        h = self.block()["html"]
-        zeilen = h.split("<h3>Wartet</h3>", 1)[1].split("<h3>", 1)[0]
-        self.assertLess(zeilen.index("Neu"), zeilen.index("Qwen 4 Q4"))
-        self.assertLess(zeilen.index("Qwen 4 Q4"), zeilen.index("Bonsai 27B"))
-        for teil in ("von Hand gestartet, nach dem laufenden", "Einfacher Lauf · 1× jede Aufgabe",
-                     "Durchgang 1: Leiter im selben Modell · 3× jede Aufgabe", "<b>Bonsai 27B</b> · alle Aufgaben"):
-            self.assertIn(teil, zeilen)
+        self.assertIn("<span class=danach>danach: Neu, Qwen 4 Q4, Bonsai 27B</span>", self.block()["html"])
+        self.speicher.planen([{"modell": "gemma-4-12b", "art": "einfach", "suite": "schwer", "wiederholungen": 1}])
+        self.assertIn("danach: Neu, Qwen 4 Q4, Bonsai 27B +1</span>", self.block()["html"])
 
-    def test_what_ended_in_24_hours_with_the_reason_of_a_failure(self):   # Ablauf A-6
-        tag = datetime.fromtimestamp(JETZT).astimezone()
+    def test_the_last_days_failures_in_one_line_the_newest_with_its_reason(self):   # Ablauf A-6
         iso = lambda s: datetime.fromtimestamp(JETZT - s).astimezone().isoformat()   # noqa: E731
         self.post("/api/lauf", lauf("20261208-100000-gut-agent", "qwen4-q4", [aufgabe("schwer", "a", 1.0)],
                                     datum=iso(7200), ende=iso(3600)))
         self.post("/api/lauf", lauf("20261208-110000-halb-agent", "bonsai-27b", [aufgabe("schwer", "a", 1.0)],
                                     datum=iso(7200), ende=iso(1800), vollstaendig=False, abbruch="abgebrochen nach 1 von 14 Aufgaben"))
-        self.post("/api/lauf", lauf("20261207-110000-alt-agent", "gemma-4-12b", [aufgabe("schwer", "a", 1.0)],
+        self.post("/api/lauf", lauf("20261207-110000-alt-agent", "gemma-4-12b", [aufgabe("schwer", "a", None, fehler="kaputt")],
                                     datum=iso(30 * 3600), ende=iso(25 * 3600)))
+        h = self.block()["html"]
+        uhr = datetime.fromtimestamp(JETZT - 1800).astimezone().strftime("%H:%M")
+        self.assertIn(f"<span class=schlecht>Fehler: Bonsai 27B, Knifflig, {uhr}, abgebrochen nach 1 von 14 Aufgaben</span>", h)
+        for weg in ("Qwen 4 Q4", "Gemma", "weitere"):
+            self.assertNotIn(weg, h, "a run that ended well, one older than 24 hours: not said")
+        self.post("/api/modelle", {"modelle": [{"id": "inkling-2-mini", "short": "Inkling 2 Mini"}]})
+        self.post("/api/fortschritt", {"laeuft": False, "modell": "inkling-2-mini", "suiten": ["spiele"],
+                                       "abgelehnt": "Die Grafikkarte kennt das Modell inkling auf dieser Box nicht.", "ende": iso(60)})
+        h = self.block()["html"]
+        self.assertIn("Fehler: Inkling 2 Mini, Spiele, ", h, "the newest")
+        self.assertIn("Die Grafikkarte kennt das Modell inkling …</span> <span class=muted>(+1 weitere)</span>", h,
+                      "six words of its reason, how many more")
         self.speicher.planen([{"modell": "qwen3.6-35b-a3b", "art": "leiter", "suite": "schwer", "wiederholungen": 1}])
         self.post("/api/plan/1", {"status": "fehler", "satz": "Die Grafikkarte ist belegt: bote"})
-        self.post("/api/fortschritt", {"laeuft": False, "modell": "inkling-2-mini", "abgelehnt": "Die Grafikkarte kennt inkling nicht.",
-                                       "ende": iso(60)})
-        h = self.block()["html"].split("Letzte 24 Stunden", 1)[1]
-        for teil in ("<span class='pill ok'>fertig</span> <b>Qwen 4 Q4</b>", "1 Aufgabe", "<span class='pill warn'>Fehler</span> <b>Bonsai 27B</b>",
-                     "abgebrochen nach 1 von 14 Aufgaben", "Die Grafikkarte ist belegt: bote", "Die Grafikkarte kennt inkling nicht."):
-            self.assertIn(teil, h)
-        self.assertNotIn("Gemma", h, "older than 24 hours")
-        self.assertLess(h.index("inkling"), h.index("Bonsai"), "newest first")
-        self.assertIn(tag.strftime("%H:%M")[:2], h)
+        h = self.block()["html"]
+        self.assertIn("(+2 weitere)", h, "a planned item that ended without a run counts too")
+        self.assertEqual(h.count("<p>"), 1, "one line")
 
     def test_an_old_link_lands_on_the_overview(self):   # Ablauf A-6
         for p in ("/details", "/details?suite=schwer", "/lauf/20261208-204508-q-agent"):
@@ -249,13 +249,23 @@ class Ergebnisse(Basis):
         for x in self.laeufe():
             self.post("/api/lauf", x)
         _, html = self.get("/")
-        teil = html.split("id=ergebnisse", 1)[1].split("<details>", 1)[0]
-        for s in ("KLEIN <span class='klein muted'>· 3 Aufgaben · 08.12.</span>", "<span class=bv>80 %</span>",
-                  "Claude Opus <span class=muted>(im Netz)</span>", "Nur 3 Aufgaben: eine mehr oder weniger gelöst sind 33 Prozentpunkte."):
+        teil = html.split("id=ergebnisse", 1)[1].split("Wie gezählt wird", 1)[0]
+        for s in ("Knifflige Aufträge <span class='klein muted'>· 3 Aufgaben (eine = 33 Pkt.)</span>", "<span class=bn>KLEIN</span>",
+                  "<span class=bv>80 %</span>", "KLEIN: 2,4 von 3 Punkten, 3 Aufgaben, 08.12.", "Claude Opus (im Netz)"):
             self.assertIn(s, teil)
         for s in ("TEIL", "FEHLER", "OFFEN", "ALT"):
             self.assertNotIn(s, teil, "a partial run, an error, an unscored task, an older version: not counted")
         self.assertIn("5 ältere oder unvollständige Tests zählen deshalb nicht.", html)
+
+    def test_a_suite_shows_its_best_box_models_and_claude_the_rest_folded(self):   # Ablauf A-4
+        import seite
+        r = lambda n, a, c=False: {"name": n, "anteil": a, "punkte": a * 20, "n": 20, "proben": 1, "datum": None, "claude": c}   # noqa: E731
+        h = seite.suite_html("schwer", [r("Claude", 0.99, True), r("A", 0.9), r("B", 0.8), r("C", 0.7), r("Claude 2", 0.6, True)])
+        oben, rest = h.split("<details>", 1)
+        self.assertEqual(re.findall(r"<span class=bn>([^<(]+)", oben), ["Claude ", "A", "B"])
+        self.assertIn("<summary>+ 2 weitere</summary>", rest)
+        self.assertIn("· 20 Aufgaben</span></h3>", oben, "n once, no points per task above 10 tasks")
+        self.assertNotIn("<details>", seite.suite_html("schwer", [r("A", 0.9), r("B", 0.8), r("C", 0.7)]), "three: all shown")
 
     def test_a_game_counts_only_scored_with_its_core_as_a_gate(self):   # Ablauf A-4; laib#1542
         kern = {"punkte": 0.6, "wie": "beide", "details": {"kern": {"welt_sichtbar": True}}}

@@ -85,11 +85,11 @@ class App:
         return 404, "text/plain; charset=utf-8", "Nicht gefunden.\n".encode()
 
     def tests(self, kopf) -> tuple[dict | None, str]:
-        """what runs, waits and ended: the stand and the block's html"""
+        """what runs, waits and failed: the stand and the line's html"""
         stand, _ = self.speicher.stand()
         namen = {m["id"]: m["name"] for m in planen.modelle(self.speicher.gemerkt("modelle")[0])}
-        return stand, jetzt.block(stand, self.speicher.plan(), self.speicher.laeufe(), self.speicher.gemerkt("katalog")[0],
-                                  namen, aufgaben.homes_von(kopf, self.homes), self.uhr())
+        return stand, jetzt.block(stand, self.speicher.plan(), self.speicher.laeufe(), namen,
+                                  aufgaben.homes_von(kopf, self.homes), self.uhr())
 
     def planen(self, methode: str, kopf, koerper: bytes, query: str) -> tuple[int, str, bytes]:
         """the owner's queue: the page, a new item per chosen model, an item taken out before it started"""

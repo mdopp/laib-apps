@@ -33,25 +33,28 @@ Und schickt sie denselben Lauf noch einmal, ersetzt der neue den alten.
 Wenn jemand ohne den richtigen Schlüssel einen Lauf oder einen Fortschritt schickt, oder etwas, das kein Lauf ist,
 Dann lehnt die Seite ab und speichert nichts.
 
-### A-3 Was gerade läuft
+### A-3 Was gerade läuft, in einer Zeile
 Wenn ein Modelltest läuft, aus dem Plan oder von Hand gestartet,
-Dann sieht ein Admin oben auf der Übersicht, vor allen Ergebnissen, das Modell, die Aufgabensammlung, „Aufgabe k von n“ mit dem Namen der Aufgabe, seit wann sie und der ganze Test laufen, und ihre Karte auf dem Auftragsbrett,
-Und die Zeiten zählen weiter, der Block erneuert sich von selbst,
-Und läuft eine Aufgabe länger als eine Stunde, sagt die Seite, dass der Test wohl hängt.
+Dann sieht ein Admin oben auf der Übersicht, vor allen Ergebnissen, eine Zeile „Läuft: Modell · Sammlung k/n · seit wann“, und ein Tipp darauf öffnet ihre Karte auf dem Auftragsbrett,
+Und die Zeit zählt weiter, die Zeile erneuert sich von selbst,
+Und läuft eine Aufgabe länger als eine Stunde, steht dahinter „hängt wohl“,
+Und läuft nichts, wartet nichts und schlug nichts fehl, steht dort nichts.
 
-### A-4 Nur ehrliche Zahlen
+### A-4 Nur ehrliche Zahlen, kurz
 Wenn Läufe da sind,
-Dann zeigt die Übersicht je Aufgabensammlung nur Tests, die alle Aufgaben ihrer heutigen Fassung gelöst haben und deren Aufgaben alle bewertet sind, je Modell und Einstellung den neuesten, mit Prozent, Zahl der Aufgaben und Datum,
+Dann zeigt die Übersicht je Aufgabensammlung nur Tests, die alle Aufgaben ihrer heutigen Fassung gelöst haben und deren Aufgaben alle bewertet sind, je Modell und Einstellung den neuesten, mit Prozent; wie viele Aufgaben es sind, steht an der Sammlung,
+Und sichtbar sind je Sammlung die besten Modelle der Box und Claude zum Vergleich, die übrigen hinter „+ k weitere“,
 Und ein Spiel zählt nur, wenn es mit seinem Kern als Tor bewertet wurde,
-Und ältere Fassungen, halbe Läufe, Aufgaben mit Fehler oder ohne Bewertung zählen nicht; wie viele Tests so wegfallen, steht dabei.
+Und ältere Fassungen, halbe Läufe, Aufgaben mit Fehler oder ohne Bewertung zählen nicht; wie viele Tests so wegfallen, steht unter „Wie gezählt wird“.
 
 ### A-5 Was wartet
 Wenn Tests geplant sind oder ein Befehl nach dem laufenden noch weitere Modelle hat,
-Dann stehen sie in ihrer Reihenfolge unter „Wartet“, jeder mit Modell, Aufgabensammlung, Art (einfach oder Leiter) und wie oft jede Aufgabe läuft.
+Dann stehen ihre Modelle in ihrer Reihenfolge in einer Zeile unter dem laufenden („danach: …“, ohne laufenden Test „Geplant: …“), mehr als drei als „+k“.
 
-### A-6 Was in den letzten 24 Stunden endete
-Wenn ein Test in den letzten 24 Stunden fertig wurde, abbrach oder abgelehnt wurde,
-Dann steht er unter „Letzte 24 Stunden“, der neueste oben, ein Fehler mit seinem Grund in einem Satz,
+### A-6 Was in den letzten 24 Stunden fehlschlug
+Wenn ein Test in den letzten 24 Stunden abbrach, eine Aufgabe mit Fehler endete oder die Werkstatt ihn ablehnte,
+Dann steht der neueste in einer Zeile „Fehler: Modell, Sammlung, Uhrzeit, Grund in höchstens sechs Worten“, dahinter wie viele weitere,
+Und ein Test, der gut endete, steht dort nicht,
 Und ein alter Link auf die frühere Unterseite oder einen einzelnen Lauf führt zur Übersicht.
 
 ### A-7 Nur mit Anmeldung
