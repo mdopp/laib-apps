@@ -1,5 +1,5 @@
 """The overview's two pictures (owner 2026-12-09, kept 2026-12-10): which pair reaches almost everything, and how well
-a model judges itself per kind of task; drawn from kombination over the honest runs only (auswertung.ehrlich), or one
+a model judges itself per kind of task, each folded under its heading; drawn from kombination over the honest runs only (auswertung.ehrlich), or one
 line saying what is missing. Inline SVG, gestaltung's tokens, phone first. The page only shows: it decides nothing."""
 import bilder
 import kombination as kb
@@ -28,7 +28,9 @@ def art_html(rows: list[dict]) -> str:
 
 
 def bilder_html(teile: list[dict]) -> str:
-    """the pairs and the self-assessment per kind, one heading each"""
+    """the pairs and the self-assessment per kind, each folded under its heading (owner 2026-12-11: the overview short)"""
     r = kb.auswerten(teile)
-    return (STIL + bilder.STIL + "<h2 id=kombination>Welches Paar schafft fast alles?</h2>" + paare_html(r["paarbild"])
-            + "<h2 id=art>Wie gut schätzt sich ein Modell ein – je nach Art der Aufgabe</h2>" + art_html(r["je_gruppe"]))
+    return (STIL + bilder.STIL
+            + "<details class=bild><summary><h2 id=kombination>Welches Paar schafft fast alles?</h2></summary>"
+            + paare_html(r["paarbild"]) + "</details><details class=bild><summary><h2 id=art>Wie gut schätzt sich ein "
+            "Modell ein</h2></summary>" + art_html(r["je_gruppe"]) + "</details>")
