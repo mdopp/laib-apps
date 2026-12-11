@@ -275,6 +275,21 @@ class Ergebnisse(Basis):
         teile = aw.ehrlich([spiel("20261210-100000-a-agent", "neu", kern), spiel("20261210-090000-b-agent", "vorher", vorher)])
         self.assertEqual([x["modell"] for x in teile], ["neu"])
 
+    def test_a_game_counts_only_under_todays_prompt_and_gate(self):   # Ablauf A-4; laib#1542, #1546
+        kern = lambda p: {"punkte": p, "wie": "beide", "details": {"kern": {"welt_sichtbar": True}}}   # noqa: E731
+        spiel = lambda lid, m, p, pruefer, datum: lauf(lid, m, [aufgabe("spiele", i, None, art="spiel", bewertung=kern(p))   # noqa: E731
+                                                                for i in ("voxel", "flipper")],
+                                                       suiten={"spiele": {"version": "s1"}}, pruefer=pruefer, datum=datum)
+        laeufe = [spiel("20261210-121246-a-agent", "inkling", 0.1, "f12b", "2026-12-10T12:12:46+00:00"),
+                  spiel("20261210-180153-a-agent", "inkling", 0.9, "a69a", "2026-12-10T18:01:53+00:00"),
+                  spiel("20261210-153446-b-agent", "qwen", 0.6, "a69a", "2026-12-10T15:34:46+00:00"),
+                  spiel("20261210-221859-a-agent", "inkling", 0.5, "3881", "2026-12-10T22:18:59+00:00"),
+                  lauf("20261210-230000-c-agent", "gross", [aufgabe("schwer", "a", 1.0)], pruefer="alt", datum="2026-12-10T23:00:00+00:00")]
+        teile = aw.ehrlich(laeufe, {"spiele": {"version": "s1", "aufgaben": [{"id": "voxel"}, {"id": "flipper"}]}})
+        self.assertEqual(sorted((x["modell"], x["id"][:15]) for x in teile), [("gross", "20261210-230000"), ("inkling", "20261210-221859")],
+                         "a game under an older prompt or gate drops out; another suite does not follow the checker")
+        self.assertEqual(aw.ergebnisse(teile)["spiele"][0]["anteil"], 0.5)
+
     def test_a_run_over_several_suites_counts_per_suite(self):   # Ablauf A-4
         x = lauf("20261208-100000-q-agent", "q", [aufgabe("schwer", "a", 1.0), aufgabe("real", "r", 0.5),
                                                    aufgabe("real", "s", None, fehler="kaputt")],
