@@ -62,13 +62,23 @@ def rahmen(titel: str, innen: str, base: str) -> str:
             f"<body><main class=page>{innen}</main>{SKRIPT}</body></html>\n")
 
 
-def zeile(r: dict) -> str:
+def auf_der_box(modell, box: set | None) -> bool:
+    """the model a row ran on is still one of the box's (a ladder's first model; Claude and a route are not presets);
+    True while the Werkstatt never said which it has"""
+    m = str(modell or "")
+    if box is None or m.startswith(("claude", "route:")):
+        return True
+    return m.removeprefix("leiter:").split(">")[0] in box
+
+
+def zeile(r: dict, box: set | None = None) -> str:
     """one model in one setting on one line: its name, its share of the points as a bar from 0 to 100 %; when and how
     often each task ran in its title (the suite's heading says over how many tasks)"""
     basis = f"{r['n']} {'Aufgabe' if r['n'] == 1 else 'Aufgaben'}" + (f", je {r['proben']}×" if r["proben"] > 1 else "") + f", {tag(r['datum'])}"
     breite = max(1.0, 100 * r["anteil"])
     return (f"<div class='bz{' ref' if r['claude'] else ''}' title='{e(r['name'])}: {zahl(r['punkte'], 1)} von {r['n']} Punkten, {e(basis)}'>"
             f"<span class=bn>{e(r['name'])}{' (im Netz)' if r['claude'] else ''}"
+            + ("" if auf_der_box(r.get("modell"), box) else " <span class=muted>· nicht mehr auf der Box</span>")
             + (f" <span class=muted>· {r['proben']}×</span>" if r["proben"] > 1 else "") + "</span>"
             "<svg class=bb viewBox='0 0 100 10' preserveAspectRatio=none aria-hidden=true>"
             f"<rect class=grund width=100 height=10 rx=2 /><rect width='{breite:.1f}' height=10 rx=2 /></svg>"
@@ -82,7 +92,7 @@ WIE = ("Je Aufgabe 0 bis 1 Punkt, lief sie mehrmals, zählt der Durchschnitt; di
 OBEN = 3        # rows per suite shown at once: the best box models and the best Claude in grey; the rest one tap away
 
 
-def suite_html(s: str, rows: list[dict]) -> str:
+def suite_html(s: str, rows: list[dict], box: set | None = None) -> str:
     """a suite: its name and n, the best box models and Claude, the others folded"""
     n = rows[0]["n"]
     claude = [r for r in rows if r["claude"]][:1]
@@ -90,43 +100,53 @@ def suite_html(s: str, rows: list[dict]) -> str:
     rest = [r for r in rows if r not in oben]
     wenig = f" (eine = {round(100 / n)} Pkt.)" if n < aw.MIN_AUFGABEN else ""
     return (f"<div class=suite id=suite-{e(s)}><h3>{e(aw.SUITE_NAME.get(s, s))} <span class='klein muted'>· {n} "
-            f"{'Aufgabe' if n == 1 else 'Aufgaben'}{wenig}</span></h3>" + "".join(zeile(r) for r in rows if r in oben)
-            + (f"<details><summary>+ {len(rest)} weitere</summary>{''.join(zeile(r) for r in rest)}</details>" if rest else "")
+            f"{'Aufgabe' if n == 1 else 'Aufgaben'}{wenig}</span></h3>" + "".join(zeile(r, box) for r in rows if r in oben)
+            + (f"<details><summary>+ {len(rest)} weitere</summary>{''.join(zeile(r, box) for r in rest)}</details>" if rest else "")
             + "</div>")
 
 
-def ergebnisse_html(teile: list[dict], alle: int) -> str:
+def ergebnisse_html(teile: list[dict], alle: int, box: set | None = None) -> str:
     rs = aw.ergebnisse(teile)
     if not rs:
         return ("<div class=empty><b>Noch kein vollständiger Test</b>Sobald ein Modell alle Aufgaben einer Sammlung "
                 "gelöst hat, steht es hier.</div>")
     weg = alle - len({x["id"] for x in teile})
-    return ("<div class=card>" + "".join(suite_html(s, rows) for s, rows in rs.items()) + "</div>"
+    return ("<div class=card>" + "".join(suite_html(s, rows, box) for s, rows in rs.items()) + "</div>"
             + f"<details><summary>Wie gezählt wird</summary><p class=klein>{e(WIE)}"
             + (f" {weg} ältere oder unvollständige Tests zählen deshalb nicht." if weg > 0 else "") + "</p></details>")
 
 
-def uebersicht(laeufe: list[dict], katalog: dict | None, tests: str, base: str) -> str:
+def uebersicht(laeufe: list[dict], katalog: dict | None, tests: str, base: str, box: set | None = None) -> str:
     import kombiseite   # it borrows this module's words: imported here, not at the top
     teile = aw.ehrlich(laeufe, katalog)
     innen = ("<h1>Modelltest</h1><p class=muted>Welches Sprachmodell auf der Box wofür taugt: jedes bekommt dieselben "
              f"Aufgaben, die Box prüft die Antworten. <a href='{e(link(base, 'planen'))}'>Tests planen</a> · "
              f"<a href='{e(link(base, 'aufgaben'))}'>Die Aufgaben</a></p>" + tests
-             + "<h2 id=ergebnisse>Ergebnisse</h2>" + ergebnisse_html(teile, len(laeufe)) + kombiseite.bilder_html(teile))
+             + "<h2 id=ergebnisse>Ergebnisse</h2>" + ergebnisse_html(teile, len(laeufe), box) + kombiseite.bilder_html(teile))
     return rahmen("Modelltest", innen, base)
 
 
 SKRIPT = r"""<script>
 (function(){
 document.querySelectorAll('form.planen').forEach(function(f){f.addEventListener('submit',function(ev){
- var b=ev.submitter||f.querySelector('button');if(b.dataset.laeuft)b.textContent=b.dataset.laeuft;b.setAttribute('aria-busy','true')})});
+ var b=ev.submitter||f.querySelector('button');
+ if(b.dataset.frage&&!window.confirm(b.dataset.frage)){ev.preventDefault();return}
+ if(f.dataset.gesendet){ev.preventDefault();return}f.dataset.gesendet='1';
+ if(b.dataset.laeuft)b.textContent=b.dataset.laeuft;b.setAttribute('aria-busy','true')});
+ var reihe=f.querySelector('input[name=reihe]'),folge=[];if(!reihe)return;
+ function zeigen(){reihe.value=folge.join(',');f.querySelectorAll('input[name=modell]').forEach(function(c){
+  var n=c.closest('label').querySelector('.nr'),i=folge.indexOf(c.value);if(n)n.textContent=i<0?'':String(i+1)})}
+ f.querySelectorAll('input[name=modell]').forEach(function(c){c.addEventListener('change',function(){
+  folge=folge.filter(function(v){return v!==c.value});if(c.checked)folge.push(c.value);zeigen()})});
+ window.addEventListener('pageshow',function(){delete f.dataset.gesendet;folge=[];
+  f.querySelectorAll('input[name=modell]:checked').forEach(function(c){folge.push(c.value)});zeigen()})});
 document.querySelectorAll('.figur .chip').forEach(function(c){c.addEventListener('click',function(){
  var an=c.getAttribute('aria-pressed')!=='true';c.setAttribute('aria-pressed',an);
  c.closest('.figur').querySelectorAll('g[data-m]').forEach(function(g){if(g.dataset.m===c.dataset.m)g.classList.toggle('an',an)})})});
 var pl=document.getElementById('planart');if(pl){var pr=function(){document.getElementById('pruefer').hidden=pl.querySelector(':checked').value!=='leiter_pruefer'};
  pl.addEventListener('change',pr);pr()}
 var box=document.getElementById('tests');if(!box)return;
-var innen=document.getElementById('tests-innen'),fuss=document.getElementById('tests-stand'),war=box.dataset.laeuft==='1';
+var innen=document.getElementById('tests-innen'),fuss=document.getElementById('tests-stand'),war=box.dataset.laeuft==='1',gleich=box.dataset.wartet==='1';
 function dauer(s){s=Math.max(0,Math.round(s));var h=Math.floor(s/3600),m=Math.floor(s%3600/60);return h?h+' h '+m+' min':Math.max(1,m)+' min'}
 function ticken(){var j=Date.now()/1000;innen.querySelectorAll('[data-seit]').forEach(function(x){x.textContent=dauer(j-x.dataset.seit)})}
 setInterval(ticken,15000);
@@ -138,9 +158,9 @@ function holen(){
  fetch(box.dataset.stand,{cache:'no-store',signal:ab.signal}).then(function(r){
   if(!r.ok)throw new Error('Antwort '+r.status);return r.json()}).then(function(j){
   innen.innerHTML=j.html;ticken();sagen('');
-  if(war&&!j.laeuft)neu();war=j.laeuft})
+  if(war&&!j.laeuft)neu();war=j.laeuft;gleich=!!j.wartet})
  .catch(function(err){sagen('Keine Verbindung zur Box ('+(err.name==='AbortError'?'keine Antwort in 8 s':err.message)+'). Nächster Versuch gleich.')})
- .finally(function(){clearTimeout(zeit);setTimeout(holen,war?10000:30000)})}
-setTimeout(holen,war?10000:30000);
+ .finally(function(){clearTimeout(zeit);setTimeout(holen,war||gleich?10000:30000)})}
+setTimeout(holen,war||gleich?10000:30000);
 })();
 </script>"""

@@ -61,6 +61,22 @@ Und ein alter Link auf die frühere Unterseite oder einen einzelnen Lauf führt 
 Wenn jemand die Seite nicht über die Anmeldung der Box öffnet,
 Dann bekommt er nichts zu sehen; die Links bleiben unter /modelltest/, und die Seite lädt nichts von außen.
 
+### A-17 Ein Test startet jetzt, nicht erst nachts
+Wenn ein Admin auf „Tests planen“ Modelle antippt und „Jetzt starten“ drückt,
+Dann zeigt der Knopf sofort „Startet …“, die Übersicht oben „Startet gleich: Modell · Sammlung …“ und, solange etwas anderes läuft oder die Grafikkarte belegt ist, warum es noch wartet,
+Und die Werkstatt beginnt in der nächsten Minute, sobald kein anderer Test läuft, in der Reihenfolge, in der er die Modelle angetippt hat; dann steht dort „Läuft: …“, am Ende „fertig“ oder der Fehler mit seinem Satz,
+Und hat die Werkstatt seit drei Minuten nicht nachgesehen, sagt die Zeile das; der Test bleibt vorgemerkt.
+
+### A-18 Alle Gruppen auf einmal
+Wenn ein Admin bei „Welche Aufgaben?“ „Alle Gruppen“ wählt,
+Dann wird je Modell jede Sammlung ein eigener Test (Einfach, Echte Fälle, Knifflig, Im Netz, Im Haus, Spiele), in dieser Reihenfolge.
+
+### A-19 Ein Modell von der Box entfernen
+Wenn ein Admin bei einem Modell „Entfernen“ tippt und die eine Rückfrage bestätigt,
+Dann legt die Werkstatt eine Karte in Laibs Inbox an, und die Seite zeigt „Wartet auf deine Freigabe (Karte #N)“; das Modell des Haushalts hat keinen solchen Knopf,
+Und nach dem Ja verschwindet das Modell aus der Liste, seine Testergebnisse bleiben mit „nicht mehr auf der Box“,
+Und lehnt er die Karte ab, steht das als Fehler da, und das Modell bleibt wählbar.
+
 ### A-8 Die Werkstatt schickt ein Spiel, die Spielhalle zeigt es
 Wenn die Werkstatt ein Spiel aus dem Modelltest bewertet hat und es mit ihrem Schlüssel schickt,
 Dann steht es in der Spielhalle unter seinem Spiel, mit dem Modell, seinen Punkten und dem Tag, das beste zuerst,

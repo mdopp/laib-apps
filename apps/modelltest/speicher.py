@@ -91,8 +91,15 @@ class Speicher:
             rows = self.db.execute("SELECT nr, inhalt, status, lauf, satz, angelegt, geaendert FROM plan ORDER BY nr").fetchall()
         return [dict(json.loads(i), nr=n, status=st, lauf=lf, satz=sz, angelegt=a, geaendert=g) for n, i, st, lf, sz, a, g in rows]
 
-    def plan_melden(self, nr: int, status: str, lauf: str | None, satz: str | None) -> bool:
+    def plan_melden(self, nr: int, status: str, lauf: str | None, satz: str | None, karte: int | None = None) -> bool:
+        """an item's state as the Werkstatt says it; „geplant“ (why it still waits) only while it waits, a removal's card
+        number kept with the item"""
         with self.lock:
+            if status == "geplant":
+                return self.db.execute("UPDATE plan SET satz=? WHERE nr=? AND status='geplant'", (satz, nr)).rowcount > 0 or \
+                    self.db.execute("SELECT 1 FROM plan WHERE nr=?", (nr,)).fetchone() is not None
+            if karte is not None:
+                self.db.execute("UPDATE plan SET inhalt=json_set(inhalt, '$.karte', ?) WHERE nr=?", (karte, nr))
             return self.db.execute("UPDATE plan SET status=?, lauf=COALESCE(?, lauf), satz=?, geaendert=? WHERE nr=?",
                                    (status, lauf, satz, time.time(), nr)).rowcount > 0
 

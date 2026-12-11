@@ -75,21 +75,28 @@ class App:
             return 200, "text/css; charset=utf-8", CSS
         if p == "/stand.json":
             stand, html = self.tests(kopf)
-            return 200, "application/json", json.dumps({"laeuft": jetzt.laeuft(stand), "html": html}, ensure_ascii=False).encode()
+            return 200, "application/json", json.dumps({"laeuft": jetzt.laeuft(stand), "wartet": jetzt.startet(self.speicher.plan()),
+                                                        "html": html}, ensure_ascii=False).encode()
         if p == "/":
             stand, html = self.tests(kopf)
             return self.html(seite.uebersicht(self.speicher.laeufe(), self.speicher.gemerkt("katalog")[0],
-                                              jetzt.abschnitt(html, jetzt.laeuft(stand), self.base), self.base))
+                                              jetzt.abschnitt(html, jetzt.laeuft(stand), self.base, jetzt.startet(self.speicher.plan())),
+                                              self.base, self.box_modelle()))
         if p == "/details" or p.startswith("/lauf/"):
             return self.weiter("/")
         return 404, "text/plain; charset=utf-8", "Nicht gefunden.\n".encode()
+
+    def box_modelle(self) -> set | None:
+        """the models the box has, as the Werkstatt last said; None before it said any"""
+        gesendet = self.speicher.gemerkt("modelle")[0]
+        return None if gesendet is None else {m["id"] for m in planen.modelle(gesendet)}
 
     def tests(self, kopf) -> tuple[dict | None, str]:
         """what runs, waits and failed: the stand and the line's html"""
         stand, _ = self.speicher.stand()
         namen = {m["id"]: m["name"] for m in planen.modelle(self.speicher.gemerkt("modelle")[0])}
         return stand, jetzt.block(stand, self.speicher.plan(), self.speicher.laeufe(), namen,
-                                  aufgaben.homes_von(kopf, self.homes), self.uhr())
+                                  aufgaben.homes_von(kopf, self.homes), self.uhr(), self.speicher.gemerkt("abgeholt")[1])
 
     def planen(self, methode: str, kopf, koerper: bytes, query: str) -> tuple[int, str, bytes]:
         """the owner's queue: the page, a new item per chosen model, an item taken out before it started"""
@@ -102,14 +109,23 @@ class App:
             if (weg := (form.get("weg") or [""])[0]).isdigit():
                 self.speicher.plan_entfernen(int(weg))
                 return self.weiter("planen")
-            eintraege, satz = planen.lesen(form, {m["id"] for m in ms})
-            if not satz:
-                self.speicher.planen(eintraege)
-                return self.weiter(f"planen?neu={len(eintraege)}")
+            if form.get("entfernen"):
+                eintraege, satz = planen.entfernen(form, ms, self.speicher.plan())
+                if not satz:
+                    self.speicher.planen(eintraege)
+                    return self.weiter("planen?entfernt=1")
+            else:
+                eintraege, satz = planen.lesen(form, {m["id"] for m in ms})
+                if not satz:
+                    self.speicher.planen(eintraege)
+                    # „Jetzt starten“: to the overview, whose top line says „Startet gleich …“, then „Läuft: …“
+                    return self.weiter("/" if eintraege[0].get("sofort") else f"planen?neu={len(eintraege)}")
             status = 400
         stand, _ = self.speicher.stand()
-        neu = parse_qs(query).get("neu", [""])[0]
-        ok = f"{neu} {'Test' if neu == '1' else 'Tests'} geplant." if neu.isdigit() else ""
+        q = parse_qs(query)
+        neu = q.get("neu", [""])[0]
+        ok = f"{neu} {'Test' if neu == '1' else 'Tests'} geplant." if neu.isdigit() else \
+            "Die Werkstatt legt dir gleich eine Karte zum Freigeben an; erst danach wird das Modell gelöscht." if q.get("entfernt") else ""
         html = planen.seite(ms, self.speicher.plan(), stand or {}, self.speicher.gemerkt("abgeholt")[1], self.base, satz, ok)
         return status, "text/html; charset=utf-8", html.encode()
 
@@ -138,8 +154,8 @@ class App:
         """the Werkstatt's side of the plan: the presets it sends, the open items it takes, how one ended"""
         if p == "/api/plan":
             self.speicher.merken("abgeholt", True)
-            offen = [{k: x.get(k) for k in ("nr", "modell", "art", "pruefer", "suite", "wiederholungen", "status")}
-                     for x in self.speicher.plan() if x["status"] in ("geplant", "laeuft")]
+            offen = [{k: x.get(k) for k in ("nr", "modell", "art", "pruefer", "suite", "wiederholungen", "status", "sofort", "karte")}
+                     for x in self.speicher.plan() if x["status"] in ("geplant", "laeuft", "karte")]
             return 200, "application/json", json.dumps({"plan": offen}).encode()
         try:
             d = json.loads(koerper)
@@ -152,11 +168,14 @@ class App:
                                              for m in d["modelle"][:200] if isinstance(m, dict)])
             return 200, "application/json", b'{"ok": true}'
         nr, lauf = p[len("/api/plan/"):], d.get("lauf") if isinstance(d, dict) else None
-        if not nr.isdigit() or not isinstance(d, dict) or d.get("status") not in ("laeuft", "fertig", "fehler") \
-                or not (lauf is None or isinstance(lauf, str) and LAUF_ID.match(lauf)):
+        karte = d.get("karte") if isinstance(d, dict) else None
+        # geplant: still waiting, with why (only while it waits); karte: a removal's Laib card, its number
+        if not nr.isdigit() or not isinstance(d, dict) or d.get("status") not in ("laeuft", "fertig", "fehler", "geplant", "karte") \
+                or not (lauf is None or isinstance(lauf, str) and LAUF_ID.match(lauf)) \
+                or (d["status"] == "karte") != (type(karte) is int and karte > 0):
             return 422, "application/json", b'{"fehler": "kein Stand eines Eintrags"}'
         satz = str(d["satz"])[:400] if d.get("satz") else None
-        return (200, "application/json", b'{"ok": true}') if self.speicher.plan_melden(int(nr), d["status"], lauf, satz) else \
+        return (200, "application/json", b'{"ok": true}') if self.speicher.plan_melden(int(nr), d["status"], lauf, satz, karte) else \
             (404, "application/json", b'{"fehler": "kein solcher Eintrag"}')
 
     def schluessel_falsch(self, kopf) -> tuple[int, str, bytes] | None:

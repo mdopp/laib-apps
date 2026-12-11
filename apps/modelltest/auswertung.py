@@ -209,7 +209,7 @@ def ergebnisse(teile: list[dict]) -> dict:
         out.setdefault(s, []).append({"name": name(e) if e.get("modus") == "bote" else etikett(e, modus=True),
                                       "anteil": sm["punkte"] / sm["von"], "punkte": sm["punkte"], "n": sm["von"],
                                       "proben": sm["proben"], "datum": e.get("datum"),
-                                      "claude": str(e.get("modell") or "").startswith("claude")})
+                                      "claude": str(e.get("modell") or "").startswith("claude"), "modell": e.get("modell")})
     return {s: sorted(out[s], key=lambda r: -r["anteil"]) for s in SUITE_REIHE if s in out}
 
 
