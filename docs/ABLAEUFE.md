@@ -44,7 +44,7 @@ Und läuft nichts, wartet nichts und schlug nichts fehl, steht dort nichts.
 Wenn Läufe da sind,
 Dann zeigt die Übersicht je Aufgabensammlung nur Tests, die alle Aufgaben ihrer heutigen Fassung gelöst haben und deren Aufgaben alle bewertet sind, je Modell und Einstellung den neuesten, mit Prozent; wie viele Aufgaben es sind, steht an der Sammlung,
 Und sichtbar sind je Sammlung die besten Modelle der Box und Claude zum Vergleich, die übrigen hinter „+ k weitere“,
-Und ein Spiel zählt nur, wenn es mit seinem Kern als Tor bewertet wurde,
+Und ein Spiel zählt nur, wenn es mit seinem Kern als Tor bewertet wurde, und nur mit der Aufgabenstellung und dem Prüfer von heute,
 Und ältere Fassungen, halbe Läufe, Aufgaben mit Fehler oder ohne Bewertung zählen nicht; wie viele Tests so wegfallen, steht unter „Wie gezählt wird“.
 
 ### A-5 Was wartet

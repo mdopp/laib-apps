@@ -125,19 +125,32 @@ def summe(e: dict, suite: str) -> dict:
 
 # --- the results the overview shows (owner 2026-12-10) ------------------------------------------------------------
 
+# Suites whose task is set and scored by more than their file: a game's prompt (its self-test, its thesis and log) and
+# its gate live in the Werkstatt's agent and checker (laib#1542, #1546), and the suite's hash did not move with them,
+# so the run's checker hash is part of the version (2026-12-11: a game run under an older prompt or gate drops out).
+MIT_PRUEFER = {"spiele"}
+
+
+def _version(e: dict, s: str):
+    """a run's version of a suite: the suite file's hash, for MIT_PRUEFER with the run's checker hash"""
+    info = (e.get("suiten") or {}).get(s)
+    v = info.get("version") if isinstance(info, dict) else None
+    return (v, e.get("pruefer")) if v and s in MIT_PRUEFER else v
+
+
+def _datei(v):
+    """the suite file's hash of a version (what the catalogue carries)"""
+    return v[0] if isinstance(v, tuple) else v
+
+
 def versionen(laeufe: list[dict]) -> dict:
     """per suite today's version: the one of the newest run that has the suite"""
     out: dict = {}
     for e in sorted(laeufe, key=lambda e: e.get("datum") or ""):
-        for s, info in (e.get("suiten") or {}).items():
-            if isinstance(info, dict) and info.get("version"):
-                out[s] = info["version"]
+        for s in e.get("suiten") or {}:
+            if v := _version(e, s):
+                out[s] = v
     return out
-
-
-def _version(e: dict, s: str):
-    info = (e.get("suiten") or {}).get(s)
-    return info.get("version") if isinstance(info, dict) else None
 
 
 def aufgaben_heute(laeufe: list[dict], katalog: dict | None) -> dict:
@@ -146,7 +159,7 @@ def aufgaben_heute(laeufe: list[dict], katalog: dict | None) -> dict:
     heute, out = versionen(laeufe), {}
     for s, v in heute.items():
         k = (katalog or {}).get(s)
-        if isinstance(k, dict) and k.get("version") == v and isinstance(k.get("aufgaben"), list):
+        if isinstance(k, dict) and k.get("version") == _datei(v) and isinstance(k.get("aufgaben"), list):
             out[s] = {a.get("id") for a in k["aufgaben"] if isinstance(a, dict)}
         else:
             out[s] = {t.get("id") for e in laeufe if _version(e, s) == v for t in e.get("aufgaben") or [] if t.get("suite") == s}
