@@ -1,7 +1,7 @@
 # A Werkstatt app (laib-app new; guide: /opt/werkstatt/guide/apps.md).
 name: spielhalle
 title: Spielhalle
-beschreibung: Die Spiele, die die Sprachmodelle der Box gebaut haben
+beschreibung: Gewünschte Spiele und die, die die Sprachmodelle der Box im Modelltest gebaut haben
 template: {registry: laib-apps, name: spielhalle, version: 1}
 # what it is for; a second service for one purpose is a HINWEIS
 provides: [spielhalle]
