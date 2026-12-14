@@ -143,7 +143,7 @@ class Fortschritt(Basis):
         st, body = self.get("/stand.json")
         self.assertEqual(st, 200)
         j = json.loads(body)
-        self.assertEqual(set(j), {"laeuft", "html"}, "the poll carries the block, nothing more")
+        self.assertEqual(set(j), {"laeuft", "wartet", "html"}, "the poll carries the block and when to look again, nothing more")
         return j
 
     def test_what_runs_now_in_one_line_a_tap_opens_its_card(self):   # Ablauf A-3
@@ -455,3 +455,120 @@ class Aufgaben(Basis):
 
     def test_without_a_catalogue_the_page_says_when_it_comes(self):
         self.assertIn("mit ihrem nächsten Test", self.get("/aufgaben")[1])
+
+
+class JetztStarten(Planen):
+    """„Jetzt starten“ (owner 2026-12-11: „Ich kann im Interface leider nicht sagen, dass ein Modell alle Tests JETZT
+    durchführen soll.“), „Alle Gruppen“ and „Entfernen“ (the same day: „Und Modell löschen sollte auch noch möglich
+    sein.“)"""
+
+    def setUp(self):
+        super().setUp()
+        self.post("/api/modelle", {"modelle": [{"id": "qwen4-q4", "short": "Qwen 4 Q4"}, {"id": "bonsai-27b", "short": "Bonsai 27B"},
+                                               {"id": "haus-m", "short": "Haus", "household": True}]})
+
+    def werkstatt_plan(self):
+        return json.loads(self.app.antwort("GET", "/api/plan", Kopf({"Authorization": "Bearer " + KEY}), b"")[2])["plan"]
+
+    def zeile(self):
+        st, body = self.get("/stand.json")
+        self.assertEqual(st, 200)
+        return json.loads(body)
+
+    def test_jetzt_starten_queues_in_the_tick_order_and_the_overview_says_it_starts(self):   # Ablauf A-17
+        self.form("modell=nacht-x&art=einfach&suite=schwer&wiederholungen=1&planen=1")   # not offered: refused, nothing queued
+        self.form("modell=qwen4-q4&art=einfach&suite=schwer&wiederholungen=1&planen=1")   # the night's
+        st, _, body = self.form("modell=bonsai-27b&modell=qwen4-q4&reihe=qwen4-q4,bonsai-27b&art=einfach&suite=real&wiederholungen=1&sofort=1")
+        self.assertEqual((st, body), (303, b"/modelltest/"), "to the overview, where the top line is")
+        plan = self.werkstatt_plan()
+        self.assertEqual([(x["nr"], x["modell"], x["sofort"]) for x in plan], [(1, "qwen4-q4", None), (2, "qwen4-q4", True), (3, "bonsai-27b", True)])
+        j = self.zeile()
+        self.assertTrue(j["wartet"], "the page looks every 10 s until it runs")
+        self.assertIn("Startet gleich: <b>Qwen 4 Q4</b> · Echte Fälle +1 …", j["html"])
+        self.assertIn("Geplant: Qwen 4 Q4</span>", j["html"], "the night's item stays the night's")
+        st, html = self.get("/planen")
+        self.assertIn("<b>startet gleich</b>", html)
+        self.assertIn("jetzt gestartet", html)
+
+    def test_the_line_says_why_it_waits_and_when_the_werkstatt_is_silent(self):   # Ablauf A-17
+        self.form("modell=qwen4-q4&art=einfach&suite=real&wiederholungen=1&sofort=1")
+        self.assertIn("Die Werkstatt hat noch nicht nachgesehen. Der Test bleibt vorgemerkt", self.zeile()["html"])
+        self.werkstatt_plan()   # the poller looked
+        self.assertEqual(self.post("/api/plan/1", {"status": "geplant", "satz": "Startet, sobald der laufende Test fertig ist (von Hand: inkling-2-mini, basis)."})[0], 200)
+        html = self.zeile()["html"]
+        self.assertNotIn("nicht nachgesehen", html)
+        self.assertIn("Startet, sobald der laufende Test fertig ist (von Hand: inkling-2-mini, basis).", html)
+        self.app.uhr = lambda: __import__("time").time() + 600   # ten minutes without a look
+        self.assertIn("Die Werkstatt hat seit ", self.zeile()["html"])
+
+    def test_once_it_runs_the_line_is_the_running_one_then_done_or_failed(self):   # Ablauf A-17
+        self.form("modell=qwen4-q4&modell=bonsai-27b&art=einfach&suite=real&wiederholungen=1&sofort=1")
+        self.post("/api/plan/1", {"status": "laeuft"})
+        self.post("/api/fortschritt", {"laeuft": True, "plan": 1, "n": 1, "von": 8, "modell": "qwen4-q4", "suiten": ["real"]})
+        j = self.zeile()
+        self.assertTrue(j["laeuft"])
+        self.assertIn("Läuft: <b>Qwen 4 Q4</b>", j["html"])
+        self.assertIn("danach: Bonsai 27B", j["html"])
+        self.assertNotIn("Startet gleich", j["html"])
+        self.assertEqual(self.post("/api/plan/1", {"status": "geplant", "satz": "zu spät"})[0], 200)
+        self.assertEqual(self.speicher.plan()[0]["status"], "laeuft", "a waiting sentence never turns a running item back")
+        self.post("/api/plan/1", {"status": "fertig", "lauf": "20261208-204508-qwen4-q4-agent"})
+        self.post("/api/plan/2", {"status": "fehler", "satz": "Die Grafikkarte kennt bonsai-27b nicht."})
+        self.post("/api/fortschritt", {"laeuft": False})
+        self.app.uhr = lambda: __import__("time").time()
+        j = self.zeile()
+        self.assertFalse(j["wartet"])
+        self.assertIn("Fehler: Bonsai 27B, Echte Fälle", j["html"])
+        self.assertIn("<span class=gut>fertig</span>", self.get("/planen")[1])
+
+    def test_alle_gruppen_is_one_test_per_suite_for_each_model(self):   # Ablauf A-18
+        self.assertIn("Alle Gruppen (jede Sammlung ein Test)", self.get("/planen")[1])
+        st, _, _ = self.form("modell=qwen4-q4&modell=bonsai-27b&reihe=bonsai-27b,qwen4-q4&art=einfach&suite=gruppen&wiederholungen=1&sofort=1")
+        self.assertEqual(st, 303)
+        self.assertEqual([(x["modell"], x["suite"]) for x in self.werkstatt_plan()],
+                         [(m, s) for m in ("bonsai-27b", "qwen4-q4") for s in ("basis", "real", "schwer", "offen", "haushalt", "spiele")])
+
+    def test_entfernen_asks_once_queues_one_removal_and_shows_its_card(self):   # Ablauf A-19
+        html = self.get("/planen")[1]
+        self.assertIn("data-frage='Modell Bonsai 27B entfernen? Es wird von der Box gelöscht, die Testergebnisse bleiben.'", html)
+        self.assertEqual(html.count(">Entfernen</button>"), 2, "every model but the household's")
+        self.assertEqual(self.form("entfernen=haus-m")[0], 400)
+        self.assertIn("Das Modell des Haushalts bleibt immer auf der Box.", self.form("entfernen=haus-m")[2].decode())
+        st, _, body = self.form("entfernen=bonsai-27b&art=leiter&suite=schwer")
+        self.assertEqual((st, body), (303, b"/modelltest/planen?entfernt=1"))
+        self.assertIn("Die Werkstatt legt dir gleich eine Karte zum Freigeben an", self.get("/planen?entfernt=1")[1])
+        self.assertIn("wird schon entfernt", self.form("entfernen=bonsai-27b")[2].decode())
+        plan = self.werkstatt_plan()
+        self.assertEqual([(x["modell"], x["art"], x["status"]) for x in plan], [("bonsai-27b", "entfernen", "geplant")])
+        self.assertEqual(self.post("/api/plan/1", {"status": "karte"})[0], 422, "a card has its number")
+        self.assertEqual(self.post("/api/plan/1", {"status": "karte", "karte": 871})[0], 200)
+        self.assertEqual(self.werkstatt_plan()[0]["karte"], 871, "the Werkstatt asks Laib about its card")
+        html = self.get("/planen")[1]
+        self.assertIn("Wartet auf deine Freigabe (Karte #871)", html)
+        self.assertNotIn("value='bonsai-27b'><span>", html, "not offered for a test while it goes")
+        j = self.zeile()
+        self.assertNotIn("Bonsai", j["html"], "a removal is no test that waits")
+        self.assertFalse(j["wartet"])
+
+    def test_after_the_yes_the_model_is_gone_and_its_results_stay_marked(self):   # Ablauf A-19
+        self.post("/api/lauf", lauf("20261208-234508-bonsai-27b-agent", "bonsai-27b", [aufgabe("schwer", "csv", 1.0)]))
+        self.assertIn("<span class=bn>Bonsai 27B</span>", self.get("/")[1])
+        self.form("entfernen=bonsai-27b")
+        self.post("/api/plan/1", {"status": "karte", "karte": 871})
+        self.post("/api/modelle", {"modelle": [{"id": "qwen4-q4", "short": "Qwen 4 Q4"}, {"id": "haus-m", "household": True}]})
+        self.post("/api/plan/1", {"status": "fertig", "satz": "Das Modell ist nicht mehr auf der Box."})
+        html = self.get("/planen")[1]
+        self.assertNotIn("value='bonsai-27b'", html)
+        self.assertIn("<span class=gut>entfernt</span>", html)
+        st, html = self.get("/")
+        self.assertIn("<span class=bn>Bonsai 27B <span class=muted>· nicht mehr auf der Box</span>", html, "its results stay, as history")
+        self.assertIn("<span class=bn>Claude Opus (im Netz)</span>", html, "Claude is no preset of the box")
+        self.assertIn("<span class=bn>Qwen 4 Q4</span>", html)
+
+    def test_a_card_turned_down_is_said(self):   # Ablauf A-19
+        self.form("entfernen=bonsai-27b")
+        self.post("/api/plan/1", {"status": "karte", "karte": 871})
+        self.post("/api/plan/1", {"status": "fehler", "satz": "Du hast die Karte #871 abgelehnt; das Modell bleibt."})
+        self.app.uhr = lambda: __import__("time").time()
+        self.assertIn("Fehler: Bonsai 27B, Entfernen", self.zeile()["html"])
+        self.assertIn("value='bonsai-27b'", self.get("/planen")[1], "offered again")

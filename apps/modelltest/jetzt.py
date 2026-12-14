@@ -9,8 +9,9 @@ import auswertung as aw
 from seite import e, link
 
 TAG_S = 24 * 3600
+FRISCH_S = 180  # the Werkstatt asks for the plan every minute (werkstatt modelltest sofort): three minutes without is said
 KURZ = {"haushalt": "Im Haus", "schwer": "Knifflig", "real": "Echte Fälle", "offen": "Im Netz", "basis": "Einfach",
-        "spiele": "Spiele", "alle": "alle"}
+        "spiele": "Spiele", "alle": "alle", "entfernen": "Entfernen"}
 WORTE = 6       # a failure's reason, at most this many words
 
 
@@ -53,9 +54,38 @@ def _laeuft(stand: dict | None, namen: dict, homes: str, jetzt: float) -> str:
     return f"<a class=jetzt href='{e(ziel)}'>{text}</a>" if ziel else f"<span class=jetzt>{text}</span>"
 
 
+def _wartend(plan: list[dict]) -> list[dict]:
+    """the plan's tests that wait, as they will run: „Jetzt starten“ first (laib werkstatt/modelltest plan.naechster)"""
+    tests = [x for x in plan if x["status"] == "geplant" and x.get("art") != "entfernen"]
+    return [x for x in tests if x.get("sofort")] + [x for x in tests if not x.get("sofort")]
+
+
+def startet(plan: list[dict]) -> bool:
+    """a test of „Jetzt starten“ waits to begin: the page looks more often"""
+    return any(x.get("sofort") for x in _wartend(plan))
+
+
+def _startet(stand: dict | None, plan: list[dict], namen: dict, abgeholt: float | None, jetzt: float) -> str:
+    """„Startet gleich: <model> · <suite>“ while nothing runs yet, with why it waits, or that the Werkstatt is silent"""
+    sofort = [x for x in _wartend(plan) if x.get("sofort")]
+    if laeuft(stand) or not sofort:
+        return ""
+    x = sofort[0]
+    mehr = f" +{len(sofort) - 1}" if len(sofort) > 1 else ""
+    if abgeholt is None or jetzt - abgeholt > FRISCH_S:
+        grund = ("<br><span class=schlecht>Die Werkstatt hat " + (f"seit {_uhr(abgeholt, jetzt)} " if abgeholt else "noch ")
+                 + "nicht nachgesehen. Der Test bleibt vorgemerkt und startet, sobald sie wieder da ist.</span>")
+    else:
+        grund = f"<br><span class=muted>{e(x['satz'])}</span>" if x.get("satz") else ""
+    return (f"<span class=jetzt>Startet gleich: <b>{e(_wer(x['modell'], namen))}</b> · {e(_kurz([x.get('suite')]))}{mehr} …"
+            f"</span>{grund}")
+
+
 def _danach(stand: dict | None, plan: list[dict], namen: dict) -> str:
-    """the models a command line still has after the running one, then the plan's waiting items, in order"""
-    ms = (stand.get("danach") or [] if laeuft(stand) else []) + [x["modell"] for x in plan if x["status"] == "geplant"]
+    """the models a command line still has after the running one, then the plan's waiting items, in order („Jetzt
+    starten“ first; without a running test those are in the line above)"""
+    warten = [x for x in _wartend(plan) if laeuft(stand) or not x.get("sofort")]
+    ms = (stand.get("danach") or [] if laeuft(stand) else []) + [x["modell"] for x in warten]
     if not ms:
         return ""
     gezeigt = ", ".join(_wer(m, namen) for m in ms[:3]) + (f" +{len(ms) - 3}" if len(ms) > 3 else "")
@@ -78,7 +108,7 @@ def _fehler_von(stand: dict | None, plan: list[dict], laeufe: list[dict], namen:
             out.append((ende, aw.name(x), {t.get("suite") for t in ts} or x.get("suiten"), grund))
     for x in plan:
         if x["status"] == "fehler" and not x.get("lauf") and jetzt - (x.get("geaendert") or 0) <= TAG_S:
-            out.append((x["geaendert"], _wer(x["modell"], namen), [x.get("suite")], x.get("satz") or "ohne Grund gemeldet"))
+            out.append((x["geaendert"], _wer(x["modell"], namen), [x.get("suite") or x.get("art")], x.get("satz") or "ohne Grund gemeldet"))
     if stand and stand.get("abgelehnt") and (t := aw._zeit(stand.get("ende"))) and jetzt - t <= TAG_S:
         out.append((t, _wer(stand.get("modell"), namen), stand.get("suiten"), stand["abgelehnt"]))
     return sorted(out, key=lambda x: -x[0])
@@ -96,15 +126,17 @@ def _fehler(stand: dict | None, plan: list[dict], laeufe: list[dict], namen: dic
     return f"<span class=schlecht>Fehler: {e(wer)}, {e(_kurz(suiten))}, {_uhr(t, jetzt)}, {e(grund)}</span>{mehr}"
 
 
-def block(stand: dict | None, plan: list[dict], laeufe: list[dict], namen: dict, homes: str, jetzt: float) -> str:
+def block(stand: dict | None, plan: list[dict], laeufe: list[dict], namen: dict, homes: str, jetzt: float,
+          abgeholt: float | None = None) -> str:
     """the line, server-side for the first paint and for every poll; „“ when nothing runs, waits or failed"""
     namen = {**{x.get("modell"): aw.name(x) for x in sorted(laeufe, key=lambda x: str(x.get("datum")))
                 if not x.get("route")}, **namen}
-    teile = [_laeuft(stand, namen, homes, jetzt), _danach(stand, plan, namen), _fehler(stand, plan, laeufe, namen, jetzt)]
+    teile = [_laeuft(stand, namen, homes, jetzt), _startet(stand, plan, namen, abgeholt, jetzt), _danach(stand, plan, namen),
+             _fehler(stand, plan, laeufe, namen, jetzt)]
     return "".join(f"<p>{t}</p>" for t in teile if t)
 
 
-def abschnitt(inhalt: str, laeuft_jetzt: bool, base: str) -> str:
-    """the line the script refreshes from stand.json"""
-    return (f"<section id=tests data-stand='{e(link(base, 'stand.json'))}' data-laeuft='{int(laeuft_jetzt)}'>"
+def abschnitt(inhalt: str, laeuft_jetzt: bool, base: str, wartet: bool = False) -> str:
+    """the line the script refreshes from stand.json (every 10 s while a test runs or is about to start)"""
+    return (f"<section id=tests data-stand='{e(link(base, 'stand.json'))}' data-laeuft='{int(laeuft_jetzt)}' data-wartet='{int(wartet)}'>"
             f"<div id=tests-innen>{inhalt}</div><p class='klein schlecht' id=tests-stand></p></section>")
