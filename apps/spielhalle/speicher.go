@@ -12,6 +12,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 const maxHTML = 2 << 20 // a game's page; the Werkstatt sends no more (spielhalle.py MAX_HTML)
@@ -30,7 +31,14 @@ type spiel struct {
 	Modus   string   `json:"modus"`
 	Denken  *string  `json:"denken"`
 	HTML    string   `json:"html,omitempty"`
+	// a game the owner wished for (suite wunsch, laib Q4 2026-12-14): its name and his sentence, plain text
+	Titel  string `json:"titel,omitempty"`
+	Wunsch string `json:"wunsch,omitempty"`
 }
+
+const wunschSuite = "wunsch" // the owner's wished games, their own section „Gewünscht“
+
+func (s spiel) gewuenscht() bool { return s.Suite == wunschSuite }
 
 var (
 	idMuster   = regexp.MustCompile(`^[A-Za-z0-9._:+-]{1,160}/[a-z0-9]{1,20}-[a-z0-9_]{1,40}-[0-9]{1,3}$`)
@@ -49,6 +57,10 @@ func (s *spiel) pruefen() error {
 		return errors.New("Punkte außerhalb 0 bis 1")
 	case len(s.Modell) > 80 || len(s.Label) > 120:
 		return errors.New("der Name des Modells ist zu lang")
+	case s.gewuenscht() && (strings.TrimSpace(s.Titel) == "" || utf8.RuneCountInString(s.Titel) > 80 || !schlicht(s.Titel)):
+		return errors.New("ein gewünschtes Spiel braucht einen Namen, schlichter Text, höchstens 80 Zeichen")
+	case utf8.RuneCountInString(s.Wunsch) > 300 || !schlicht(s.Wunsch):
+		return errors.New("der Wunsch ist zu lang oder kein schlichter Text")
 	}
 	if s.Label == "" {
 		s.Label = s.Modell

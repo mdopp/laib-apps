@@ -118,3 +118,13 @@ Und einen längeren oder einen mit Zeichen wie < oder { lässt die Spielhalle we
 Wenn ein Spiel etwas in seinem Speicher ablegt (etwa die Merksätze seiner Agenten),
 Dann findet es das beim nächsten Öffnen auf demselben Gerät wieder,
 Und es erreicht dabei nur seinen eigenen Speicher, keinen eines anderen Spiels und nichts der Spielhalle.
+
+### A-20 Ein gewünschtes Spiel steht oben unter „Gewünscht“
+Wenn der Besitzer sich ein Spiel gewünscht hat („Bau mir ein Spiel …“) und die Werkstatt es gebaut, angespielt und mit ihrem Schlüssel geschickt hat,
+Dann steht es in der Spielhalle zuoberst unter „Gewünscht“, mit seinem Namen, wer es gebaut hat, dem Tag und dem Wunsch, das neueste zuerst; darunter die Spiele aus dem Modelltest wie bisher,
+Und schickt sie dasselbe Spiel noch einmal, ersetzt die neue Fassung die alte,
+Und ist kein gewünschtes Spiel da, gibt es den Abschnitt nicht.
+
+### A-21 Ein gewünschtes Spiel braucht einen schlichten Namen
+Wenn die Werkstatt ein gewünschtes Spiel ohne Namen schickt, mit einem Namen über 80 Zeichen, einem Wunsch über 300 Zeichen oder mit Zeichen wie < oder { darin,
+Dann lehnt die Spielhalle ab und speichert nichts.

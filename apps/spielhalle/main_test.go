@@ -200,3 +200,82 @@ func TestLinkStartsWithTheBasePath(t *testing.T) {
 		}
 	}
 }
+
+func wunschJSON(aufgabe, titel, wunsch, datum string) string {
+	b, _ := json.Marshal(map[string]any{"id": "wunsch/wunsch-" + aufgabe + "-1", "lauf": "wunsch", "modell": "claude", "label": "Claude",
+		"suite": "wunsch", "aufgabe": aufgabe, "probe": 0, "punkte": nil, "datum": datum, "titel": titel, "wunsch": wunsch,
+		"html": "<title>" + titel + "</title><p>" + aufgabe + "</p>"})
+	return string(b)
+}
+
+// Ablauf A-20
+func TestAWishedGameStandsFirstUnderGewuenscht(t *testing.T) {
+	a := neueApp(t, "/spielhalle")
+	h := handler(a)
+	_, leer, _ := anfragen(t, h, "GET", "/", "", angemeldet)
+	if strings.Contains(leer, "Gewünscht") || !strings.Contains(leer, "Noch keine Spiele") {
+		t.Fatalf("no games: today's sentence, no section: %q", leer)
+	}
+	if code := senden(t, h, wunschJSON("snake", "Snake", "Bau mir ein Spiel mit einer Schlange", "2026-12-14T09:00:00+01:00")); code != http.StatusNoContent {
+		t.Fatalf("send a wished game: %d", code)
+	}
+	_, nurWunsch, _ := anfragen(t, h, "GET", "/", "", angemeldet)
+	if !strings.Contains(nurWunsch, "<h2>Gewünscht</h2>") || strings.Contains(nurWunsch, "Noch keine Spiele") || strings.Contains(nurWunsch, "Aus dem Modelltest") {
+		t.Fatalf("only a wished game: its section alone: %q", nurWunsch)
+	}
+	senden(t, h, spielJSON("lauf1/spiele-flipper-1", "flipper", 0.5, "<p>x</p>"))
+	senden(t, h, wunschJSON("memory", "Memory", "", "2026-12-14T11:00:00+01:00"))
+	senden(t, h, wunschJSON("snake", "Snake 2", "Bau mir ein Spiel mit einer Schlange", "2026-12-14T10:00:00+01:00")) // a new version
+	_, body, _ := anfragen(t, h, "GET", "/", "", angemeldet)
+	gew, test := strings.Index(body, "<h2>Gewünscht</h2>"), strings.Index(body, "<h2>Aus dem Modelltest</h2>")
+	if gew < 0 || test < gew || strings.Index(body, "Flipper") < test {
+		t.Fatalf("Gewünscht first, then the model test's games: %q", body)
+	}
+	for _, want := range []string{"Snake 2", "gebaut von Claude · 14.12.2026", "„Bau mir ein Spiel mit einer Schlange“",
+		"Spiele, die du dir gewünscht hast; die Werkstatt hat sie gebaut und angespielt.",
+		`href="/spielhalle/spiel/` + schluessel("wunsch/wunsch-snake-1") + `/"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("gallery lacks %q", want)
+		}
+	}
+	if strings.Contains(body, ">Snake<") || strings.Count(body, "class=karte") != 3 {
+		t.Errorf("a wished game sent again is one card, its new version: %d", strings.Count(body, "class=karte"))
+	}
+	if strings.Index(body, "Memory") > strings.Index(body, "Snake 2") {
+		t.Error("the newest wish comes first")
+	}
+	if strings.Contains(body[gew:test], "data-aufgabe") {
+		t.Error("the chips filter only the model test's games")
+	}
+	_, spieler, _ := anfragen(t, h, "GET", "/spiel/"+schluessel("wunsch/wunsch-snake-1")+"/", "", angemeldet)
+	if !strings.Contains(spieler, "<title>Snake 2 · Spielhalle</title>") || !strings.Contains(spieler, "Claude · gewünscht") {
+		t.Errorf("the player names the wished game by its title: %q", spieler)
+	}
+}
+
+// Ablauf A-21
+func TestAWishedGameWithoutAPlainTitleIsRefused(t *testing.T) {
+	a := neueApp(t, "")
+	h := handler(a)
+	lang := strings.Repeat("x", 301)
+	for name, body := range map[string]string{
+		"no title":       wunschJSON("snake", "", "", "2026-12-14T09:00:00Z"),
+		"blank title":    wunschJSON("snake", "   ", "", "2026-12-14T09:00:00Z"),
+		"markup":         wunschJSON("snake", "<b>Snake</b>", "", "2026-12-14T09:00:00Z"),
+		"braces":         wunschJSON("snake", "Snake {x}", "", "2026-12-14T09:00:00Z"),
+		"control":        wunschJSON("snake", "Sna\nke", "", "2026-12-14T09:00:00Z"),
+		"long title":     wunschJSON("snake", strings.Repeat("S", 81), "", "2026-12-14T09:00:00Z"),
+		"long wish":      wunschJSON("snake", "Snake", lang, "2026-12-14T09:00:00Z"),
+		"markup in wish": wunschJSON("snake", "Snake", "<script>", "2026-12-14T09:00:00Z"),
+	} {
+		if code := senden(t, h, body); code != http.StatusBadRequest {
+			t.Errorf("%s: %d, want 400", name, code)
+		}
+	}
+	if len(a.store.alle()) != 0 {
+		t.Fatal("a refused wish is not stored")
+	}
+	if code := senden(t, h, wunschJSON("snake", strings.Repeat("S", 80), strings.Repeat("w", 300), "2026-12-14T09:00:00Z")); code != http.StatusNoContent {
+		t.Fatalf("80 and 300 characters are allowed: %d", code)
+	}
+}

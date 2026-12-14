@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -27,6 +28,9 @@ func spielName(aufgabe string) string {
 }
 
 func punkteText(s spiel) string {
+	if s.gewuenscht() {
+		return "gewünscht"
+	}
 	if s.Punkte == nil {
 		return "nicht bewertet"
 	}
@@ -41,7 +45,15 @@ func datumText(s spiel) string {
 }
 
 type karte struct {
-	Spiel, Modell, Punkte, Datum, Link, Aufgabe string
+	Spiel, Modell, Punkte, Datum, Link, Aufgabe, Wunsch string
+}
+
+// name: a wished game's own title, else its task's name
+func name(s spiel) string {
+	if s.gewuenscht() {
+		return s.Titel
+	}
+	return spielName(s.Aufgabe)
 }
 
 type gruppe struct {
@@ -65,15 +77,21 @@ a.karte{display:block;background:var(--card);border:1px solid var(--edge);border
 a.karte:active{background:var(--accent-soft);border-color:var(--accent)}
 a.karte b{display:block;font-size:1.05em}a.karte span{color:var(--muted);font-size:.92em}
 a.karte .los{float:right;color:var(--accent)}
+a.karte i{display:block;color:var(--muted);font-size:.9em;margin-top:4px}
 </style>
 <main>
 <h1>Spielhalle</h1>
+{{if .Gewuenscht}}<section class=gewuenscht><h2>Gewünscht</h2>
+<p class=leise>Spiele, die du dir gewünscht hast; die Werkstatt hat sie gebaut und angespielt.</p><div class=liste>
+{{range .Gewuenscht}}<a class=karte href="{{.Link}}"><span class=los>Spielen ›</span><b>{{.Spiel}}</b><span>gebaut von {{.Modell}}{{if .Datum}} · {{.Datum}}{{end}}</span>{{if .Wunsch}}<i>„{{.Wunsch}}“</i>{{end}}</a>
+{{end}}</div></section>
+{{end}}{{if .Gruppen}}{{if .Gewuenscht}}<h2>Aus dem Modelltest</h2>{{end}}
 <p class=leise>Jedes Spiel hier hat ein Sprachmodell der Box im Modelltest selbst gebaut. Tipp eins an und spiel.</p>
-{{if .Gruppen}}<div class=chips role=group aria-label="Spiel wählen"><button type=button aria-pressed=true data-zeige="">Alle</button>{{range .Gruppen}}<button type=button aria-pressed=false data-zeige="{{.Aufgabe}}">{{.Name}}</button>{{end}}</div>
+<div class=chips role=group aria-label="Spiel wählen"><button type=button aria-pressed=true data-zeige="">Alle</button>{{range .Gruppen}}<button type=button aria-pressed=false data-zeige="{{.Aufgabe}}">{{.Name}}</button>{{end}}</div>
 {{range .Gruppen}}<section data-aufgabe="{{.Aufgabe}}"><h2>{{.Name}}</h2><div class=liste>
 {{range .Karten}}<a class=karte href="{{.Link}}"><span class=los>Spielen ›</span><b>{{.Modell}}</b><span>{{.Punkte}} · {{.Datum}}</span></a>
 {{end}}</div></section>
-{{end}}{{else}}<p>Noch keine Spiele. Sobald die Werkstatt im Modelltest ein Spiel bewertet hat, steht es hier.</p>{{end}}
+{{end}}{{else if not .Gewuenscht}}<p>Noch keine Spiele. Sobald die Werkstatt im Modelltest ein Spiel bewertet hat, steht es hier.</p>{{end}}
 </main>
 <script>
 for (const b of document.querySelectorAll('.chips button')) b.addEventListener('click', () => {
@@ -85,16 +103,27 @@ for (const b of document.querySelectorAll('.chips button')) b.addEventListener('
 
 func (a *app) galerie(w http.ResponseWriter, _ *http.Request) {
 	var gruppen []gruppe
+	var gewuenscht []karte
+	var wuensche []spiel
 	for _, s := range a.store.alle() {
+		link := link(a.base, "spiel/"+schluessel(s.ID)+"/")
+		if s.gewuenscht() {
+			wuensche = append(wuensche, s)
+			continue
+		}
 		if len(gruppen) == 0 || gruppen[len(gruppen)-1].Aufgabe != s.Aufgabe {
 			gruppen = append(gruppen, gruppe{Aufgabe: s.Aufgabe, Name: spielName(s.Aufgabe)})
 		}
 		g := &gruppen[len(gruppen)-1]
-		g.Karten = append(g.Karten, karte{Spiel: g.Name, Modell: s.Label, Punkte: punkteText(s), Datum: datumText(s),
-			Link: link(a.base, "spiel/"+schluessel(s.ID)+"/")})
+		g.Karten = append(g.Karten, karte{Spiel: g.Name, Modell: s.Label, Punkte: punkteText(s), Datum: datumText(s), Link: link})
+	}
+	sort.SliceStable(wuensche, func(i, j int) bool { return wuensche[i].zeit().After(wuensche[j].zeit()) })
+	for _, s := range wuensche { // the newest wish first
+		gewuenscht = append(gewuenscht, karte{Spiel: s.Titel, Modell: s.Label, Datum: datumText(s),
+			Link: link(a.base, "spiel/"+schluessel(s.ID)+"/"), Wunsch: s.Wunsch})
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	galerieSeite.Execute(w, map[string]any{"Stil": link(a.base, "gestaltung.css"), "Gruppen": gruppen})
+	galerieSeite.Execute(w, map[string]any{"Stil": link(a.base, "gestaltung.css"), "Gruppen": gruppen, "Gewuenscht": gewuenscht})
 }
 
 // The player: the game in a frame with a sandbox of its own (no allow-same-origin: an opaque origin, it reaches
@@ -154,7 +183,7 @@ func (a *app) spieler(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	spielerSeite.Execute(w, map[string]string{"Stil": link(a.base, "gestaltung.css"), "Zurueck": link(a.base, "/"),
-		"Name": spielName(s.Aufgabe), "Modell": s.Label, "Punkte": punkteText(s)})
+		"Name": name(s), "Modell": s.Label, "Punkte": punkteText(s)})
 }
 
 // shim: the first script of a game's page. Its fetch of ./agent becomes a message to the player (its parent),
