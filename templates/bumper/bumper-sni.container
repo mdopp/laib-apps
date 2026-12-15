@@ -1,0 +1,14 @@
+[Unit]
+Description=Bumper's door on 443 — splits the robot's TLS by name into MQTT and HTTPS, unopened
+After=bumper-server.service
+
+[Container]
+Image=${SNI_IMAGE}
+Pod=bumper.pod
+Volume=./bumper-sni.conf:/etc/nginx/nginx.conf:ro,z
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

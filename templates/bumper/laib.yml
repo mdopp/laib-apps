@@ -1,0 +1,30 @@
+# The Ecovacs cloud on the box (laib DATA.md „bumper“): Bumper, MVladislav/bumper, answers the robot vacuum in
+# place of Ecovacs' servers, and Home Assistant's Ecovacs integration (mode „Self-hosted“) talks to it on
+# loopback. The robot finds it through AdGuard, which answers the Ecovacs names with the box for the robot's
+# address only (the adguard template's CLIENT_REWRITES); the robot's own 443 and 80 are redirected to Bumper,
+# for its address only, so Caddy keeps the box's 443 for everyone else (laib STATE.md „ports: devices, from“).
+name: bumper
+title: Saugroboter ohne Cloud
+beschreibung: Ersetzt die Ecovacs-Cloud für den Saugroboter, Home Assistant steuert ihn zu Hause
+template: {registry: laib-apps, name: bumper, version: 1}
+provides: [ecovacs]
+upstream: [https://github.com/MVladislav/bumper, https://mvladislav.github.io/bumper/]   # NOT bmartin5692/bumper, dead since 2021
+routes: []                         # no page: Bumper's own web page has no login; laib logs bumper shows whether the robot connected
+secrets: []                        # Bumper takes any account (a robot has none); the ports below reach only the robot and the box
+credentials:                       # an agent reads them only after an Einblick (ADR 0032)
+  - ${DATA_DIR}/bumper/certs/*.key        # Bumper's own CA and server key, made on the box at its first start, never printed
+  - ${DATA_DIR}/bumper/certs/*/*.key      # the ones a KEY_TYPE change moved aside
+data:
+  - path: ${DATA_DIR}/bumper/data         # bumper.db: the robot, Home Assistant's login, their tokens
+  - path: ${DATA_DIR}/bumper/certs        # the CA the robot was shown; kept, so a restore answers it with the same one
+health:
+  http: http://127.0.0.1:8007/
+ports:
+  # the robot's TLS to the Ecovacs names, its 443 redirected here for ROBOT_IP only; nginx splits MQTT from HTTPS
+  - {port: 8443, lan: false, from: 443, devices: ROBOT_IP}
+  # Bumper's plain HTTP: the robot's 80 for ROBOT_IP; Home Assistant (host network) on 127.0.0.1
+  - {port: 8007, lan: false, from: 80, devices: ROBOT_IP}
+  # MQTT over TLS, the robot straight to 8883
+  - {port: 8883, lan: false, devices: ROBOT_IP}
+  # MQTT without TLS, loopback only: Home Assistant's mqtt://127.0.0.1:1884 (mosquitto has 1883)
+  - {port: 1884, lan: false}

@@ -128,3 +128,12 @@ Und ist kein gewünschtes Spiel da, gibt es den Abschnitt nicht.
 ### A-21 Ein gewünschtes Spiel braucht einen schlichten Namen
 Wenn die Werkstatt ein gewünschtes Spiel ohne Namen schickt, mit einem Namen über 80 Zeichen, einem Wunsch über 300 Zeichen oder mit Zeichen wie < oder { darin,
 Dann lehnt die Spielhalle ab und speichert nichts.
+
+## Saugroboter ohne Cloud (bumper)
+
+### A-22 Ein anderer Schlüssel macht neue Zertifikate, die alten bleiben aufgehoben
+Wenn der Roboter mit den Zertifikaten des Cloud-Ersatzes nicht spricht und der Owner `KEY_TYPE` von ec auf rsa stellt (oder zurück),
+Dann macht der Cloud-Ersatz beim nächsten Start neue Zertifikate mit dieser Art Schlüssel, und die alten liegen daneben in einem Ordner `alt-…`,
+Und bleibt die Art gleich, bleiben die Zertifikate, wie sie sind,
+Und bei einer anderen Angabe als ec oder rsa startet er nicht und sagt, warum; kein Schlüssel steht je im Protokoll.
+
