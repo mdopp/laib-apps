@@ -1,0 +1,8 @@
+[Pod]
+PodName=bumper
+# beyond loopback, so the robot reaches them; laib.yml's ports drop them on the LAN except for ROBOT_IP
+PublishPort=0.0.0.0:8443:8443
+PublishPort=0.0.0.0:8007:8007
+PublishPort=0.0.0.0:8883:8883
+# Home Assistant's MQTT without TLS: loopback only
+PublishPort=127.0.0.1:1884:1883

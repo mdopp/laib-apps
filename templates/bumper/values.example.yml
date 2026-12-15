@@ -1,0 +1,5 @@
+IMAGE: ghcr.io/mvladislav/bumper:0.4.1@sha256:b6a80cda1c01f5cff027bf5ab0d6fcc8bfad0a9103496fc18cacf72e2e436e03
+SNI_IMAGE: docker.io/library/nginx:1.30.9-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+ROBOT_IP: ""        # the robot's fixed address at home (FritzBox: „Diesem Netzwerkgerät immer die gleiche IPv4-Adresse zuweisen“); only it reaches Bumper's ports, only its 443 and 80 go to Bumper. Empty: nothing reaches Bumper but the box
+KEY_TYPE: ec        # ec or rsa: the key of Bumper's certificates; several MQTT robots only take rsa (Bumper's models.md). A change makes new ones at the next start, the old ones stay in certs/alt-…
+LOG_LEVEL: INFO     # DEBUG while a robot does not connect (Bumper's models.md asks for it in a report)

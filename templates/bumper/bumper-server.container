@@ -1,0 +1,28 @@
+[Unit]
+Description=Bumper — the Ecovacs cloud on the box, for the robot vacuum and Home Assistant
+
+[Container]
+Image=${IMAGE}
+Pod=bumper.pod
+Environment=TZ=${TZ}
+Environment=BUMPER_LISTEN=0.0.0.0
+# the address Bumper names to the robot for its servers: the box
+Environment=BUMPER_ANNOUNCE_IP=${LAN_IP}
+# HTTPS inside the pod only, behind bumper-sni's 8443; 8007 (HTTP), 1883 and 8883 (MQTT) are Bumper's defaults
+Environment=WEB_SERVER_HTTPS_PORT=8444
+Environment=CERT_KEY_TYPE=${KEY_TYPE}
+Environment=DEBUG_BUMPER_LEVEL=${LOG_LEVEL}
+Environment=BUMPER_DATA=/bumper/data
+Environment=BUMPER_CERTS=/bumper/certs
+Volume=${DATA_DIR}/bumper/data:/bumper/data:z
+Volume=${DATA_DIR}/bumper/certs:/bumper/certs:z
+Volume=./bumper-start.sh:/laib/bumper-start.sh:ro
+Entrypoint=/bin/sh
+Exec=/laib/bumper-start.sh
+# no AutoUpdate: bumper.db is migrated by a new version; a new image comes as a card
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
