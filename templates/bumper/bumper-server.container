@@ -16,7 +16,7 @@ Environment=BUMPER_DATA=/bumper/data
 Environment=BUMPER_CERTS=/bumper/certs
 Volume=${DATA_DIR}/bumper/data:/bumper/data:z
 Volume=${DATA_DIR}/bumper/certs:/bumper/certs:z
-Volume=./bumper-start.sh:/laib/bumper-start.sh:ro
+Volume=./bumper-start.sh:/laib/bumper-start.sh:ro,z
 Entrypoint=/bin/sh
 Exec=/laib/bumper-start.sh
 # no AutoUpdate: bumper.db is migrated by a new version; a new image comes as a card
