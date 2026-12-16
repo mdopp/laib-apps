@@ -15,7 +15,10 @@ Environment=WLAN_PORT=18743
 Environment=WLAN_KEY=${WLAN_KEY}
 Environment=WLAN_DATA=/data
 Volume=${DATA_DIR}/bumper/wlan:/data:z
-UserNS=keep-id:uid=65532,gid=65532
+# a container in a pod cannot set its own user namespace („cannot set user namespace mode when joining pod with
+# infra container“, on the box 2026-12-16): the pod's is the host user's, as bumper-server's; root in here is that
+# user, who owns ${DATA_DIR}/bumper/wlan (the image's USER 65532 would be a subuid that cannot write it)
+User=0
 # the app is this repo's (apps/bumper-wlan): a new image may come by itself, signed from main
 AutoUpdate=registry
 

@@ -1,4 +1,5 @@
 # What each change of this template brings the household, newest first: one
 # German sentence a family member understands, no technical words (laib#687).
+Die WLAN-Karte des Saugroboters startet jetzt richtig; vorher blieb sie beim Start hängen.
 Der Saugroboter merkt sich beim Saugen, wo das WLAN gut ist: nach jeder Reinigung holt die Box diese Karte, und Homes zeigt sie auf der Hauskarte.
 Der Saugroboter braucht die Ecovacs-Cloud nicht mehr: die Box spricht selbst mit ihm, und du steuerst ihn zu Hause über ${ASSISTANT} und Home Assistant.
