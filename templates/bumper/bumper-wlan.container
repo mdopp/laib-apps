@@ -1,0 +1,26 @@
+[Unit]
+Description=Bumper's Wi-Fi map — asks the robot for the Wi-Fi it measured while cleaning, for Homes' Hauskarte
+After=bumper-server.service
+
+[Container]
+Image=${WLAN_IMAGE}
+Pod=bumper.pod
+Environment=TZ=${TZ}
+# Bumper's MQTT without TLS inside the pod (Bumper's default 1883, never published as such): a client of it, as
+# Home Assistant is; no password, Bumper takes any client (laib.yml secrets)
+Environment=BUMPER_MQTT_HOST=127.0.0.1
+Environment=BUMPER_MQTT_PORT=1883
+Environment=WLAN_PORT=18743
+# Homes' bearer for GET /wlan (laib DATA.md „bumper“): the house's floor plan and its Wi-Fi, nobody else's
+Environment=WLAN_KEY=${WLAN_KEY}
+Environment=WLAN_DATA=/data
+Volume=${DATA_DIR}/bumper/wlan:/data:z
+UserNS=keep-id:uid=65532,gid=65532
+# the app is this repo's (apps/bumper-wlan): a new image may come by itself, signed from main
+AutoUpdate=registry
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

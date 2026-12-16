@@ -137,3 +137,8 @@ Dann macht der Cloud-Ersatz beim nächsten Start neue Zertifikate mit dieser Art
 Und bleibt die Art gleich, bleiben die Zertifikate, wie sie sind,
 Und bei einer anderen Angabe als ec oder rsa startet er nicht und sagt, warum; kein Schlüssel steht je im Protokoll.
 
+### A-23 Nach dem Saugen holt die Box die WLAN-Karte des Roboters
+Wenn der Saugroboter fertig gesaugt hat (oder die Box ihn neu kennt und noch keine WLAN-Karte hat),
+Dann fragt die Box ihn nach der Karte, auf der er beim Saugen das WLAN gemessen hat, und hebt die letzte auf, eingeteilt in gut, mittel und schwach,
+Und Homes bekommt sie nur mit seinem Schlüssel; solange es keine gibt, sagt die Box „noch nicht gemessen“,
+Und antwortet der Roboter nicht oder lehnt ab, bleibt die alte Karte, und das Protokoll sagt, woran es lag.

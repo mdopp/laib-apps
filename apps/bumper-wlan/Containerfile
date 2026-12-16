@@ -1,0 +1,10 @@
+# Built and published by the repo's CI (.github/workflows/apps.yml), never on the box.
+# Python's standard library only: lzma for the robot's map, a little MQTT of its own (mqtt.py), http.server.
+FROM docker.io/library/python:3.13-slim@sha256:168d3a5d10f2152f8e8d77b6843ac82c22a846cfefeef7afdf9aa630404e82a7
+WORKDIR /app
+COPY server.py karte.py mqtt.py ./
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+USER 65532:65532
+EXPOSE 8080
+# not -I: it drops /app from sys.path, and server.py imports its neighbours (modelltest's red install of 2026-12-08)
+ENTRYPOINT ["python3", "/app/server.py"]

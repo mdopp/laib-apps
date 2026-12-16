@@ -3,6 +3,8 @@
 # loopback. The robot finds it through AdGuard, which answers the Ecovacs names with the box for the robot's
 # address only (the adguard template's CLIENT_REWRITES); the robot's own 443 and 80 are redirected to Bumper,
 # for its address only, so Caddy keeps the box's 443 for everyone else (laib STATE.md „ports: devices, from“).
+# bumper-wlan (apps/bumper-wlan) asks the robot over Bumper's MQTT for the Wi-Fi it measured while cleaning, after
+# each clean, and serves it to Homes' Hauskarte (owner 2026-12-16: „WLAN-Abdeckung als Ebene auf der Hauskarte“).
 name: bumper
 title: Saugroboter ohne Cloud
 beschreibung: Ersetzt die Ecovacs-Cloud für den Saugroboter, Home Assistant steuert ihn zu Hause
@@ -10,13 +12,16 @@ template: {registry: laib-apps, name: bumper, version: 1}
 provides: [ecovacs]
 upstream: [https://github.com/MVladislav/bumper, https://mvladislav.github.io/bumper/]   # NOT bmartin5692/bumper, dead since 2021
 routes: []                         # no page: Bumper's own web page has no login; laib logs bumper shows whether the robot connected
-secrets: []                        # Bumper takes any account (a robot has none); the ports below reach only the robot and the box
+# Bumper takes any account (a robot has none); the ports below reach only the robot and the box
+secrets:
+  - name: BUMPER_WLAN_KEY          # generated; Homes' bearer for bumper-wlan's GET /wlan (laib DATA.md „bumper“); the homes template borrows it
 credentials:                       # an agent reads them only after an Einblick (ADR 0032)
   - ${DATA_DIR}/bumper/certs/*.key        # Bumper's own CA and server key, made on the box at its first start, never printed
   - ${DATA_DIR}/bumper/certs/*/*.key      # the ones a KEY_TYPE change moved aside
 data:
   - path: ${DATA_DIR}/bumper/data         # bumper.db: the robot, Home Assistant's login, their tokens
   - path: ${DATA_DIR}/bumper/certs        # the CA the robot was shown; kept, so a restore answers it with the same one
+  - path: ${DATA_DIR}/bumper/wlan         # bumper-wlan: the robot (its id) and the last Wi-Fi map, levels only; the next clean makes it again
 health:
   http: http://127.0.0.1:8007/
 ports:
@@ -28,3 +33,5 @@ ports:
   - {port: 8883, lan: false, devices: ROBOT_IP}
   # MQTT without TLS, loopback only: Home Assistant's mqtt://127.0.0.1:1884 (mosquitto has 1883)
   - {port: 1884, lan: false}
+  # bumper-wlan's GET /wlan beyond loopback for Homes' container (host.containers.internal), never the LAN
+  - {port: 18743, lan: false}
