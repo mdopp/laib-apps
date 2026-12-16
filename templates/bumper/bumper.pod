@@ -6,3 +6,5 @@ PublishPort=0.0.0.0:8007:8007
 PublishPort=0.0.0.0:8883:8883
 # Home Assistant's MQTT without TLS: loopback only
 PublishPort=127.0.0.1:1884:1883
+# bumper-wlan's door for Homes (host.containers.internal); laib.yml's ports keep the LAN out
+PublishPort=0.0.0.0:18743:18743

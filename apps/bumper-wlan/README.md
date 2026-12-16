@@ -1,0 +1,20 @@
+# bumper-wlan
+
+The robot vacuum's Wi-Fi map for Homes' Hauskarte. It runs in the `bumper` template's pod, as a client of
+Bumper's MQTT (no TLS, inside the pod), and asks the robot after each clean:
+
+1. it learns the robot from its own messages (`iot/atr/…`) or from Home Assistant's questions to it;
+2. after `reportStats`/`onStats` (end of a clean), and once while nothing is stored, it sends `getCachedMapInfo`
+   for the map in use, then `getMapInfo {mid, type: "st"}`; the robot answers with `onMapInfo` pieces;
+3. it decodes them (`karte.py`: base64, LZMA with Ecovacs' 9-byte header) and keeps the levels gut / mittel /
+   schwach as rectangles in Home Assistant's map frame (deebot-client's viewBox) in `/data/wlan.json`.
+
+`GET /wlan` (bearer `WLAN_KEY`) answers that file, 404 `noch nicht gemessen` before the first map; `GET /healthz`.
+Every step is one log line `bumper-wlan: ereignis=… key=value`; the values the robot sent are logged as `werte=`.
+
+Sources: ecovacs-deebot.js `library/commands/map.js` (GetMapInfo, `wifiHeatMap` → `st`), `library/mapTemplate.js`
+(the pixel values and the LZMA header), `library/ecovacsMessageDispatcher.js` (`_msgMapInfo`: the get answers only
+„ok“, the pieces come as onMapInfo); deebot-client `src/map/mod.rs` and `background_image.rs` (the frame).
+Not yet seen from the real T9 AIVI: whether it answers `st`, and which values it sends.
+
+Tests: `pytest` (standard library only).
