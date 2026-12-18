@@ -79,7 +79,7 @@ Und lehnt er die Karte ab, steht das als Fehler da, und das Modell bleibt wählb
 
 ### A-8 Die Werkstatt schickt ein Spiel, die Spielhalle zeigt es
 Wenn die Werkstatt ein Spiel aus dem Modelltest bewertet hat und es mit ihrem Schlüssel schickt,
-Dann steht es in der Spielhalle unter seinem Spiel, mit dem Modell, seinen Punkten und dem Tag, das beste zuerst,
+Dann steht es in der Spielhalle unter seinem Spiel, mit dem Modell, seinen Punkten und dem Tag, das beste zuerst (je Modell eine Karte, A-24),
 Und schickt sie dasselbe Spiel noch einmal, ersetzt das neue das alte.
 
 ### A-9 Ohne den Schlüssel oder ohne Spiel wird nichts gespeichert
@@ -128,6 +128,13 @@ Und ist kein gewünschtes Spiel da, gibt es den Abschnitt nicht.
 ### A-21 Ein gewünschtes Spiel braucht einen schlichten Namen
 Wenn die Werkstatt ein gewünschtes Spiel ohne Namen schickt, mit einem Namen über 80 Zeichen, einem Wunsch über 300 Zeichen oder mit Zeichen wie < oder { darin,
 Dann lehnt die Spielhalle ab und speichert nichts.
+
+### A-24 Je Spiel steht jedes Modell einmal da, mit seinem besten Lauf
+Wenn ein Modell dasselbe Spiel in mehreren Modelltests gebaut hat,
+Dann zeigt die Spielhalle unter dem Spiel eine Karte je Modell, mit seinem besten Lauf (bei gleichen Punkten dem neuesten), die besten zuerst und höchstens fünf,
+Und darunter klappt „Alle N Läufe zeigen“ jeden Lauf knapp auf (Modell · Punkte · Tag), jeder spielbar,
+Und ein gewünschtes Spiel, das die Werkstatt mehrmals gebaut hat, steht unter „Gewünscht“ einmal, in seiner neuesten Fassung,
+Und kein Lauf wird gelöscht: jeder öffnet sich weiter unter seiner Adresse.
 
 ## Saugroboter ohne Cloud (bumper)
 
