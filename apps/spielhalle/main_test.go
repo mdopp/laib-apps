@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -71,11 +72,11 @@ func TestTheWerkstattSendsAGameAndTheGalleryShowsIt(t *testing.T) {
 			t.Errorf("gallery lacks %q", want)
 		}
 	}
-	if strings.Count(body, "class=karte") != 3 {
-		t.Errorf("the same game sent twice is one card: %d", strings.Count(body, "class=karte"))
+	if strings.Count(body, "class=karte") != 2 {
+		t.Errorf("the same game sent twice is one card, and one model one card per game: %d", strings.Count(body, "class=karte"))
 	}
-	if strings.Index(body, "88 von 100") > strings.Index(body, "25 von 100") {
-		t.Error("the best game of a task comes first")
+	if strings.Contains(body, "25 von 100") || !strings.Contains(body, "25 Punkte") || strings.Index(body, "88 von 100") > strings.Index(body, "25 Punkte") {
+		t.Error("the best run of a model is its card, the weaker one waits in the list")
 	}
 	if strings.Contains(body, "http://") || strings.Contains(body, "https://") {
 		t.Error("the page loads something from elsewhere")
@@ -277,5 +278,111 @@ func TestAWishedGameWithoutAPlainTitleIsRefused(t *testing.T) {
 	}
 	if code := senden(t, h, wunschJSON("snake", strings.Repeat("S", 80), strings.Repeat("w", 300), "2026-12-14T09:00:00Z")); code != http.StatusNoContent {
 		t.Fatalf("80 and 300 characters are allowed: %d", code)
+	}
+}
+
+func laufJSON(id, aufgabe, modell, label string, punkte float64, datum string) string {
+	b, _ := json.Marshal(map[string]any{"id": id, "lauf": strings.Split(id, "/")[0], "modell": modell, "label": label,
+		"suite": "spiele", "aufgabe": aufgabe, "probe": 0, "punkte": punkte, "datum": datum, "html": "<p>" + id + "</p>"})
+	return string(b)
+}
+
+// karten: the gallery's cards of one game's section, by their link, in order
+func karten(t *testing.T, body, aufgabe string) (karten []string, liste string) {
+	t.Helper()
+	i := strings.Index(body, `<section data-aufgabe="`+aufgabe+`">`)
+	if i < 0 {
+		t.Fatalf("no section %s: %s", aufgabe, body)
+	}
+	sec := body[i:]
+	sec = sec[:strings.Index(sec, "</section>")]
+	if d := strings.Index(sec, "<details"); d >= 0 {
+		sec, liste = sec[:d], sec[d:]
+	}
+	for _, teil := range strings.Split(sec, `<a class=karte href="`)[1:] {
+		karten = append(karten, teil[:strings.Index(teil, `"`)])
+	}
+	return karten, liste
+}
+
+func spielLink(id string) string { return "/spielhalle/spiel/" + schluessel(id) + "/" }
+
+// Ablauf A-24
+func TestOneCardPerModelItsBestRunTheRestBehindAllRuns(t *testing.T) {
+	a := neueApp(t, "/spielhalle")
+	h := handler(a)
+	laeufe := []string{
+		laufJSON("l1/spiele-flipper-1", "flipper", "bonsai", "Ternary Bonsai 2.5 27B (Test)", 1, "2026-12-08T10:00:00+01:00"),
+		laufJSON("l2/spiele-flipper-1", "flipper", "bonsai", "Ternary Bonsai 2.5 27B", 1, "2026-12-15T10:00:00+01:00"), // a tie: the newest
+		laufJSON("l3/spiele-flipper-1", "flipper", "bonsai", "Ternary Bonsai 2.5 27B (Test)", 1, "2026-12-09T10:00:00+01:00"),
+		laufJSON("l4/spiele-flipper-1", "flipper", "bonsai", "Ternary Bonsai 2.5 27B (Test)", 0.4, "2026-12-16T10:00:00+01:00"),
+		laufJSON("l1/spiele-flipper-2", "flipper", "gemma", "Gemma 4 12B", 0.5, "2026-12-08T10:00:00+01:00"),
+		laufJSON("l2/spiele-flipper-2", "flipper", "gemma", "Gemma 4 12B", 0.75, "2026-12-08T09:00:00+01:00"), // better, older
+		laufJSON("l1/spiele-asteroid-1", "asteroid", "bonsai", "Ternary Bonsai 2.5 27B (Test)", 0.3, "2026-12-08T10:00:00+01:00"),
+	}
+	for i, m := range []string{"m1", "m2", "m3", "m4", "m5"} { // five more models, one run each: 7 models in all
+		laeufe = append(laeufe, laufJSON("l9/spiele-flipper-"+fmt.Sprint(10+i), "flipper", m, "Modell "+m, 0.1*float64(i+1), "2026-12-10T10:00:00+01:00"))
+	}
+	for _, l := range laeufe {
+		if code := senden(t, h, l); code != http.StatusNoContent {
+			t.Fatalf("send: %d", code)
+		}
+	}
+	_, body, _ := anfragen(t, h, "GET", "/", "", angemeldet)
+	flipper, liste := karten(t, body, "flipper")
+	want := []string{spielLink("l2/spiele-flipper-1"), spielLink("l2/spiele-flipper-2"), spielLink("l9/spiele-flipper-14"),
+		spielLink("l9/spiele-flipper-13"), spielLink("l9/spiele-flipper-12")}
+	if strings.Join(flipper, " ") != strings.Join(want, " ") {
+		t.Errorf("flipper: one card per model, its best (a tie: the newest), by points, at most five:\n got %v\nwant %v", flipper, want)
+	}
+	if !strings.Contains(liste, "<summary>Alle 11 Läufe zeigen</summary>") {
+		t.Errorf("the list names every run: %q", liste)
+	}
+	for _, id := range []string{"l1/spiele-flipper-1", "l3/spiele-flipper-1", "l4/spiele-flipper-1", "l1/spiele-flipper-2",
+		"l9/spiele-flipper-10", "l9/spiele-flipper-11"} {
+		if !strings.Contains(liste, `href="`+spielLink(id)+`"`) {
+			t.Errorf("the list holds the run without a card %s", id)
+		}
+	}
+	for _, zeile := range []string{"<span>Ternary Bonsai 2.5 27B (Test)</span><span>40 Punkte · 16.12.2026</span>",
+		"<span>Modell m1</span><span>10 Punkte · 10.12.2026</span>"} {
+		if !strings.Contains(liste, zeile) {
+			t.Errorf("a run in the list: model · points · date: %q", zeile)
+		}
+	}
+	asteroid, keineListe := karten(t, body, "asteroid")
+	if len(asteroid) != 1 || keineListe != "" {
+		t.Errorf("a game with one run: its card, no list: %v %q", asteroid, keineListe)
+	}
+	for _, l := range []string{"l1/spiele-flipper-1", "l3/spiele-flipper-1", "l4/spiele-flipper-1"} { // the old links still open their game
+		if code, seite, _ := anfragen(t, h, "GET", "/spiel/"+schluessel(l)+"/spiel.html", "", angemeldet); code != 200 || !strings.Contains(seite, "<p>"+l+"</p>") {
+			t.Errorf("an older run without a card still plays %s: %d", l, code)
+		}
+	}
+	if n := len(a.store.alle()); n != len(laeufe) {
+		t.Errorf("every run stays stored: %d of %d", n, len(laeufe))
+	}
+}
+
+// Ablauf A-24
+func TestAWishBuiltTwiceIsOneCardItsNewest(t *testing.T) {
+	a := neueApp(t, "/spielhalle")
+	h := handler(a)
+	alt := strings.Replace(wunschJSON("snake", "Snake", "Bau mir ein Spiel mit einer Schlange", "2026-12-14T09:00:00+01:00"), "wunsch-snake-1", "wunsch-snake-2", 1)
+	neu := wunschJSON("schlange", "Snake", "Bau mir ein Spiel mit einer Schlange", "2026-12-16T09:00:00+01:00")
+	for _, s := range []string{alt, neu, wunschJSON("memory", "Memory", "", "2026-12-15T09:00:00+01:00")} {
+		if code := senden(t, h, s); code != http.StatusNoContent {
+			t.Fatalf("send: %d", code)
+		}
+	}
+	_, body, _ := anfragen(t, h, "GET", "/", "", angemeldet)
+	if n := strings.Count(body, "<b>Snake</b>"); n != 1 || strings.Count(body, "class=karte") != 2 {
+		t.Errorf("a wish built twice is one card: %d Snake, %d cards", n, strings.Count(body, "class=karte"))
+	}
+	if !strings.Contains(body, `href="`+spielLink("wunsch/wunsch-schlange-1")+`"`) || strings.Contains(body, spielLink("wunsch/wunsch-snake-2")) {
+		t.Error("the wish's card is its newest build")
+	}
+	if code, seite, _ := anfragen(t, h, "GET", "/spiel/"+schluessel("wunsch/wunsch-snake-2")+"/spiel.html", "", angemeldet); code != 200 || !strings.Contains(seite, "<p>snake</p>") {
+		t.Errorf("the older build still opens by its link: %d", code)
 	}
 }

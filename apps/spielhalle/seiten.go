@@ -56,10 +56,72 @@ func name(s spiel) string {
 	return spielName(s.Aufgabe)
 }
 
+// zeigeKarten: the cards a game shows at most; its other runs wait behind „Alle N Läufe zeigen“
+const zeigeKarten = 5
+
+// zeile: one run in a game's list of all runs, compact
+type zeile struct{ Modell, Punkte, Datum, Link string }
+
 type gruppe struct {
 	Aufgabe, Name string
-	Karten        []karte
+	Karten        []karte // one per model, its best run, the best first, at most zeigeKarten
+	Laeufe        []zeile // every run of the game, the best first; empty when the cards show them all
 }
+
+// modellSchluessel: the model a run came from, by its stored id (a label may change between runs), else its label
+func modellSchluessel(s spiel) string {
+	if s.Modell != "" {
+		return s.Modell
+	}
+	return s.Label
+}
+
+func punkteKurz(s spiel) string {
+	if s.Punkte == nil {
+		return "nicht bewertet"
+	}
+	return fmt.Sprintf("%.0f Punkte", *s.Punkte*100)
+}
+
+// gruppieren: the model test's games by task, in alle's order (the best first, then the newest): a model's first
+// run in a task is its best, its card; every run goes into the list
+func (a *app) gruppieren(spiele []spiel) []gruppe {
+	var gruppen []gruppe
+	belegt := map[string]bool{}
+	for _, s := range spiele {
+		if len(gruppen) == 0 || gruppen[len(gruppen)-1].Aufgabe != s.Aufgabe {
+			gruppen = append(gruppen, gruppe{Aufgabe: s.Aufgabe, Name: spielName(s.Aufgabe)})
+		}
+		g, lk := &gruppen[len(gruppen)-1], a.spielLink(s)
+		g.Laeufe = append(g.Laeufe, zeile{Modell: s.Label, Punkte: punkteKurz(s), Datum: datumText(s), Link: lk})
+		if k := s.Aufgabe + "\x00" + modellSchluessel(s); !belegt[k] && len(g.Karten) < zeigeKarten {
+			belegt[k] = true
+			g.Karten = append(g.Karten, karte{Spiel: g.Name, Modell: s.Label, Punkte: punkteText(s), Datum: datumText(s), Link: lk})
+		}
+	}
+	for i := range gruppen {
+		if len(gruppen[i].Laeufe) == len(gruppen[i].Karten) {
+			gruppen[i].Laeufe = nil
+		}
+	}
+	return gruppen
+}
+
+// wunschKarten: one card per wished title, its newest build first; an older build stays reachable by its link
+func (a *app) wunschKarten(wuensche []spiel) []karte {
+	sort.SliceStable(wuensche, func(i, j int) bool { return wuensche[i].zeit().After(wuensche[j].zeit()) })
+	var out []karte
+	gesehen := map[string]bool{}
+	for _, s := range wuensche {
+		if t := strings.ToLower(strings.TrimSpace(s.Titel)); !gesehen[t] {
+			gesehen[t] = true
+			out = append(out, karte{Spiel: s.Titel, Modell: s.Label, Datum: datumText(s), Link: a.spielLink(s), Wunsch: s.Wunsch})
+		}
+	}
+	return out
+}
+
+func (a *app) spielLink(s spiel) string { return link(a.base, "spiel/"+schluessel(s.ID)+"/") }
 
 var galerieSeite = template.Must(template.New("g").Parse(`<!doctype html><html lang=de><meta charset=utf-8>
 <meta name=viewport content="width=device-width,initial-scale=1"><title>Spielhalle</title>
@@ -78,6 +140,13 @@ a.karte:active{background:var(--accent-soft);border-color:var(--accent)}
 a.karte b{display:block;font-size:1.05em}a.karte span{color:var(--muted);font-size:.92em}
 a.karte .los{float:right;color:var(--accent)}
 a.karte i{display:block;color:var(--muted);font-size:.9em;margin-top:4px}
+details.alle{margin-top:8px}
+details.alle summary{color:var(--accent);padding:10px 2px;cursor:pointer}
+details.alle ol{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--edge);border-radius:14px}
+details.alle li+li{border-top:1px solid var(--edge)}
+details.alle a{display:flex;justify-content:space-between;gap:12px;padding:10px 14px;color:var(--ink);text-decoration:none;font-size:.92em}
+details.alle a:active{background:var(--accent-soft)}
+details.alle a span:last-child{color:var(--muted);white-space:nowrap}
 </style>
 <main>
 <h1>Spielhalle</h1>
@@ -90,7 +159,10 @@ a.karte i{display:block;color:var(--muted);font-size:.9em;margin-top:4px}
 <div class=chips role=group aria-label="Spiel wählen"><button type=button aria-pressed=true data-zeige="">Alle</button>{{range .Gruppen}}<button type=button aria-pressed=false data-zeige="{{.Aufgabe}}">{{.Name}}</button>{{end}}</div>
 {{range .Gruppen}}<section data-aufgabe="{{.Aufgabe}}"><h2>{{.Name}}</h2><div class=liste>
 {{range .Karten}}<a class=karte href="{{.Link}}"><span class=los>Spielen ›</span><b>{{.Modell}}</b><span>{{.Punkte}} · {{.Datum}}</span></a>
-{{end}}</div></section>
+{{end}}</div>{{if .Laeufe}}
+<details class=alle><summary>Alle {{len .Laeufe}} Läufe zeigen</summary><ol>
+{{range .Laeufe}}<li><a href="{{.Link}}"><span>{{.Modell}}</span><span>{{.Punkte}} · {{.Datum}}</span></a></li>
+{{end}}</ol></details>{{end}}</section>
 {{end}}{{else if not .Gewuenscht}}<p>Noch keine Spiele. Sobald die Werkstatt im Modelltest ein Spiel bewertet hat, steht es hier.</p>{{end}}
 </main>
 <script>
@@ -102,28 +174,17 @@ for (const b of document.querySelectorAll('.chips button')) b.addEventListener('
 `))
 
 func (a *app) galerie(w http.ResponseWriter, _ *http.Request) {
-	var gruppen []gruppe
-	var gewuenscht []karte
-	var wuensche []spiel
+	var test, wuensche []spiel
 	for _, s := range a.store.alle() {
-		link := link(a.base, "spiel/"+schluessel(s.ID)+"/")
 		if s.gewuenscht() {
 			wuensche = append(wuensche, s)
-			continue
+		} else {
+			test = append(test, s)
 		}
-		if len(gruppen) == 0 || gruppen[len(gruppen)-1].Aufgabe != s.Aufgabe {
-			gruppen = append(gruppen, gruppe{Aufgabe: s.Aufgabe, Name: spielName(s.Aufgabe)})
-		}
-		g := &gruppen[len(gruppen)-1]
-		g.Karten = append(g.Karten, karte{Spiel: g.Name, Modell: s.Label, Punkte: punkteText(s), Datum: datumText(s), Link: link})
-	}
-	sort.SliceStable(wuensche, func(i, j int) bool { return wuensche[i].zeit().After(wuensche[j].zeit()) })
-	for _, s := range wuensche { // the newest wish first
-		gewuenscht = append(gewuenscht, karte{Spiel: s.Titel, Modell: s.Label, Datum: datumText(s),
-			Link: link(a.base, "spiel/"+schluessel(s.ID)+"/"), Wunsch: s.Wunsch})
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	galerieSeite.Execute(w, map[string]any{"Stil": link(a.base, "gestaltung.css"), "Gruppen": gruppen, "Gewuenscht": gewuenscht})
+	galerieSeite.Execute(w, map[string]any{"Stil": link(a.base, "gestaltung.css"), "Gruppen": a.gruppieren(test),
+		"Gewuenscht": a.wunschKarten(wuensche)})
 }
 
 // The player: the game in a frame with a sandbox of its own (no allow-same-origin: an opaque origin, it reaches
