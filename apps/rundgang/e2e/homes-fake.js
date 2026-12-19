@@ -9,8 +9,9 @@ const JPEG = Buffer.from('/9j/2wCEAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLS
 function anfang() {
   return {
     'light.stehlampe': { id: 'light.stehlampe', name: 'Stehlampe', art: 'licht', raum: 'wohnzimmer', an: false, farbe: [255, 120, 40], schaltbar: true, plan_px: [550, 500] },
-    'light.kueche': { id: 'light.kueche', name: 'Küchenlicht', art: 'licht', raum: 'kueche', an: true, schaltbar: true, geschaetzt: true },
+    'light.kueche': { id: 'light.kueche', name: 'Küchenlicht', art: 'licht', raum: 'kueche', an: true, schaltbar: true, geschaetzt: true, moebel: 'Hängeleuchte über dem Esstisch' },
     'media_player.radio': { id: 'media_player.radio', name: 'Radio', art: 'lautsprecher', raum: 'kueche', an: false, schaltbar: true, geschaetzt: true },
+    'media_player.tv': { id: 'media_player.tv', name: 'Fernseher', art: 'lautsprecher', raum: 'wohnzimmer', an: true, schaltbar: true, geschaetzt: true, moebel: 'Fernseher' },
     'cover.wohnzimmer': { id: 'cover.wohnzimmer', name: 'Rollo', art: 'rollo', raum: 'wohnzimmer', an: true, schaltbar: true, plan_px: [150, 690] },
     'cover.tor': { id: 'cover.tor', name: 'Kellertor', art: 'rollo', raum: 'kellerflur', an: false, schaltbar: true, geschaetzt: true },
   };
@@ -28,8 +29,10 @@ function haus() {
         { name: 'Sofa', art: 'sofa', breite_m: 2.2, tiefe_m: 0.9, hoehe_m: 0.85 },
         { name: 'Couchtisch', art: 'tisch', breite_m: 1.0, tiefe_m: 0.6, hoehe_m: 0.45 },
         { name: 'Regal', art: 'regal', breite_m: 0.9, tiefe_m: 0.35, hoehe_m: 1.8, vermutet: true },
+        { name: 'Fernseher', art: 'fernseher', breite_m: 1.2, tiefe_m: 0.1, hoehe_m: 0.7, geraet: 'media_player.tv' },
       ]),
-      raum('kueche', 'Küche', [], [{ name: 'Esstisch', art: 'tisch', breite_m: 1.4, tiefe_m: 0.8, hoehe_m: 0.75 }]),
+      raum('kueche', 'Küche', [], [{ name: 'Esstisch', art: 'tisch', breite_m: 1.4, tiefe_m: 0.8, hoehe_m: 0.75 },
+        { name: 'Hängeleuchte über dem Esstisch', art: 'lampe', breite_m: 0.4, tiefe_m: 0.4, hoehe_m: 1.6, geraet: 'light.kueche' }]), // Homes linked it (erkennen.Verbinden)
     ] },
     { id: '1_og', name: '1 OG', geraete: [], raeume: [] },
   ] };

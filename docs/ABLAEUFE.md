@@ -195,3 +195,9 @@ Und geht es nicht, steht dort der Satz von Homes, zum Beispiel „Tore und Türe
 Wenn Homes nicht antwortet,
 Dann kann man trotzdem durchs Haus gehen, und oben steht „Geräte gerade nicht erreichbar“,
 Und sobald Homes wieder antwortet, sind die Geräte wieder da.
+
+### A-33 Eine erkannte Lampe ist das echte Gerät
+Wenn Homes eine Lampe von den Fotos (zum Beispiel „Hängeleuchte über dem Esstisch“) mit einem echten Gerät verbunden hat,
+Dann hängt dieses Gerät im Rundgang als diese Lampe von der Decke über dem Esstisch, und die Lampe steht nicht noch einmal als Block da,
+Und sie leuchtet, wenn das Gerät an ist, und ein Tippen schaltet sie wie jede andere Lampe,
+Und ein Fernseher hängt an seiner Wand und leuchtet, während er spielt.
