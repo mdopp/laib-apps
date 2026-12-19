@@ -17,6 +17,7 @@ import (
 type homes struct {
 	url, token string
 	c          *http.Client
+	platz      *platzer // places the furniture on the plan (platz.go); nil: Homes' answer as it came
 }
 
 // nichtErreichbar: Homes did not answer, or not as it should; the walk goes on without devices.
@@ -24,27 +25,31 @@ const nichtErreichbar = `{"satz":"Geräte gerade nicht erreichbar"}`
 
 var geraetRE, nameRE = regexp.MustCompile(`^[a-z_]+\.[a-z0-9_]+$`), regexp.MustCompile(`^[a-z0-9_-]{1,64}$`)
 
-// frage asks Homes and hands its answer on as it came: its status, its JSON or its photo.
-func (h homes) frage(w http.ResponseWriter, method, pfad string, body []byte) {
-	req, err := http.NewRequest(method, h.url+pfad, bytes.NewReader(body))
-	var res *http.Response
+// holen asks Homes; an error when it did not answer, refused the key or broke
+func (h homes) holen(method, pfad string, body []byte) (*http.Response, error) {
 	if h.url == "" {
-		err = errors.New("HOMES_URL unset")
-	} else if err == nil {
-		req.Header.Set("Authorization", "Bearer "+h.token)
-		req.Header.Set("Content-Type", "application/json")
-		res, err = h.c.Do(req)
+		return nil, errors.New("HOMES_URL unset")
 	}
+	req, err := http.NewRequest(method, h.url+pfad, bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+h.token)
+	req.Header.Set("Content-Type", "application/json")
+	res, err := h.c.Do(req)
 	if err == nil && (res.StatusCode == http.StatusUnauthorized || res.StatusCode >= 500 && res.StatusCode != http.StatusBadGateway) {
 		res.Body.Close()
 		err = errors.New(res.Status) // Homes refused the key or broke
 	}
+	return res, err
+}
+
+// frage asks Homes and hands its answer on as it came: its status, its JSON or its photo.
+func (h homes) frage(w http.ResponseWriter, method, pfad string, body []byte) {
+	res, err := h.holen(method, pfad, body)
 	w.Header().Set("Cache-Control", "no-store")
 	if err != nil {
-		log.Printf("rundgang: Homes %s %s: %v", method, pfad, err)
-		w.Header().Set("Content-Type", "application/json")
-		w.WriteHeader(http.StatusServiceUnavailable)
-		io.WriteString(w, nichtErreichbar)
+		nichtDa(w, method, pfad, err)
 		return
 	}
 	defer res.Body.Close()
@@ -53,8 +58,36 @@ func (h homes) frage(w http.ResponseWriter, method, pfad string, body []byte) {
 	io.Copy(w, res.Body)
 }
 
+func nichtDa(w http.ResponseWriter, method, pfad string, err error) {
+	log.Printf("rundgang: Homes %s %s: %v", method, pfad, err)
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(http.StatusServiceUnavailable)
+	io.WriteString(w, nichtErreichbar)
+}
+
+// geraete: the devices and the furniture, each thing placed on the plan
 func (h homes) geraete(w http.ResponseWriter, r *http.Request) {
-	h.frage(w, "GET", "/intern/rundgang.json", nil)
+	if h.platz == nil {
+		h.frage(w, "GET", "/intern/rundgang.json", nil)
+		return
+	}
+	res, err := h.holen("GET", "/intern/rundgang.json", nil)
+	var b []byte
+	if err == nil {
+		defer res.Body.Close()
+		b, err = io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if err != nil {
+		nichtDa(w, "GET", "/intern/rundgang.json", err)
+		return
+	}
+	if res.StatusCode == http.StatusOK {
+		b = h.platz.setzen(b)
+	}
+	w.Header().Set("Content-Type", res.Header.Get("Content-Type"))
+	w.WriteHeader(res.StatusCode)
+	w.Write(b)
 }
 
 // schalten: one device, for the person signed in.

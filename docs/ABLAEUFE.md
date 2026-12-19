@@ -201,3 +201,17 @@ Wenn Homes eine Lampe von den Fotos (zum Beispiel „Hängeleuchte über dem Ess
 Dann hängt dieses Gerät im Rundgang als diese Lampe von der Decke über dem Esstisch, und die Lampe steht nicht noch einmal als Block da,
 Und sie leuchtet, wenn das Gerät an ist, und ein Tippen schaltet sie wie jede andere Lampe,
 Und ein Fernseher hängt an seiner Wand und leuchtet, während er spielt.
+
+### A-34 Die Möbel stehen, wo die Fotos sie zeigen
+Wenn Homes zu einem Raum Möbel von den Fotos kennt, jedes mit den Worten, wo es steht („unter dem Fenster“, „neben dem Kamin“, „vor dem Sofa“, „um den Tisch herum“),
+Dann stellt der Rundgang jedes Ding an diese Stelle des Hausplans: unter das Fenster, an den Kamin, neben die Tür, die Stühle um den Tisch, den Couchtisch vor das Sofa, die Lampe über den Tisch, den Teppich darunter,
+Und kein Ding steht im Schwenk einer Tür, vor der Treppe, im Weg zwischen zwei Türen oder auf einem anderen,
+Und was keine Stelle nennt, steht an einer freien Wand, und was keinen Platz findet, fehlt mit seinem Grund im Protokoll,
+Und ist das Haus-Sprachmodell eingerichtet, darf es für solche Dinge einen Platz vorschlagen; passt er nicht, gilt der Platz der Regeln.
+
+### A-35 Draußen ist offen, Glas ist Glas, jeder Raum hat seine Farben
+Wenn der Hausplan einen Balkon oder eine Terrasse kennt, eine Schiebetür, eine Glaswand oder die Farben eines Raums,
+Dann steht man auf dem Balkon unter freiem Himmel hinter einem Geländer, das einen aufhält,
+Und durch den offenen Flügel einer Schiebetür geht man hinaus, an ihrer festen Hälfte nicht,
+Und eine Glaswand ist durchsichtig bis unter die Decke,
+Und Wände, Boden und Decke tragen die Farben und das Muster (Stein, Holz, Fliesen) aus dem Plan.

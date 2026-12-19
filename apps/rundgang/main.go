@@ -124,6 +124,7 @@ func main() {
 		log.Printf("rundgang: Hausplan %s gelesen", pfad)
 	}
 	log.Printf("rundgang listens on %s", addr)
-	hs := homes{url: os.Getenv("HOMES_URL"), token: os.Getenv("HOMES_TOKEN"), c: &http.Client{Timeout: 8 * time.Second}}
+	hs := homes{url: os.Getenv("HOMES_URL"), token: os.Getenv("HOMES_TOKEN"), c: &http.Client{Timeout: 8 * time.Second},
+		platz: &platzer{haus: pfad, modelURL: os.Getenv("MODEL_URL"), key: os.Getenv("MODEL_KEY"), c: &http.Client{Timeout: 2 * time.Minute}}}
 	log.Fatal(http.ListenAndServe(addr, handler(os.Getenv("PROXY_SECRET"), pfad, hs)))
 }

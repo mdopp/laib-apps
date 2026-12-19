@@ -9,11 +9,13 @@
 //   of the picture and the same two in metres): there, exact;
 // - else in its room (Homes' room matched to the plan's by `bereich`, else by its name), around the
 //   room's middle: `geschaetzt`, drawn lighter, and its label says so;
-// - furniture along the room's walls (a table, a carpet in the middle): always `geschaetzt`; what no
-//   person confirmed in Homes is `vermutet`, lighter too;
+// - furniture where the Rundgang's server placed it (platz.go: from the models' words „unter dem Fenster“,
+//   „vor dem Sofa“, „um den Tisch herum“ and the plan's windows, doors and Kamin; each thing's `regel` says
+//   how), its lower edge at `ab_m` (a picture on the wall, a lamp under the ceiling); what no person confirmed
+//   in Homes is `vermutet`, lighter;
 // - a device Homes linked to a thing of the photos (the thing's `geraet`, owner 2026-12-19): the thing's
-//   shape and place (a pendant over the table its name or `wo` names, at the ceiling; a TV on its wall),
-//   unless Homes placed the device exactly; the thing itself is not drawn twice.
+//   shape and place (a pendant over the table, at the ceiling; a TV on its wall), unless Homes placed the
+//   device exactly; the thing itself is not drawn twice.
 // The program tells what it does: '[rundgang]' lines `geraete` (with `verbunden`), `homes`, `schalten`, `geschaltet`,
 // `schaltfehler`, `foto`; window.rundgang.dinge for tests.
 
@@ -65,43 +67,8 @@ export function rahmenVon(g) {
   };
 }
 
-// furniture along the walls of a room's frame, each box inside the room; a table and a carpet in the middle
-function stellen(raum, moebel, innen, mitte) {
-  const umriss = raum.umriss, xs = umriss.map((p) => p[0]), ys = umriss.map((p) => p[1]);
-  const r = { x0: Math.min(...xs) + 0.1, x1: Math.max(...xs) - 0.1, y0: Math.min(...ys) + 0.1, y1: Math.max(...ys) - 0.1 };
-  const passt = (cx, cy, b, t, w) => {
-    const ca = Math.abs(Math.cos(w)), sa = Math.abs(Math.sin(w)), hx = (b * ca + t * sa) / 2, hy = (b * sa + t * ca) / 2;
-    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([i, j]) => innen([cx + i * hx, cy + j * hy], umriss));
-  };
-  const seiten = [ // along each side of the frame: start, direction, inward normal, length
-    { p: [r.x0, r.y0], u: [1, 0], n: [0, 1], l: r.x1 - r.x0 }, { p: [r.x1, r.y0], u: [0, 1], n: [-1, 0], l: r.y1 - r.y0 },
-    { p: [r.x1, r.y1], u: [-1, 0], n: [0, -1], l: r.x1 - r.x0 }, { p: [r.x0, r.y1], u: [0, -1], n: [1, 0], l: r.y1 - r.y0 },
-  ];
-  let seite = 0, s = 0.6; // leave the first corner free: often the door
-  const mitteBelegt = [];
-  return moebel.map((m) => {
-    const b = Math.min(m.breite_m, 3), t = Math.min(m.tiefe_m, 2.5);
-    if ((m.art === 'tisch' || m.art === 'teppich') && !mitteBelegt.includes(m.art)) {
-      const [cx, cy] = mitte(umriss);
-      mitteBelegt.push(m.art);
-      if (passt(cx, cy, b, t, 0)) return { ...m, x: cx, y: cy, w: 0, b, t };
-    }
-    while (seite < 4) {
-      const k = seiten[seite];
-      if (s + b <= k.l) {
-        const mx = k.p[0] + k.u[0] * (s + b / 2) + k.n[0] * (t / 2), my = k.p[1] + k.u[1] * (s + b / 2) + k.n[1] * (t / 2);
-        const w = Math.atan2(k.u[1], k.u[0]);
-        s += 0.3;
-        if (passt(mx, my, b, t, w)) { s += b - 0.3 + 0.25; return { ...m, x: mx, y: my, w, b, t }; }
-        continue;
-      }
-      seite++; s = 0.3;
-    }
-    return null; // no room left along the walls
-  }).filter(Boolean);
-}
-
 export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaehle, innen, mitte, abstand }) {
+  const stoffe = new Map(); // a room's own furniture colour (haus.json farben.moebel)
   const ziel = document.getElementById('ziel'), hinweis = document.getElementById('hinweis'), fotoEl = document.getElementById('foto');
   const ui = getComputedStyle(document.documentElement), tok = (n) => new THREE.Color(ui.getPropertyValue(n).trim() || '#888');
   const ton = { moebel: f.wand.clone().lerp(tok('--muted'), 0.35), holz: f.boden(2).clone().lerp(tok('--warn'), 0.25), an: tok('--warn'),
@@ -152,6 +119,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     stand.moebel = stand.fotos = stand.ohneRaum = 0;
     stand.orte = {};
     let geschaetzt = 0, verbunden = 0;
+    const regeln = {};
     for (const e of haus.etagen) {
       const he = antwort.etagen.find((x) => x.id === e.id || norm(x.name) === norm(e.name) || norm(x.id) === norm(e.id));
       if (!he) continue;
@@ -166,17 +134,20 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
         if (!hr) return;
         vergeben.add(hr.id);
         zuRaum.set(hr.id, r);
-        const ms = (hr.moebel || []).map((m) => (m.geraet && !da.has(m.geraet) ? { ...m, geraet: '' } : m));
-        const oben = (m) => m.geraet && /pendel|haenge|kronleuchter|decke|spot|strahler/.test(norm(m.name)); // at the ceiling, no wall's room
-        const gestellt = stellen(r, ms.filter((m) => !oben(m)), innen, mitte);
-        for (const m of gestellt) if (m.geraet) dinge.set(m.geraet, { m, r }); else moebelBauen(gruppe, r, m);
-        for (const m of ms.filter(oben)) { // over the thing its name or `wo` names (the table), else the room's middle
-          const text = norm(m.name + ' ' + (m.wo || '')), unter = gestellt.find((f) => !f.geraet && norm(f.name).length >= 4 && text.includes(norm(f.name)));
-          const [x, y] = unter ? [unter.x, unter.y] : mitte(r.umriss);
-          dinge.set(m.geraet, { m: { ...m, x, y, w: 0 }, r });
-        }
         if (hr.fotos && hr.fotos.length) rahmenBauen(gruppe, r, hr);
       });
+      for (const hr of he.raeume) { // each thing where the server put it, in the plan's room it stands in
+        for (const m0 of hr.moebel || []) {
+          if (typeof m0.x !== 'number') continue;
+          const r = e.raeume.find((q) => q.begehbar && innen([m0.x, m0.y], q.umriss));
+          if (!r) continue;
+          const m = { ...m0, b: m0.breite_m, t: m0.tiefe_m, w: m0.w || 0, ab: m0.ab_m || 0 };
+          const regel = String(m.regel || '').split(' ')[0];
+          regeln[regel] = (regeln[regel] || 0) + 1;
+          if (m.geraet && da.has(m.geraet) && !dinge.has(m.geraet)) dinge.set(m.geraet, { m, r });
+          else if (!m.geraet || !da.has(m.geraet)) moebelBauen(gruppe, r, m);
+        }
+      }
       const imRaum = new Map();
       for (const d of he.geraete) {
         const ding = dinge.get(d.id), r = ding ? ding.r : zuRaum.get(d.raum);
@@ -194,18 +165,20 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
         geraetBauen(gruppe, e, r, { ...d, x: p[0], y: p[1], geschaetzt: geschaetzt1 });
       }
     }
-    erzaehle('geraete', { geraete: stand.geraete.size, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum, verbunden });
+    erzaehle('geraete', { geraete: stand.geraete.size, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum, verbunden, regeln });
     if (stand.ohneRaum) satz(`${stand.ohneRaum} Geräte haben im Plan keinen Raum.`, 5000);
   }
 
   function moebelBauen(gruppe, r, m) {
     const h = Math.max(0.02, Math.min(m.hoehe_m, 2.4)), holz = /tisch|stuhl|regal|kommode|schrank/.test(m.art);
-    const box = new THREE.Mesh(new THREE.BoxGeometry(m.b, h, m.t), material(holz ? ton.holz : ton.moebel, m.vermutet));
-    box.position.set(m.x, r.boden + h / 2 + 0.005, -m.y);
+    const eigen = r.farben && r.farben.moebel;
+    if (eigen && !stoffe.has(eigen)) stoffe.set(eigen, new THREE.Color(eigen));
+    const box = new THREE.Mesh(new THREE.BoxGeometry(m.b, h, m.t), material(eigen && !/tisch|stuhl/.test(m.art) ? stoffe.get(eigen) : holz ? ton.holz : ton.moebel, m.vermutet));
+    box.position.set(m.x, r.boden + m.ab + h / 2 + 0.005, -m.y);
     box.rotation.y = m.w;
     box.add(new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: f.kante, transparent: true, opacity: 0.5 })));
     gruppe.add(box);
-    const sp = etikett(gruppe, m.name + (m.vermutet ? ' (vermutet)' : ''), m.x, m.y, r.boden + h + 0.3);
+    const sp = etikett(gruppe, m.name + (m.vermutet ? ' (vermutet)' : ''), m.x, m.y, Math.min(r.boden + m.ab + h + 0.3, r.decke - 0.15));
     sp.userData.ort = [m.x, m.y];
     stand.orte[m.name] = [m.x, m.y];
     stand.moebel++;
