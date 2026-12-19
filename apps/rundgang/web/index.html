@@ -29,6 +29,17 @@
     border: 2px solid var(--edge); background: var(--line); display: none; pointer-events: none; }
   #stick i { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px;
     border-radius: 50%; background: var(--accent-soft); border: 2px solid var(--accent); }
+  #hinweis { position: fixed; left: 50%; bottom: calc(var(--space-3) + 56px); transform: translateX(-50%); max-width: 86%;
+    background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s); padding: var(--space-2) var(--space-3);
+    font-size: var(--text-s); text-align: center; }
+  #ziel { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); border-color: var(--accent); }
+  #ziel[aria-busy="true"] { background: var(--accent-soft); }
+  #welt::after { content: ""; position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%;
+    background: var(--panel); border: 1px solid var(--muted); opacity: .7; pointer-events: none; }
+  #foto { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center;
+    justify-content: center; gap: var(--space-2); padding: var(--space-3); }
+  #foto[hidden], #hinweis[hidden], #ziel[hidden] { display: none; }
+  #foto img { width: 100%; max-height: 78vh; object-fit: contain; border-radius: var(--radius-s); }
   #fehler { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: var(--space-5); text-align: center; }
 </style>
 </head>
@@ -39,6 +50,10 @@
 <canvas id="karte" width="224" height="300" aria-label="Grundriss mit deinem Standort"></canvas>
 <div id="hilfe">Links wischen: gehen · rechts wischen: umsehen<br>Tastatur: W A S D oder Pfeile, Maus ziehen</div>
 <div id="stick"><i></i></div>
+<button id="ziel" hidden></button>
+<p id="hinweis" role="status" aria-live="polite" hidden></p>
+<div id="foto" hidden role="dialog" aria-label="Foto des Raums"><img alt=""><p></p>
+  <span><button data-weiter>Nächstes Foto</button> <button data-zu>Schließen</button></span></div>
 <div id="fehler"><p></p></div>
 <script type="module" src="rundgang.js"></script>
 </body>

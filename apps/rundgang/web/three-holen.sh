@@ -13,7 +13,8 @@ cat >"$tmp/eingang.js" <<'JS'
 export { Scene, PerspectiveCamera, WebGLRenderer, Color, HemisphereLight, DirectionalLight, Group, Mesh,
   BoxGeometry, ShapeGeometry, Shape, MeshLambertMaterial, MeshBasicMaterial, Sprite, SpriteMaterial,
   CanvasTexture, DoubleSide, SRGBColorSpace, NeutralToneMapping, Vector2, EdgesGeometry, LineSegments,
-  LineBasicMaterial } from 'three';
+  LineBasicMaterial, Raycaster, Vector3, CylinderGeometry, SphereGeometry, TorusGeometry, PlaneGeometry, TextureLoader,
+  AdditiveBlending } from 'three';
 JS
 "$tmp/node_modules/.bin/esbuild" "$tmp/eingang.js" --bundle --format=esm --minify --legal-comments=inline \
   --banner:js="/* three.js $THREE (MIT, three.js authors), the parts rundgang uses, made by web/three-holen.sh */" \

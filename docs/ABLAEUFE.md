@@ -178,3 +178,20 @@ Und ist der Plan kaputt, steht dort „Der Hausplan ist nicht lesbar“, nie ein
 ### A-29 Der Rundgang nur mit Anmeldung
 Wenn jemand die Seite oder den Hausplan ohne die Anmeldung der Box abruft,
 Dann bekommt er nichts davon zu sehen.
+
+### A-30 Im Rundgang stehen die echten Möbel und Geräte
+Wenn Homes zu einem Raum Möbel kennt (aus der Möbel-Probe) und Geräte mit Raum,
+Dann stehen sie als einfache Blöcke und Lampen, Rollos und Lautsprecher in ihrem Raum,
+Und was nur vermutet oder dessen Platz nur geschätzt ist, ist heller gezeichnet und sagt es beim Näherkommen,
+Und hat ein Raum Fotos, hängt an seiner Wand ein kleiner Bilderrahmen, der das Foto groß öffnet.
+
+### A-31 Eine Lampe im Rundgang schalten
+Wenn jemand auf eine Lampe schaut und tippt (oder sie antippt),
+Dann steht dort sofort „schaltet …“, und danach leuchtet sie (in ihrer Farbe) oder ist aus,
+Und geschaltet wird für die angemeldete Person, mit den Regeln von Homes,
+Und geht es nicht, steht dort der Satz von Homes, zum Beispiel „Tore und Türen schaltest du in Homes, dort fragt es vorher nach.“
+
+### A-32 Ohne Homes geht der Rundgang weiter
+Wenn Homes nicht antwortet,
+Dann kann man trotzdem durchs Haus gehen, und oben steht „Geräte gerade nicht erreichbar“,
+Und sobald Homes wieder antwortet, sind die Geräte wieder da.

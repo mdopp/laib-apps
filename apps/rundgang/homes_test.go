@@ -1,0 +1,108 @@
+package main
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+)
+
+// fakeHomes is Homes' /intern/rundgang as the Rundgang asks it: it wants the bearer, and says what it was asked.
+func fakeHomes(t *testing.T, token string) (*httptest.Server, *[]string) {
+	t.Helper()
+	var gefragt []string
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		gefragt = append(gefragt, r.Method+" "+r.URL.String()+" "+string(b))
+		w.Header().Set("Content-Type", "application/json")
+		switch {
+		case r.Header.Get("Authorization") != "Bearer "+token:
+			w.WriteHeader(401)
+		case r.URL.Path == "/intern/rundgang.json":
+			io.WriteString(w, `{"etagen":[{"id":"erdgeschoss","geraete":[{"id":"light.stehlampe","an":true}]}]}`)
+		case strings.Contains(string(b), "cover.garage"):
+			w.WriteHeader(403)
+			io.WriteString(w, `{"satz":"Tore und Türen schaltest du in Homes, dort fragt es vorher nach."}`)
+		case r.URL.Path == "/intern/rundgang/schalten":
+			io.WriteString(w, `{"satz":"Stehlampe: aus","geraet":{"id":"light.stehlampe","an":false}}`)
+		case strings.HasPrefix(r.URL.Path, "/intern/rundgang/foto/"):
+			w.Header().Set("Content-Type", "image/jpeg")
+			io.WriteString(w, "JPEG")
+		}
+	}))
+	t.Cleanup(s.Close)
+	return s, &gefragt
+}
+
+func post(t *testing.T, h http.Handler, path, body string, headers map[string]string) (int, string) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, req)
+	return rec.Code, rec.Body.String()
+}
+
+// Ablauf A-30, A-31: the devices and the photos come from Homes with the Rundgang's key; a tap is
+// switched for the person the login named, never for one the page names; Homes' sentence comes back.
+func TestHomesDevicesAndSwitch(t *testing.T) {
+	s, gefragt := fakeHomes(t, "k")
+	h := handler(geheim, "demo/haus.json", homes{url: s.URL, token: "k", c: s.Client()})
+	if code, body, _ := get(t, h, "/geraete.json", viaCaddy); code != 200 || !strings.Contains(body, `"light.stehlampe"`) {
+		t.Fatalf("geraete.json: %d %s", code, body)
+	}
+	code, body := post(t, h, "/schalten", `{"geraet":"light.stehlampe","person":"mallory"}`, viaCaddy)
+	if code != 200 || !strings.Contains(body, `"an":false`) {
+		t.Fatalf("schalten: %d %s", code, body)
+	}
+	var q map[string]string
+	json.Unmarshal([]byte((*gefragt)[1][strings.Index((*gefragt)[1], "{"):]), &q)
+	if q["person"] != "anna" || q["geraet"] != "light.stehlampe" || len(q) != 2 {
+		t.Errorf("what Homes was asked: %v", *gefragt)
+	}
+	if code, body := post(t, h, "/schalten", `{"geraet":"cover.garage"}`, viaCaddy); code != 403 || !strings.Contains(body, "Tore und Türen") {
+		t.Errorf("refusal: %d %s", code, body)
+	}
+	for _, b := range []string{`{"geraet":"../../intern/x"}`, `kaputt`, `{"geraet":"light.a?x=1"}`} {
+		if code, _ := post(t, h, "/schalten", b, viaCaddy); code != 400 {
+			t.Errorf("%s: %d", b, code)
+		}
+	}
+	if code, body, hdr := get(t, h, "/foto/wohnzimmer/20261219-120000-abcdef", viaCaddy); code != 200 || body != "JPEG" || hdr.Get("Content-Type") != "image/jpeg" {
+		t.Errorf("foto: %d %q", code, body)
+	}
+	req := httptest.NewRequest(http.MethodGet, "/foto/wohnzimmer/20261219-120000-abcdef?klein=1", nil)
+	req.Header.Set(proxyHeader, geheim)
+	h.ServeHTTP(httptest.NewRecorder(), req)
+	for _, p := range []string{"/foto/..%2f..%2fintern/x", "/foto/wohnzimmer/a.b", "/foto/Wohnzimmer/x"} {
+		if code, _, _ := get(t, h, p, viaCaddy); code == 200 {
+			t.Errorf("%s: 200", p)
+		}
+	}
+	if last := (*gefragt)[len(*gefragt)-1]; !strings.HasPrefix(last, "GET /intern/rundgang/foto/wohnzimmer/20261219-120000-abcdef.jpg?klein=1") {
+		t.Errorf("thumbnail asked as %q", last)
+	}
+}
+
+// Ablauf A-32: Homes away, its key wrong, or none set: the walk goes on, the devices say why not
+func TestHomesAway(t *testing.T) {
+	s, _ := fakeHomes(t, "k")
+	weg := httptest.NewServer(http.NotFoundHandler())
+	weg.Close()
+	for name, hs := range map[string]homes{"down": {url: weg.URL, token: "k", c: http.DefaultClient}, "wrong key": {url: s.URL, token: "falsch", c: s.Client()}, "none": {}} {
+		h := handler(geheim, "demo/haus.json", hs)
+		if code, body, _ := get(t, h, "/haus.json", viaCaddy); code != 200 || !strings.Contains(body, "geschosse") {
+			t.Errorf("%s: the plan %d", name, code)
+		}
+		if code, body, _ := get(t, h, "/geraete.json", viaCaddy); code != 503 || !strings.Contains(body, "Geräte gerade nicht erreichbar") {
+			t.Errorf("%s: geraete %d %s", name, code, body)
+		}
+		if code, body := post(t, h, "/schalten", `{"geraet":"light.stehlampe"}`, viaCaddy); code != 503 || !strings.Contains(body, "Geräte gerade nicht erreichbar") {
+			t.Errorf("%s: schalten %d %s", name, code, body)
+		}
+	}
+}

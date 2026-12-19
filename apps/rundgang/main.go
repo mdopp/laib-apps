@@ -1,7 +1,7 @@
 // rundgang: walk through the house in first person, in the browser (laib-apps#37).
 // One page (three.js, embedded: nothing is loaded from elsewhere) and the house's
 // plan as GET haus.json, read from one file (RUNDGANG_HAUS). The source becomes
-// Homes' Hauskarte later: that is one change, in hausLesen.
+// Homes' Hauskarte later: that is one change, in hausLesen. What is in it comes from Homes (homes.go).
 //
 // Everything but /healthz answers only with the proxy secret, which Caddy adds
 // after Authelia's check (ADR 0012 §3): the plan of the house is the family's.
@@ -20,11 +20,12 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"time"
 )
 
 const proxyHeader = "X-Rundgang-Proxy" // the header laib renders for the route's proxySecret
 
-//go:embed web/index.html web/rundgang.js web/three.min.js web/gestaltung.css
+//go:embed web/index.html web/rundgang.js web/dinge.js web/three.min.js web/gestaltung.css
 var web embed.FS
 
 // errKeinHaus: the plan is not there yet (the page says so in German)
@@ -49,7 +50,7 @@ func hausLesen(pfad string) ([]byte, error) {
 	return b, nil
 }
 
-func handler(secret, hausPfad string) http.Handler {
+func handler(secret, hausPfad string, hs homes) http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, "ok")
@@ -81,7 +82,10 @@ func handler(secret, hausPfad string) http.Handler {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(b)
 	}))
-	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
+	mux.HandleFunc("GET /geraete.json", nur(hs.geraete))
+	mux.HandleFunc("POST /schalten", nur(hs.schalten))
+	mux.HandleFunc("GET /foto/{raum}/{id}", nur(hs.foto))
+	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
 		mux.HandleFunc("GET /"+name, nur(func(w http.ResponseWriter, r *http.Request) { datei(w, name, typ) }))
 	}
 	return mux
@@ -120,5 +124,6 @@ func main() {
 		log.Printf("rundgang: Hausplan %s gelesen", pfad)
 	}
 	log.Printf("rundgang listens on %s", addr)
-	log.Fatal(http.ListenAndServe(addr, handler(os.Getenv("PROXY_SECRET"), pfad)))
+	hs := homes{url: os.Getenv("HOMES_URL"), token: os.Getenv("HOMES_TOKEN"), c: &http.Client{Timeout: 8 * time.Second}}
+	log.Fatal(http.ListenAndServe(addr, handler(os.Getenv("PROXY_SECRET"), pfad, hs)))
 }
