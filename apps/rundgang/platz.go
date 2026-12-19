@@ -55,6 +55,9 @@ type planRaum struct {
 	Bereich  string `json:"bereich"`
 	Begehbar *bool  `json:"begehbar"`
 	Aussen   bool   `json:"aussen"`
+	// the room's things as written into the plan (einrichtung.go): drawn exactly so, the rules and the map aside
+	Einrichtung []moebel `json:"einrichtung"`
+	Quelle      string   `json:"einrichtung_quelle"`
 }
 
 // rechteck: centre, angle (of its width's axis), width along, depth across

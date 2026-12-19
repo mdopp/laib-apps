@@ -250,6 +250,21 @@ function laub(THREE, g, x, y, z, r, i) {
   }
 }
 
+// a thing's own colour (haus.json einrichtung `farbe`) on the roles that are its body, per form, each a little lighter
+// or darker (a table's frame under its top, a rug's border); handles, screens, leaves and books keep theirs. null: the
+// role keeps the kind's colour
+const FARBROLLEN = {
+  stuhl: { holz: 0, stoff: 0.06 }, tisch: { holz: 0, holzDunkel: -0.08 }, schreibtisch: { holz: 0, lack: 0 }, couchtisch: { holz: 0, holzDunkel: -0.08 },
+  sofa: { stoff: 0, stoffHell: 0.06, dunkel: -0.08 }, sessel: { stoff: 0, stoffHell: 0.06, dunkel: -0.08 }, bett: { holz: 0, stoff: 0.05 },
+  schrank: { schrank: 0, fuge: -0.15 }, regal: { holz: 0, holzDunkel: -0.1 }, geraet: { metall: 0 }, kamin: { stein: 0, steinHell: 0.1 },
+  heizung: { lack: 0 }, spiegel: { holzDunkel: 0 }, bild: { leinwand: 0 }, teppich: { teppich: 0, teppichRand: -0.06 },
+  pflanze: { topf: 0 }, haenge: { schirm: 0, metall: 0 }, stehlampe: { schirm: 0 }, ding: { ding: 0 },
+};
+export function farbeFuer(form, rolle) {
+  const r = FARBROLLEN[form] || FARBROLLEN.ding;
+  return rolle in r ? r[rolle] : null;
+}
+
 // a plural's last word as one („Esszimmerstühle“ → „Esszimmerstuhl“, „Hängeleuchten“ → „Hängeleuchte“): what each of
 // a group's things is called
 const EINZAHL = [['stühle', 'stuhl'], ['schränke', 'schrank'], ['bänke', 'bank'], ['tische', 'tisch'], ['regale', 'regal'],

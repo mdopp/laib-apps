@@ -222,8 +222,8 @@ func TestOhneKarteWieVorher(t *testing.T) {
 				Raeume     []struct{ Moebel []moebel }
 			}
 		}
-		protokoll(t, func() { json.Unmarshal(p.setzen(antwort(c.karte), nil), &out) })
-		if len(out.Etagen) != 1 || out.Etagen[0].KarteGrund != c.grund || out.Etagen[0].Raeume[0].Moebel[0].AusKarte != c.ausKarte {
+		protokoll(t, func() { json.Unmarshal(p.setzen(antwort(c.karte), nil), &out) }) // the plan furnishes the cellar and the Bad: two floors added
+		if len(out.Etagen) != 3 || out.Etagen[0].KarteGrund != c.grund || out.Etagen[0].Raeume[0].Moebel[0].AusKarte != c.ausKarte {
 			t.Errorf("%s: %+v", c.name, out)
 		}
 	}

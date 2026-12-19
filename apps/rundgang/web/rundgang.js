@@ -10,6 +10,7 @@
 import * as THREE from './three.min.js';
 import { dingeStarten } from './dinge.js';
 import { draufsichtStarten } from './draufsicht.js';
+import { exportStarten } from './export.js';
 
 const AUGE = 1.65; // eye height above the floor one stands on
 const RADIUS = 0.2; // a person, seen from above
@@ -406,6 +407,7 @@ function stoffe() {
       map.repeat.set(flach ? 1 / t : breit / t, flach ? 1 / t : hoch / t);
     }
     const m = new THREE.MeshLambertMaterial({ color: t ? 0xffffff : farbe, map, side: flach ? THREE.DoubleSide : THREE.FrontSide });
+    m.userData.farbe = farbe; // the 3D file takes the colour, not the pattern (export.js)
     schon.set(key, m);
     return m;
   };
@@ -450,6 +452,7 @@ function bauen(haus, f) {
         const s = (s0 + s1) / 2, weg = w.d / 2 + 0.004;
         platte.position.set(w.a[0] + w.u[0] * s + k * w.n[0] * weg, (z0 + z1) / 2, -(w.a[1] + w.u[1] * s + k * w.n[1] * weg));
         platte.rotation.y = Math.atan2(w.u[1], w.u[0]) + (k > 0 ? Math.PI : 0);
+        platte.userData.gltf = { teil: 'wand', wand: w.id };
         gruppe.add(platte);
       }
     }
@@ -460,6 +463,7 @@ function bauen(haus, f) {
       const k = new THREE.Mesh(new THREE.BoxGeometry(b, h, t), m.handlauf);
       k.position.set(w.a[0] + w.u[0] * s, z, -(w.a[1] + w.u[1] * s));
       k.rotation.y = Math.atan2(w.u[1], w.u[0]);
+      k.userData.gltf = { teil: 'wand', wand: w.id };
       gruppe.add(k);
     };
     stab((st.s0 + st.s1) / 2, lang, 0.045, 0.07, st.oben + 0.022);
@@ -472,6 +476,7 @@ function bauen(haus, f) {
     const blatt = new THREE.Mesh(new THREE.BoxGeometry(breite - 0.02, o.oben - o.unten - 0.01, 0.04), stoff(farbe, null, 1, 1));
     blatt.position.set(angel[0] + d[0] * (breite / 2), (o.unten + o.oben) / 2, -(angel[1] + d[1] * (breite / 2)));
     blatt.rotation.y = Math.atan2(d[1], d[0]);
+    blatt.userData.gltf = { teil: 'wand', wand: 'Türblatt' };
     gruppe.add(mitKante(blatt));
     tuerfluegel++;
   };
@@ -504,10 +509,12 @@ function bauen(haus, f) {
     e.raeume.forEach((r, i) => {
       const fa = r.farben || {};
       const bodenStoff = r.begehbar ? (fa.boden ? stoff(fa.boden, fa.boden_art, 1, 1, true) : m.boden[i % 3]) : m.leer;
-      gruppe.add(mitKante(flaecheMesh(r.umriss, bodenStoff, () => r.boden)));
+      // what the 3D file takes (export.js): each mesh tagged with its part and room; the garden, shadows and labels are not
+      const teil = (mesh, was) => { mesh.userData.gltf = { teil: was, raum: i }; return mesh; };
+      gruppe.add(mitKante(teil(flaecheMesh(r.umriss, bodenStoff, () => r.boden), 'boden')));
       if (!r.begehbar) return;
       const deckenStoff = fa.decke ? stoff(fa.decke, fa.decke_art, 1, 1, true) : m.decke;
-      if (!r.offen) for (const st of deckenStuecke(r)) gruppe.add(mitKante(flaecheMesh(st.umriss, deckenStoff, (x, y) => st.hoehe(y), true)));
+      if (!r.offen) for (const st of deckenStuecke(r)) gruppe.add(mitKante(teil(flaecheMesh(st.umriss, deckenStoff, (x, y) => st.hoehe(y), true), 'decke')));
       if (!r.aussen) schatten += raumSchatten(gruppe, e, r);
       const [lx, ly] = mitte(r.umriss);
       const unterDecke = Math.min(...deckenStuecke(r).filter((st) => innen([lx, ly], st.umriss)).map((st) => st.hoehe(ly)), r.decke);
@@ -520,7 +527,9 @@ function bauen(haus, f) {
     for (const t of e.treppen) {
       const ziel = haus.etage(t.ziel), hoch = ziel.boden > e.boden;
       gruppe.add(flaecheMesh(t.umriss, m.decke, () => e.max, true)); // the stairwell closed above: the next floor is not drawn
-      gruppe.add(flaecheMesh(t.umriss, m.treppe, () => (hoch ? e.boden + 0.01 : Math.max(e.min, ziel.boden))));
+      const lauf = flaecheMesh(t.umriss, m.treppe, () => (hoch ? e.boden + 0.01 : Math.max(e.min, ziel.boden)));
+      lauf.userData.gltf = { teil: 'treppe', ziel: t.ziel };
+      gruppe.add(lauf);
       const [lx, ly] = mitte(t.umriss);
       const sp = schild(`Treppe ${hoch ? '↑' : '↓'} ${ziel.name}`, f);
       sp.position.set(lx, e.boden + 1.2, -ly);
@@ -537,6 +546,7 @@ function bauen(haus, f) {
         const v = st.versatz || 0;
         box.position.set(w.a[0] + w.u[0] * s + w.n[0] * v, (st.unten + st.oben) / 2, -(w.a[1] + w.u[1] * s + w.n[1] * v));
         box.rotation.y = Math.atan2(w.u[1], w.u[0]);
+        box.userData.gltf = { teil: 'wand', wand: w.id, glas: !!st.glas };
         gruppe.add(st.glas && !st.rahmen ? box : mitKante(box));
         if (!st.glas) akzente(gruppe, e, w, st);
         if (st.gelaender) gelaender(gruppe, w, st);
@@ -751,6 +761,8 @@ async function los() {
   const dinge = dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaehle, innen, mitte, abstand: abstandZurStrecke });
   // an admin's top view: drag and turn the furniture (draufsicht.js)
   draufsichtStarten({ haus, ich, dinge: window.rundgangDinge, erzaehle, innen });
+  // an admin's „Als 3D-Datei speichern“: the same scene as a glTF file (export.js)
+  exportStarten({ THREE, haus, erzaehle, raumName });
 
   // ---- floors, stairs, rooms ----
   const etagenKnoepfe = document.getElementById('etagen'), treppeKnoepfe = document.getElementById('treppe');

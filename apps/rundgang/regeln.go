@@ -27,6 +27,8 @@ type moebel struct {
 	Umriss   []pt    `json:"umriss,omitempty"`    // an L's outline from the map, metres
 	Form     string  `json:"form,omitempty"`      // the shape the page builds (auswahl.go)
 	Anzahl   int     `json:"anzahl,omitempty"`    // how many its name says, 0 for none
+	Farbe    string  `json:"farbe,omitempty"`     // its own colour (haus.json einrichtung), over its kind's
+	Einricht bool    `json:"einrichtung,omitempty"`
 }
 
 // fest is a place decided before the rules: an admin's, or a footprint on Robert's map

@@ -27,4 +27,10 @@
 #   says; each placed thing turned to face where it faces); the shapes themselves are page script, not counted
 #   (owner 2026-12-19, looking at the real house drawn: crude boxes, two TVs where the photos show none; the cap:
 #   „Ja, anheben“ to what it needs + 1)
-6017 apps
+# 6,179: a room the plan furnishes draws exactly that (einrichtung.go, about 160 lines: the things written into haus.json
+#   by hand from the photos, each in its place, form and colour, no rules, no Robert, no auswahl; Homes' device links
+#   attached to the thing of the same form its words name; an admin's place over one; a furnished room Homes does not
+#   know added); the glTF file is page script, not counted (owner 2026-12-19: the recognised furniture „massiv falsch
+#   und falsch positioniert“, his yes to furnishing the rooms from his photos and to growing the Rundgang; the cap:
+#   what it needs + 1)
+6179 apps

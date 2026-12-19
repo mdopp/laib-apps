@@ -22,7 +22,7 @@
 // The program tells what it does: '[rundgang]' lines `geraete` (with `verbunden`), `homes`, `schalten`, `geschaltet`,
 // `schaltfehler`, `foto`; window.rundgang.dinge for tests.
 
-import { formBauen, einzahl } from './formen.js';
+import { formBauen, einzahl, farbeFuer } from './formen.js';
 
 const TAKT = 4000; // ms between two asks for the devices' state
 const ZEIT = 10000; // ms a tap waits for its answer
@@ -102,10 +102,11 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     buch3: mix(T.muted, T.ink, 0.2), ding: mix(T.muted, T.bg, 0.6),
   };
   const rollenStoffe = new Map(), kanteStoff = new THREE.LineBasicMaterial({ color: mix(T.muted, T.ink, 0.3), transparent: true, opacity: 0.35 });
-  function rolleStoff(rolle, leicht, eigen) {
-    const key = [rolle, leicht, eigen].join('|');
+  function rolleStoff(rolle, leicht, eigen, selbst = null) { // selbst: [colour, lighter by] of the thing's own (einrichtung)
+    const key = [rolle, leicht, eigen, selbst].join('|');
     if (!rollenStoffe.has(key)) {
-      const farbe = rolle === 'schrank' ? (eigen ? new THREE.Color(eigen) : ROLLEN.lack) : ROLLEN[rolle] || ROLLEN.ding;
+      const farbe = selbst ? new THREE.Color(selbst[0]).offsetHSL(0, 0, selbst[1])
+        : rolle === 'schrank' ? (eigen ? new THREE.Color(eigen) : ROLLEN.lack) : ROLLEN[rolle] || ROLLEN.ding;
       const m = new THREE.MeshLambertMaterial({ color: farbe, transparent: leicht, opacity: leicht ? 0.45 : 1, depthWrite: !leicht,
         side: rolle === 'schirm' ? THREE.DoubleSide : THREE.FrontSide, flatShading: rolle === 'blatt' || rolle === 'blatt2' });
       if (rolle === 'glut') m.emissive = farbe.clone().multiplyScalar(0.6);
@@ -130,6 +131,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     const p = new THREE.Mesh(new THREE.PlaneGeometry(b + 0.35, t + 0.35), schattenStoff);
     p.rotation.x = -Math.PI / 2;
     p.position.y = 0.004;
+    p.userData.ohneExport = true;
     return p;
   }
   const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {},
@@ -211,10 +213,10 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
           if (typeof m0.x !== 'number') continue;
           const r = e.raeume.find((q) => q.begehbar && innen([m0.x, m0.y], q.umriss));
           if (!r) continue;
-          const m = { ...m0, b: m0.breite_m, t: m0.tiefe_m, w: m0.w || 0, ab: m0.ab_m || 0 };
+          const m = { ...m0, b: m0.breite_m, t: m0.tiefe_m, w: m0.w || 0, ab: m0.ab_m || 0, bereich: hr.id };
           // the top view's things: one placed once may be dragged (chairs around a table, two pendants: not)
           stand.liste.push({ etage: e.id, raum: hr.id, name: m.name, art: m.art, x: m.x, y: m.y, w: m.w, b: m.b, t: m.t, umriss: m.umriss || null,
-            vonHand: !!m.von_hand, ausKarte: !!m.aus_karte, ziehbar: namen.get(m.name) === 1 && m.art !== 'unbekannt' });
+            vonHand: !!m.von_hand, ausKarte: !!m.aus_karte, einrichtung: !!m.einrichtung, ziehbar: namen.get(m.name) === 1 && m.art !== 'unbekannt' });
           stand.ausKarte += m.aus_karte ? 1 : 0;
           const regel = String(m.regel || '').split(' ')[0];
           regeln[regel] = (regeln[regel] || 0) + 1;
@@ -225,9 +227,16 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       const imRaum = new Map();
       for (const d of he.geraete) {
         const ding = dinge.get(d.id), r = ding ? ding.r : zuRaum.get(d.raum);
-        let p = d.plan_px && rahmen ? rahmen(d.plan_px) : null, geschaetzt1 = !p;
+        // the einrichtung's thing is where the plan says, sure: before Homes' own place of the device
+        let p = ding && ding.m.einrichtung ? [ding.m.x, ding.m.y] : d.plan_px && rahmen ? rahmen(d.plan_px) : null, geschaetzt1 = !p;
         if (!p && ding) p = [ding.m.x, ding.m.y];
-        if (ding) { verbunden++; d.moebel = ding.m.name; Object.assign(d, formVon(ding.m, d), { w: ding.m.w || 0, breite: ding.m.b }); }
+        if (ding) {
+          verbunden++;
+          d.moebel = ding.m.name;
+          Object.assign(d, formVon(ding.m, d), { w: ding.m.w || 0, breite: ding.m.b });
+          // the einrichtung's lamp: its form, its height and its colour while off (a black dome stays black)
+          if (ding.m.einrichtung) Object.assign(d, { form: { haenge: 'haenge', stehlampe: 'steh', tv: 'tv' }[ding.m.form] || d.form, ab: ding.m.ab, aus: ding.m.farbe || null });
+        }
         if (!p && r) {
           const k = imRaum.get(r) || 0, [cx, cy] = mitte(r.umriss), a = k * 2.4;
           imRaum.set(r, k + 1);
@@ -261,12 +270,18 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       box.rotation.y = m.w;
     }
     box.add(new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), kanteStoff));
+    box.userData.gltf = gltfDing(m, r);
     gruppe.add(box);
     const sp = etikett(gruppe, kurz(m.name, m.vermutet ? 'vermutet' : null, unbekannt ? 'Sauger kommt nicht hin' : null), m.x, m.y, Math.min(r.boden + m.ab + h + 0.3, r.decke - 0.15));
     sp.userData.ort = [m.x, m.y];
     stand.orte[m.name] = [m.x, m.y];
     stand.gezeichnet.push({ name: m.name, wort: kurz(m.name), form: 'umriss', raum: r.name, x: m.x, y: m.y, ab: m.ab, sitz: null, oben: h, vermutet: !!m.vermutet });
     stand.moebel++;
+  }
+
+  // what the 3D file says of a thing (export.js): its name, room, Home Assistant's area and device
+  function gltfDing(m, r) {
+    return { teil: 'ding', name: m.name, raum: r.name, form: m.form || 'ding', bereich: m.bereich || null, geraet: m.geraet || null, einrichtung: !!m.einrichtung };
   }
 
   // a thing as its shape (formen.js), turned so its front faces where the server says, its label one word for it
@@ -284,17 +299,21 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     }
     const leicht = !!m.vermutet, eigen = r.farben && r.farben.moebel;
     if (m.art === 'unbekannt' || (m.umriss && m.umriss.length > 2 && form !== 'sofa')) return robertsUmriss(gruppe, r, m, h);
-    const { g, sitz, oben } = formBauen(THREE, { form, name: m.name, b: Math.max(0.05, m.b), t: Math.max(0.02, m.t), h }, (rolle) => rolleStoff(rolle, leicht, eigen),
+    const selbst = (rolle) => (m.farbe && farbeFuer(form, rolle) != null ? [m.farbe, farbeFuer(form, rolle)] : null);
+    const { g, sitz, oben } = formBauen(THREE, { form, name: m.name, b: Math.max(0.05, m.b), t: Math.max(0.02, m.t), h }, (rolle) => rolleStoff(rolle, leicht, eigen, selbst(rolle)),
       { decke: r.decke - boden, lSeite, ab: m.ab, kante: kanteStoff });
     if (m.ab < 0.05 && !['teppich', 'bild', 'spiegel', 'haenge', 'heizung'].includes(form)) g.add(bodenSchatten(m.b, m.t));
     g.position.set(m.x, boden + 0.002, -m.y);
     g.rotation.y = dreh;
+    g.userData.gltf = gltfDing(m, r);
     gruppe.add(g);
-    const wort = einzahl(kurz(m.name)); // each drawn piece is one thing: „Stühle“ placed once is still a „Stuhl“
+    // each drawn piece is one thing: „Stühle“ placed once is still a „Stuhl“; the einrichtung's names as written
+    const wort = m.einrichtung ? kurz(m.name) : einzahl(kurz(m.name));
     const sp = etikett(gruppe, kurz(wort, m.vermutet ? 'vermutet' : null), m.x, m.y, Math.min(boden + oben + 0.3, r.decke - 0.15));
     sp.userData.ort = [m.x, m.y];
     stand.orte[m.name] = [m.x, m.y];
-    stand.gezeichnet.push({ name: m.name, wort, form, raum: r.name, x: m.x, y: m.y, ab: m.ab, sitz, oben, vermutet: leicht });
+    stand.gezeichnet.push({ name: m.name, wort, form, raum: r.name, x: m.x, y: m.y, w: m.w, ab: m.ab, sitz, oben, vermutet: leicht,
+      farbe: m.farbe || null, einrichtung: !!m.einrichtung, vonHand: !!m.von_hand });
     stand.moebel++;
   }
 
@@ -353,7 +372,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       g.add(v.schein);
     };
     if (d.form === 'haenge') { // a cord from the ceiling, a shade, its light below
-      h = Math.max(1.0, decke - d.tief);
+      h = d.ab != null ? Math.min(decke - 0.05, d.ab + 0.1) : Math.max(1.0, decke - d.tief);
       if (decke - h > 0.05) teil(new THREE.CylinderGeometry(0.008, 0.008, decke - h, 6), ton.dunkel, (decke + h) / 2);
       v.kugel = teil(new THREE.CylinderGeometry(0.07, 0.24, 0.18, 20, 1, true), ton.aus, h);
       v.kugel.material.side = THREE.DoubleSide;
@@ -394,6 +413,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       if (d.art === 'heizung') v.kugel.scale.set(5, 3.5, 1);
     }
     g.traverse((o) => { if (o.isMesh) { o.userData.geraet = d.id; getroffen.push(o); } });
+    g.userData.gltf = { teil: 'geraet', name: d.moebel || d.name, raum: r ? r.name : null, geraet: d.id, bereich: d.raum || null, art: d.art };
     v.etikett = etikett(gruppe, '', d.x, d.y, boden + h + 0.45);
     v.etikett.userData.ort = [d.x, d.y];
     gruppe.add(g);
@@ -406,7 +426,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     v.d = { ...v.d, ...d };
     const an = v.d.an, farbe = v.d.farbe ? new THREE.Color(v.d.farbe[0] / 255, v.d.farbe[1] / 255, v.d.farbe[2] / 255) : ton.an;
     if (v.kugel) {
-      v.kugel.material.color.copy(an ? farbe : ton.aus);
+      v.kugel.material.color.copy(an ? farbe : v.d.aus ? new THREE.Color(v.d.aus) : ton.aus);
       v.kugel.material.emissive.copy(an ? farbe : new THREE.Color(0, 0, 0));
     }
     if (v.schein) {

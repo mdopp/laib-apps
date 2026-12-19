@@ -24,7 +24,10 @@
         {"umriss": [[4.6, 4.3], [5.9, 4.3], [5.9, 5.5], [4.6, 5.5]], "von": "keller", "nach": "erdgeschoss", "stufen": 13}
       ],
       "raeume": [
-        {"name": "vorrat", "umriss": [[0.2, 0.2], [3.0, 0.2], [3.0, 7.0], [0.2, 7.0]], "farben": {"wand": "#ece8e1", "wand_art": "ziegel", "boden": "#9c6446", "boden_art": "fliese", "decke": "#e9e7e2", "decke_art": "platten"}},
+        {"name": "vorrat", "umriss": [[0.2, 0.2], [3.0, 0.2], [3.0, 7.0], [0.2, 7.0]], "farben": {"wand": "#ece8e1", "wand_art": "ziegel", "boden": "#9c6446", "boden_art": "fliese", "decke": "#e9e7e2", "decke_art": "platten"}, "einrichtung": [
+          {"name": "Vorratsregal", "form": "regal", "x": 0.43, "y": 3.5, "w": -1.5708, "breite_m": 2.0, "tiefe_m": 0.45, "hoehe_m": 1.9, "farbe": "#9aa0a6"},
+          {"name": "Gefriertruhe", "form": "geraet", "x": 1.6, "y": 6.6, "w": 3.1416, "breite_m": 1.0, "tiefe_m": 0.65, "hoehe_m": 0.85, "farbe": "#f2f2f0"}
+        ], "einrichtung_quelle": "ausgedacht, für die Tests"},
         {"name": "kellerflur", "umriss": [[3.1, 0.2], [6.0, 0.2], [6.0, 4.3], [4.6, 4.3], [4.6, 5.5], [6.0, 5.5], [6.0, 7.0], [3.1, 7.0]], "farben": {"wand": "#ece8e1", "wand_art": "ziegel", "boden": "#9c6446", "boden_art": "fliese", "decke": "#e9e7e2", "decke_art": "platten"}}
       ]
     },
@@ -89,7 +92,17 @@
       "raeume": [
         {"name": "schlafen", "umriss": [[0.2, 0.6], [6.0, 0.6], [6.0, 3.95], [0.2, 3.95]], "decke_abs_m": 4.9, "dachschraege": [{"seite": "vorn", "neigung_grad": 40, "von_y": 0.6, "hoehe_bei_von_y_m": 1.0, "bis_y": 2.15, "hoehe_bei_bis_y_m": 2.3}], "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}},
         {"name": "hohlraum", "umriss": [[0.2, 0.2], [6.0, 0.2], [6.0, 0.55], [0.2, 0.55]], "begehbar": false, "hoehe_max_m": 1.0, "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}},
-        {"name": "bad", "umriss": [[0.2, 4.05], [2.95, 4.05], [2.95, 7.0], [0.2, 7.0]], "boden_m": 2.8, "decke_abs_m": 4.9, "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}},
+        {"name": "bad", "umriss": [[0.2, 4.05], [2.95, 4.05], [2.95, 7.0], [0.2, 7.0]], "boden_m": 2.8, "decke_abs_m": 4.9, "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}, "einrichtung": [
+          {"name": "Badewanne", "form": "ding", "x": 1.0, "y": 4.48, "w": 0, "breite_m": 1.7, "tiefe_m": 0.75, "hoehe_m": 0.6, "farbe": "#f4f4f2"},
+          {"name": "Waschtisch", "form": "schrank", "x": 0.47, "y": 5.7, "w": -1.5708, "breite_m": 0.9, "tiefe_m": 0.5, "hoehe_m": 0.85, "farbe": "#3a5a8a"},
+          {"name": "Spiegel", "form": "spiegel", "x": 0.23, "y": 5.7, "w": -1.5708, "breite_m": 0.8, "tiefe_m": 0.03, "hoehe_m": 0.9, "ab_m": 1.1},
+          {"name": "Bild Strand", "form": "bild", "x": 2.93, "y": 4.7, "w": 1.5708, "breite_m": 0.5, "tiefe_m": 0.03, "hoehe_m": 0.4, "ab_m": 1.4},
+          {"name": "Bild Leuchtturm", "form": "bild", "x": 2.93, "y": 6.4, "w": 1.5708, "breite_m": 0.4, "tiefe_m": 0.03, "hoehe_m": 0.5, "ab_m": 1.4},
+          {"name": "Hängeleuchte", "form": "haenge", "x": 1.5, "y": 6.0, "w": 0, "breite_m": 0.3, "tiefe_m": 0.3, "hoehe_m": 0.3, "ab_m": 1.7, "farbe": "#2a2a2a"},
+          {"name": "Hängeleuchte", "form": "haenge", "x": 1.0, "y": 4.5, "w": 0, "breite_m": 0.3, "tiefe_m": 0.3, "hoehe_m": 0.3, "ab_m": 1.7, "farbe": "#2a2a2a"},
+          {"name": "Handtuchheizkörper", "form": "heizung", "x": 2.4, "y": 6.95, "w": 3.1416, "breite_m": 0.5, "tiefe_m": 0.08, "hoehe_m": 0.9, "ab_m": 0.3},
+          {"name": "Badteppich", "form": "teppich", "x": 1.0, "y": 5.3, "w": 0, "breite_m": 0.9, "tiefe_m": 0.6, "hoehe_m": 0.01, "farbe": "#7aa0c0"}
+        ], "einrichtung_quelle": "ausgedacht, für die Tests"},
         {"name": "flur oben", "umriss": [[3.05, 4.05], [6.0, 4.05], [6.0, 4.3], [4.6, 4.3], [4.6, 6.8], [6.0, 6.8], [6.0, 7.0], [3.05, 7.0]], "decke_abs_m": 4.9, "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}},
         {"name": "balkon", "umriss": [[3.1, 7.2], [6.0, 7.2], [6.0, 8.4], [3.1, 8.4]], "aussen": true}
       ]
