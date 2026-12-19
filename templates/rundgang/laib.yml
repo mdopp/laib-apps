@@ -25,7 +25,8 @@ secrets:
   - name: RUNDGANG_HOMES_TOKEN
 data:
   # the house's plan, haus.json, put there on the box (never in a repo); the app only reads it.
-  # Later the plan comes from Homes' Hauskarte, service to service (laib-apps#37).
+  # Later the plan comes from Homes' Hauskarte, service to service (laib-apps#37). Beside it platz.json:
+  # where an admin put a piece of furniture by hand in the Rundgang's top view (the house's, not a person's).
   - path: ${DATA_DIR}/rundgang
 health:
   http: http://127.0.0.1:18640/healthz

@@ -40,12 +40,25 @@
     justify-content: center; gap: var(--space-2); padding: var(--space-3); }
   #foto[hidden], #hinweis[hidden], #ziel[hidden] { display: none; }
   #foto img { width: 100%; max-height: 78vh; object-fit: contain; border-radius: var(--radius-s); }
+  #stellen { margin-left: auto; margin-right: 124px; }
+  #stellen[hidden], #draufsicht[hidden], [data-hinweis][hidden], [data-zurueck][hidden] { display: none; }
+  #draufsicht { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; gap: var(--space-2);
+    padding: var(--space-2); z-index: 5; }
+  #draufsicht h2 { margin: 0; font-size: var(--text-m); }
+  #draufsicht canvas { flex: 1; min-height: 0; width: 100%; touch-action: none; background: var(--panel); border: 1px solid var(--edge);
+    border-radius: var(--radius-s); }
+  #draufsicht p { margin: 0; font-size: var(--text-s); }
+  #draufsicht [role=status] { min-height: 1.4em; }
+  #draufsicht [role=status][data-art="fehler"] { color: var(--warn); }
+  #draufsicht [data-hinweis] { background: var(--warn-soft); border-radius: var(--radius-s); padding: var(--space-2); }
+  #draufsicht .knoepfe { display: flex; gap: var(--space-2); justify-content: flex-end; }
+  #draufsicht button[disabled] { opacity: .5; }
   #fehler { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: var(--space-5); text-align: center; }
 </style>
 </head>
 <body>
 <div id="welt"></div>
-<div id="oben" class="leiste"><span id="ort">Lädt das Haus …</span></div>
+<div id="oben" class="leiste"><span id="ort">Lädt das Haus …</span><button id="stellen" hidden aria-pressed="false">Möbel stellen</button></div>
 <div id="unten" class="leiste"><span id="etagen" style="display:contents"></span><span id="treppe" style="display:contents"></span></div>
 <canvas id="karte" width="224" height="300" aria-label="Grundriss mit deinem Standort"></canvas>
 <div id="hilfe">Links wischen: gehen · rechts wischen: umsehen<br>Tastatur: W A S D oder Pfeile, Maus ziehen</div>
@@ -54,6 +67,13 @@
 <p id="hinweis" role="status" aria-live="polite" hidden></p>
 <div id="foto" hidden role="dialog" aria-label="Foto des Raums"><img alt=""><p></p>
   <span><button data-weiter>Nächstes Foto</button> <button data-zu>Schließen</button></span></div>
+<div id="draufsicht" hidden role="dialog" aria-label="Möbel stellen, von oben">
+  <h2>Möbel stellen</h2>
+  <p data-hinweis hidden></p>
+  <canvas aria-label="Das Geschoss von oben mit den Möbeln"></canvas>
+  <p role="status" aria-live="polite"></p>
+  <div class="knoepfe"><button data-zurueck hidden>Zurücksetzen</button><button data-fertig>Fertig</button></div>
+</div>
 <div id="fehler"><p></p></div>
 <script type="module" src="rundgang.js"></script>
 </body>

@@ -83,11 +83,28 @@ func (h homes) geraete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if res.StatusCode == http.StatusOK {
-		b = h.platz.setzen(b)
+		b = h.platz.setzen(b, map[string]any{"darf_stellen": istAdmin(r)})
 	}
 	w.Header().Set("Content-Type", res.Header.Get("Content-Type"))
 	w.WriteHeader(res.StatusCode)
 	w.Write(b)
+}
+
+// karte: the picture of the robot's map floor etage's plan lies on, as Homes keeps it (for platz.go)
+func (h homes) karte(etage string) ([]byte, string, error) {
+	if !nameRE.MatchString(etage) {
+		return nil, "", errors.New("kein Name einer Etage")
+	}
+	res, err := h.holen("GET", "/intern/rundgang/karte/"+etage, nil)
+	if err != nil {
+		return nil, "", err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, "", errors.New(res.Status)
+	}
+	b, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+	return b, res.Header.Get("Content-Type"), err
 }
 
 // schalten: one device, for the person signed in.

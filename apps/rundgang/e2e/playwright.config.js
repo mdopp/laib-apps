@@ -4,6 +4,8 @@
 const { defineConfig, devices } = require('@playwright/test');
 
 const port = 18641, homes = 18642;
+// an admin's places (eigen.go), a new file for each run
+const platz = require('path').join(require('os').tmpdir(), `rundgang-e2e-platz-${Date.now()}.json`);
 module.exports = defineConfig({
   testDir: '.',
   workers: 1,
@@ -24,7 +26,7 @@ module.exports = defineConfig({
     url: `http://127.0.0.1:${homes}/fake/stand`,
     reuseExistingServer: !process.env.CI,
   }, {
-    command: `cd .. && LISTEN=127.0.0.1:${port} PROXY_SECRET=e2e RUNDGANG_HAUS=\${RUNDGANG_HAUS:-demo/haus.json} HOMES_URL=http://127.0.0.1:${homes} HOMES_TOKEN=e2e-homes go run .`,
+    command: `cd .. && LISTEN=127.0.0.1:${port} PROXY_SECRET=e2e RUNDGANG_HAUS=\${RUNDGANG_HAUS:-demo/haus.json} RUNDGANG_PLATZ=${platz} HOMES_URL=http://127.0.0.1:${homes} HOMES_TOKEN=e2e-homes go run .`,
     url: `http://127.0.0.1:${port}/healthz`,
     timeout: 180_000,
     reuseExistingServer: !process.env.CI,

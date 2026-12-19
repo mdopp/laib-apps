@@ -214,3 +214,29 @@ Dann steht man auf dem Balkon unter freiem Himmel hinter einem Geländer, das ei
 Und durch den offenen Flügel einer Schiebetür geht man hinaus, an ihrer festen Hälfte nicht,
 Und eine Glaswand ist durchsichtig bis unter die Decke,
 Und Wände, Boden und Decke tragen die Farben und das Muster (Stein, Holz, Fliesen) aus dem Plan.
+
+### A-36 Wo der Sauger nie hinkommt, steht ein Möbel
+Wenn der Grundriss eines Geschosses in der Hauskarte auf Roberts Karte liegt und der Hausplan weiß, wo dieser Grundriss liegt,
+Dann findet der Rundgang auf Roberts Karte, wo er in einem Raum nie hinkommt: ein L, ein langes Stück an der Wand, ein Rechteck, eine Wolke aus Tisch- und Stuhlbeinen,
+Und ein schmaler Streifen an der Wand ist die Wand, ein einzelner Fleck ist Rauschen, und ein Raum, in dem er kaum war, bleibt bei den Regeln,
+Und eine Karte, die der Sauger seitdem neu gezeichnet hat, wird nicht benutzt.
+
+### A-37 Ein Möbel nimmt seinen Umriss aus Roberts Karte
+Wenn ein Fleck auf Roberts Karte zu einem erkannten Ding passt (das Sofa zum L, der Schrank zum langen Stück an der Wand, der Esstisch zu den Beinen),
+Dann steht das Ding genau dort, so gedreht und so groß wie der Fleck (der Tisch in seiner eigenen Größe), ein L-Sofa als L,
+Und was sich nach ihm richtet (die Lampe über dem Tisch, das Bild über dem Sofa), steht bei ihm, Türschwenk und Wege bleiben frei,
+Und ein großer Fleck, zu dem nichts passt, steht als „Unbekanntes Möbelstück“ da, ein kleiner nicht,
+Und jede Entscheidung steht im Protokoll.
+
+### A-38 Ohne Ausrichtung bleibt alles, wie es war
+Wenn ein Geschoss keinen Grundriss auf Roberts Karte hat, der Hausplan nicht weiß, wo er liegt, oder die Karte nicht lesbar ist,
+Dann stehen die Möbel genau wie vorher nach den Regeln,
+Und ein Admin liest in der Draufsicht „Lege den Grundriss in der Hauskarte auf Roberts Karte, dann stehen die Möbel genauer.“ (oder warum es sonst nicht geht).
+
+### A-39 Ein Admin verschiebt ein Möbel
+Wenn ein Admin im Rundgang „Möbel stellen“ tippt,
+Dann sieht er das Geschoss von oben, tippt ein Möbel an, zieht es an seinen Platz und dreht es am Griff (oder mit zwei Fingern),
+Und beim Loslassen steht sofort „Speichert …“, danach „Gespeichert“ oder in einfachen Worten, warum nicht,
+Und das Möbel bleibt dort, auch nach einer neuen Erkennung, die es gleich nennt, vor Roberts Karte und den Regeln,
+Und „Zurücksetzen“ gibt es Roberts Karte und den Regeln zurück,
+Und wer kein Admin ist, sieht den Knopf nicht und darf nichts speichern.

@@ -9,6 +9,7 @@
 // window.rundgang is the hook for tests.
 import * as THREE from './three.min.js';
 import { dingeStarten } from './dinge.js';
+import { draufsichtStarten } from './draufsicht.js';
 
 const AUGE = 1.65; // eye height above the floor one stands on
 const RADIUS = 0.2; // a person, seen from above
@@ -601,6 +602,8 @@ async function los() {
   Object.assign(ich, { x: sx, y: sy, blick: weitesterBlick(erd, haus, [sx, sy]) });
   // what is in the house: Homes' devices, furniture and photos (dinge.js)
   const dinge = dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaehle, innen, mitte, abstand: abstandZurStrecke });
+  // an admin's top view: drag and turn the furniture (draufsicht.js)
+  draufsichtStarten({ haus, ich, dinge: window.rundgangDinge, erzaehle, innen });
 
   // ---- floors, stairs, rooms ----
   const etagenKnoepfe = document.getElementById('etagen'), treppeKnoepfe = document.getElementById('treppe');

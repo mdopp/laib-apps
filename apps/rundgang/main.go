@@ -20,12 +20,13 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"time"
 )
 
 const proxyHeader = "X-Rundgang-Proxy" // the header laib renders for the route's proxySecret
 
-//go:embed web/index.html web/rundgang.js web/dinge.js web/three.min.js web/gestaltung.css
+//go:embed web/index.html web/rundgang.js web/dinge.js web/draufsicht.js web/three.min.js web/gestaltung.css
 var web embed.FS
 
 // errKeinHaus: the plan is not there yet (the page says so in German)
@@ -51,6 +52,10 @@ func hausLesen(pfad string) ([]byte, error) {
 }
 
 func handler(secret, hausPfad string, hs homes) http.Handler {
+	var eigen *eigene
+	if hs.platz != nil {
+		eigen = hs.platz.eigen
+	}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, "ok")
@@ -85,7 +90,14 @@ func handler(secret, hausPfad string, hs homes) http.Handler {
 	mux.HandleFunc("GET /geraete.json", nur(hs.geraete))
 	mux.HandleFunc("POST /schalten", nur(hs.schalten))
 	mux.HandleFunc("GET /foto/{raum}/{id}", nur(hs.foto))
-	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
+	mux.HandleFunc("POST /platz", nur(func(w http.ResponseWriter, r *http.Request) {
+		if eigen == nil || eigen.pfad == "" {
+			satzAntwort(w, http.StatusServiceUnavailable, "Hier lässt sich nichts verschieben.")
+			return
+		}
+		eigen.platzSetzen(w, r)
+	}))
+	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "draufsicht.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
 		mux.HandleFunc("GET /"+name, nur(func(w http.ResponseWriter, r *http.Request) { datei(w, name, typ) }))
 	}
 	return mux
@@ -124,7 +136,11 @@ func main() {
 		log.Printf("rundgang: Hausplan %s gelesen", pfad)
 	}
 	log.Printf("rundgang listens on %s", addr)
-	hs := homes{url: os.Getenv("HOMES_URL"), token: os.Getenv("HOMES_TOKEN"), c: &http.Client{Timeout: 8 * time.Second},
-		platz: &platzer{haus: pfad}}
+	platzPfad := os.Getenv("RUNDGANG_PLATZ") // an admin's places; beside the plan unless named
+	if platzPfad == "" && pfad != "" {
+		platzPfad = filepath.Join(filepath.Dir(pfad), "platz.json")
+	}
+	hs := homes{url: os.Getenv("HOMES_URL"), token: os.Getenv("HOMES_TOKEN"), c: &http.Client{Timeout: 8 * time.Second}}
+	hs.platz = &platzer{haus: pfad, eigen: &eigene{pfad: platzPfad}, karteHole: hs.karte}
 	log.Fatal(http.ListenAndServe(addr, handler(os.Getenv("PROXY_SECRET"), pfad, hs)))
 }

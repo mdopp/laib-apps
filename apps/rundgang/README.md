@@ -27,6 +27,31 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   nothing else fits, and the log says so). Sizes are clamped per kind (a pass with the household model was tried on a real house and placed
   no better; it is not here). Each thing is one line `[rundgang] {"t","ereignis":"platz","raum",
   "ding","regel"|"weg","grund","x","y"}` in the service's log: which rule placed it, or why not.
+- `karte.go`, `flecken.go`: Robert's map (owner 2026-12-19: where the robot never gets stands something big). Where a
+  floor's plan picture is aligned on a robot's map in Homes, Homes' answer names it (the floor's `karte`: the picture's
+  type and time, Homes' alignment) and serves the picture it keeps (`GET /intern/rundgang/karte/<floor>`, deebot-client's
+  SVG with its palette PNG, or a PNG). A point in metres goes to the robot's pixel by the plan's `grundriss` (metres →
+  Homes' plan pixels), the plan's width and Homes' alignment. Per room, on a 5 cm grid: what the robot did not clean
+  (anything but floor #badaff and carpet #1a81ed), minus the band within 10 cm of a traced wall or a stair, opened once
+  (noise goes), falls into blobs; one under 0.15 m² is noise or a leg, one thin along a wall is the wall, one over half
+  the room means a closed door (and a room cleaned less than 40 % is not judged). A blob is an `L` (an empty corner of a
+  fifth of its rectangle), `lang` (40–75 cm deep, along a wall) or `rechteck`; four and more legs together are a table
+  with its chairs. Each blob takes the thing of the room it fits best: its kind (sofa ↔ L or rectangle, cupboard ↔ long,
+  table ↔ legs or a low rectangle, bed ↔ 1.8–2.4 m by 0.8–2.1 m), its size (each side within 0.55–1.8 times), a little how
+  far the rules alone would have put it; the thing stands there, turned and sized as the blob (a table keeps its size,
+  across its legs' patch), an L as an L (`umriss`), `aus_karte: true`. A blob over 0.5 m² nothing fits is „Unbekanntes
+  Möbelstück“, drawn neutral. A floor without that (no alignment in Homes, no `grundriss` in the plan, a map drawn anew
+  since the alignment, one that does not read): exactly the rules' places, and the floor's `karte_grund` (`ausrichten`,
+  `plan`, `lesen`) says why. Lines `[rundgang] {"ereignis":"karte"}` (each blob, kept or why not; each room's share
+  cleaned) and `{"ereignis":"zuordnung"}` (each match with its cost, each blob left and why).
+- `eigen.go`, `web/draufsicht.js`: an admin places by hand (owner 2026-12-19). Admin is the box's login: `Remote-Groups`
+  naming `admins` (Authelia's header, copied by Caddy to every route, trusted only with the proxy secret, as Homes reads
+  it); `geraete.json` says `darf_stellen`. „Möbel stellen“ opens the floor from above: tap a thing, drag it, turn it at
+  its handle or with two fingers; letting go saves (`POST platz {etage, raum, ding, x, y, w, b, t, umriss?}`, an admin
+  only, else 403 „Möbel verschieben dürfen nur Admins.“), „Zurücksetzen“ (`{…, zuruecksetzen: true}`) gives it back.
+  Kept in `RUNDGANG_PLATZ` (`/data/platz.json` beside the plan) by floor, room and the thing's name, so a new recognition
+  that names it the same keeps it; applied first: an admin's place, then Robert's map, then the rules. A blob under an
+  admin's thing is his. A thing placed several times (chairs) or nobody named is not dragged.
 - `web/dinge.js`: the furniture as calm blocks where `platz.go` put them (the room's `farben.moebel`), the devices
   as things (a lamp glows in its colour when on, a blind open or shut, a speaker that plays), a small frame
   with the room's photo on its longest wall; what Homes only guesses (`vermutet`) or where the place is only
@@ -50,6 +75,8 @@ the left thumb to walk and the right one to look around, on a computer with W A 
 - `demo/haus.json`: a made-up small house in the plan's shape, for the tests; `e2e/homes-fake.js` a made-up
   Homes beside it. The real plan of a
   house never goes into this repo.
+- `e2e/karte-erdgeschoss.svg`: a made-up Robert under the demo's Erdgeschoss (an L sofa, a cupboard, a coffee table, a
+  block, a table's legs), written by `UPDATE=1 go test -run TestDemoKarteDatei`; the made-up Homes serves it.
 - Tests: `go test ./...`; in a browser on a phone viewport: `cd e2e && npm ci && npx playwright
   install chromium && npx playwright test`.
 - Image: `ghcr.io/mdopp/rundgang`, built by CI on every push to main. Template:

@@ -13,6 +13,9 @@
 //   „vor dem Sofa“, „um den Tisch herum“ and the plan's windows, doors and Kamin; each thing's `regel` says
 //   how), its lower edge at `ab_m` (a picture on the wall, a lamp under the ceiling); what no person confirmed
 //   in Homes is `vermutet`, lighter;
+// - a thing whose footprint is Robert's (`aus_karte`, platz.go/flecken.go: where the robot never gets) stands as the
+//   map shows it, an L sofa as an L (`umriss`); a big footprint nobody named is „Unbekanntes Möbelstück“, neutral;
+//   what an admin placed (`von_hand`, the top view, draufsicht.js) stands where he put it;
 // - a device Homes linked to a thing of the photos (the thing's `geraet`, owner 2026-12-19): the thing's
 //   shape and place (a pendant over the table, at the ceiling; a TV on its wall), unless Homes placed the
 //   device exactly; the thing itself is not drawn twice.
@@ -83,7 +86,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
   const ui = getComputedStyle(document.documentElement), tok = (n) => new THREE.Color(ui.getPropertyValue(n).trim() || '#888');
   const ton = { moebel: f.wand.clone().lerp(tok('--muted'), 0.35), holz: f.boden(2).clone().lerp(tok('--warn'), 0.25), an: tok('--warn'),
     aus: tok('--muted'), dunkel: tok('--ink'), rahmen: tok('--accent') };
-  const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {} };
+  const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {},
+    liste: [], darfStellen: false, kartenGrund: {}, ausKarte: 0 };
   const getroffen = []; // meshes a tap can hit: device and photo frames
   let gruppen = new Map(), bekannt = '';
 
@@ -127,8 +131,11 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     gruppen = new Map();
     getroffen.length = 0;
     stand.geraete.clear();
-    stand.moebel = stand.fotos = stand.ohneRaum = 0;
+    stand.moebel = stand.fotos = stand.ohneRaum = stand.ausKarte = 0;
     stand.orte = {};
+    stand.liste = [];
+    stand.darfStellen = !!antwort.darf_stellen;
+    stand.kartenGrund = {};
     let geschaetzt = 0, verbunden = 0;
     const regeln = {};
     for (const e of haus.etagen) {
@@ -138,6 +145,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
       e.gruppe.add(gruppe);
       gruppen.set(e.id, gruppe);
       const rahmen = rahmenVon(e.roh.grundriss);
+      stand.kartenGrund[e.id] = he.karte_grund || '';
       const vergeben = new Set(), zuRaum = new Map(), dinge = new Map(); // a device's id → the thing it is, placed
       const da = new Set(he.geraete.map((d) => d.id));
       e.raeume.forEach((r, i) => {
@@ -148,11 +156,17 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
         if (hr.fotos && hr.fotos.length) rahmenBauen(gruppe, r, hr);
       });
       for (const hr of he.raeume) { // each thing where the server put it, in the plan's room it stands in
+        const namen = new Map();
+        for (const m0 of hr.moebel || []) namen.set(m0.name, (namen.get(m0.name) || 0) + 1);
         for (const m0 of hr.moebel || []) {
           if (typeof m0.x !== 'number') continue;
           const r = e.raeume.find((q) => q.begehbar && innen([m0.x, m0.y], q.umriss));
           if (!r) continue;
           const m = { ...m0, b: m0.breite_m, t: m0.tiefe_m, w: m0.w || 0, ab: m0.ab_m || 0 };
+          // the top view's things: one placed once may be dragged (chairs around a table, two pendants: not)
+          stand.liste.push({ etage: e.id, raum: hr.id, name: m.name, art: m.art, x: m.x, y: m.y, w: m.w, b: m.b, t: m.t, umriss: m.umriss || null,
+            vonHand: !!m.von_hand, ausKarte: !!m.aus_karte, ziehbar: namen.get(m.name) === 1 && m.art !== 'unbekannt' });
+          stand.ausKarte += m.aus_karte ? 1 : 0;
           const regel = String(m.regel || '').split(' ')[0];
           regeln[regel] = (regeln[regel] || 0) + 1;
           if (m.geraet && da.has(m.geraet) && !dinge.has(m.geraet)) dinge.set(m.geraet, { m, r });
@@ -176,7 +190,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
         geraetBauen(gruppe, e, r, { ...d, x: p[0], y: p[1], geschaetzt: geschaetzt1 });
       }
     }
-    erzaehle('geraete', { geraete: stand.geraete.size, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum, verbunden, regeln });
+    erzaehle('geraete', { geraete: stand.geraete.size, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum, verbunden, regeln,
+      ausKarte: stand.ausKarte, vonHand: stand.liste.filter((m) => m.vonHand).length, darfStellen: stand.darfStellen });
     if (stand.ohneRaum) satz(`${stand.ohneRaum} Geräte haben im Plan keinen Raum.`, 5000);
   }
 
@@ -184,12 +199,22 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     const h = Math.max(0.02, Math.min(m.hoehe_m, 2.4)), holz = /tisch|stuhl|regal|kommode|schrank/.test(m.art);
     const eigen = r.farben && r.farben.moebel;
     if (eigen && !stoffe.has(eigen)) stoffe.set(eigen, new THREE.Color(eigen));
-    const box = new THREE.Mesh(new THREE.BoxGeometry(m.b, h, m.t), material(eigen && !/tisch|stuhl/.test(m.art) ? stoffe.get(eigen) : holz ? ton.holz : ton.moebel, m.vermutet));
-    box.position.set(m.x, r.boden + m.ab + h / 2 + 0.005, -m.y);
-    box.rotation.y = m.w;
+    const unbekannt = m.art === 'unbekannt', farbe = unbekannt ? ton.aus : eigen && !/tisch|stuhl/.test(m.art) ? stoffe.get(eigen) : holz ? ton.holz : ton.moebel;
+    let box;
+    if (m.umriss && m.umriss.length > 2) { // Robert's outline (an L), standing up from the floor
+      const form = new THREE.Shape(m.umriss.map(([x, y]) => new THREE.Vector2(x - m.x, y - m.y)));
+      const geo = new THREE.ExtrudeGeometry(form, { depth: h, bevelEnabled: false });
+      geo.rotateX(-Math.PI / 2);
+      box = new THREE.Mesh(geo, material(farbe, m.vermutet || unbekannt));
+      box.position.set(m.x, r.boden + m.ab + 0.005, -m.y);
+    } else {
+      box = new THREE.Mesh(new THREE.BoxGeometry(m.b, h, m.t), material(farbe, m.vermutet || unbekannt));
+      box.position.set(m.x, r.boden + m.ab + h / 2 + 0.005, -m.y);
+      box.rotation.y = m.w;
+    }
     box.add(new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: f.kante, transparent: true, opacity: 0.5 })));
     gruppe.add(box);
-    const sp = etikett(gruppe, kurz(m.name, m.vermutet ? 'vermutet' : null), m.x, m.y, Math.min(r.boden + m.ab + h + 0.3, r.decke - 0.15));
+    const sp = etikett(gruppe, kurz(m.name, m.vermutet ? 'vermutet' : null, unbekannt ? 'Sauger kommt nicht hin' : null), m.x, m.y, Math.min(r.boden + m.ab + h + 0.3, r.decke - 0.15));
     sp.userData.ort = [m.x, m.y];
     stand.orte[m.name] = [m.x, m.y];
     stand.moebel++;
@@ -416,8 +441,10 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
   }
   fotoEl.querySelector('[data-zu]').addEventListener('click', () => { fotoEl.hidden = true; });
 
-  holen();
-  setInterval(holen, TAKT);
+  let laufend = null;
+  const neuHolen = () => (laufend = laufend || holen().finally(() => { laufend = null; }));
+  neuHolen();
+  setInterval(neuHolen, TAKT);
 
   window.rundgangDinge = {
     get erreichbar() { return stand.erreichbar; },
@@ -431,6 +458,12 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     get moebel() { return stand.moebel; },
     get orte() { return stand.orte; },
     get fotos() { return stand.fotos; },
+    // for the top view (draufsicht.js): the things as placed, whether the person may place them, why a floor's are
+    // not from Robert's map; holen asks again (after a place was saved)
+    get liste() { return stand.liste; },
+    get darfStellen() { return stand.darfStellen; },
+    get kartenGrund() { return stand.kartenGrund; },
+    holen: neuHolen,
     get gezielt() { return gezielt; },
     // the labels to be seen now (one at most), and their words
     get etiketten() { return gezeigt && gezeigt.material.opacity > 0 ? [gezeigt.userData.text ?? gezeigt.userData.wort] : []; },
