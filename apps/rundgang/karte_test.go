@@ -10,6 +10,7 @@ import (
 	"image/png"
 	"math"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -147,8 +148,15 @@ func TestDemoKarteDatei(t *testing.T) {
 		}
 	}
 	got, err := os.ReadFile("e2e/karte-erdgeschoss.svg")
-	if err != nil || !bytes.Equal(got, want) {
-		t.Errorf("e2e/karte-erdgeschoss.svg is not the demo's map (UPDATE=1 go test -run TestDemoKarteDatei): %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// the same pixels: Go's PNG encoder compresses differently from one version to the next
+	g := demoGeschoss(t, "erdgeschoss")
+	a, errA := karteLesen(got, "image/svg+xml", demoAusrichtung, g.Grundriss, 800)
+	b, errB := karteLesen(want, "image/svg+xml", demoAusrichtung, g.Grundriss, 800)
+	if errA != nil || errB != nil || a.w != b.w || a.h != b.h || !slices.Equal(a.frei, b.frei) {
+		t.Errorf("e2e/karte-erdgeschoss.svg is not the demo's map (UPDATE=1 go test -run TestDemoKarteDatei): %v %v", errA, errB)
 	}
 }
 
