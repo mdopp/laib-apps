@@ -2,14 +2,12 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"math"
-	"net/http"
-	"net/http/httptest"
 	"os"
+	"slices"
 	"strings"
-	"sync/atomic"
 	"testing"
-	"time"
 )
 
 // the demo house's floor by id
@@ -44,10 +42,10 @@ func demoRaum(t *testing.T, id string) *raum {
 	return neuerRaum(g, teile, g.Raeume)
 }
 
-func stellen1(t *testing.T, raumID string, ms []moebel, raete map[int]rat) ([]moebel, []eintrag, *raum) {
+func stellen1(t *testing.T, raumID string, ms []moebel) ([]moebel, []eintrag, *raum) {
 	t.Helper()
 	r := demoRaum(t, raumID)
-	out, log := r.stellen(raumID, ms, raete)
+	out, log := r.stellen(raumID, ms)
 	pruefeFrei(t, r, out)
 	return out, log, r
 }
@@ -123,7 +121,7 @@ func TestPlanAnker(t *testing.T) {
 		{Name: "Heizkörper", Art: "ding", Breite: 1.2, Tiefe: 0.1, Hoehe: 0.5, Wo: "unter dem Fenster"},
 		{Name: "Bild", Art: "ding", Breite: 0.8, Tiefe: 0.03, Hoehe: 0.6, Wo: "neben der Tür"},
 		{Name: "Fenster", Art: "ding", Breite: 1.6, Tiefe: 0.1, Hoehe: 1.6, Wo: "vorne"},
-	}, nil)
+	})
 	h := finde(out, "Heizkörper")
 	if len(h) != 1 || math.Abs(h[0].X-2.0) > 0.3 || h[0].Y > 0.35 {
 		t.Fatalf("radiator not under the window (x 2.0 at the front wall): %+v", h)
@@ -135,7 +133,7 @@ func TestPlanAnker(t *testing.T) {
 		t.Errorf("a window as furniture must be left to the plan: %+v", log)
 	}
 	_ = r
-	k, _, rk := stellen1(t, "küche", []moebel{{Name: "Holzkorb", Art: "ding", Breite: 0.4, Tiefe: 0.4, Hoehe: 0.4, Wo: "neben dem Kamin"}}, nil)
+	k, _, rk := stellen1(t, "küche", []moebel{{Name: "Holzkorb", Art: "ding", Breite: 0.4, Tiefe: 0.4, Hoehe: 0.4, Wo: "neben dem Kamin"}})
 	if len(k) != 1 || rk.kamin == nil || dist(pt{k[0].X, k[0].Y}, rk.kamin.c) > 1.0 {
 		t.Errorf("the basket is not at the Kamin: %+v", k)
 	}
@@ -150,7 +148,7 @@ func TestRelativ(t *testing.T) {
 		{Name: "Couchtisch", Art: "tisch", Breite: 0.9, Tiefe: 0.5, Hoehe: 0.4, Wo: "vor dem Sofa"},
 		{Name: "Hängeleuchte", Art: "lampe", Breite: 0.4, Tiefe: 0.4, Hoehe: 0.4, Wo: "über dem Tisch"},
 		{Name: "Teppich", Art: "teppich", Breite: 2.4, Tiefe: 1.7, Hoehe: 0.01, Wo: "unter dem Tisch"},
-	}, nil)
+	})
 	tisch, sofa := finde(out, "Tisch")[0], finde(out, "Sofa")[0]
 	if st := finde(out, "Stühle"); len(st) < 4 {
 		t.Errorf("chairs around the table: %d, want 4 or more (%+v)", len(st), log)
@@ -180,102 +178,64 @@ func TestRelativ(t *testing.T) {
 
 // Ablauf A-34: many things along the walls of a small room: never in a door's swing, never on each other
 func TestTuerBleibtFrei(t *testing.T) {
-	var ms []moebel
-	for i := range 12 {
-		ms = append(ms, moebel{Name: "Kiste " + string(rune('A'+i)), Art: "ding", Breite: 0.6, Tiefe: 0.4, Hoehe: 0.8})
-	}
-	out, log, r := stellen1(t, "küche", ms, nil)
-	if len(out) < 5 {
-		t.Errorf("only %d of 12 boxes placed", len(out))
-	}
-	weg := 0
-	for _, e := range log {
-		if e.Weg != "" {
-			weg++
+	// small boxes: many find a wall; big ones: few, because the walk between the three doors stays
+	for _, f := range []struct {
+		b, t float64
+		mind int
+	}{{0.6, 0.4, 5}, {1.0, 0.9, 1}} {
+		var ms []moebel
+		for i := range 12 {
+			ms = append(ms, moebel{Name: "Kiste " + string(rune('A'+i)), Art: "ding", Breite: f.b, Tiefe: f.t, Hoehe: 0.8})
 		}
-	}
-	if weg+len(out) != 12 {
-		t.Errorf("each thing a line: %d placed, %d left out", len(out), weg)
-	}
-	tueren := 0
-	for _, s := range r.sperren {
-		if s.was == "Tür" {
-			tueren++
+		out, log, r := stellen1(t, "küche", ms)
+		if len(out) < f.mind {
+			t.Errorf("%.1f×%.1f: only %d of 12 boxes placed", f.b, f.t, len(out))
 		}
-	}
-	if tueren < 3 {
-		t.Errorf("the kitchen's three doors (one sliding) keep their space: %d", tueren)
-	}
-}
-
-// Ablauf A-34: the household model's word is taken where it passes the rules, else the rules' place, said why
-func TestModellRat(t *testing.T) {
-	ms := []moebel{{Name: "Regal", Art: "regal", Breite: 0.9, Tiefe: 0.35, Hoehe: 1.8, Wo: "rechts im Hintergrund"},
-		{Name: "Kommode", Art: "kommode", Breite: 1.0, Tiefe: 0.45, Hoehe: 0.9, Wo: "links"}}
-	r := demoRaum(t, "wohnzimmer")
-	wand := -1
-	for i, k := range r.kanten {
-		if k.l > 5 && k.n[1] < 0 { // the long back wall, its inward normal to the front
-			wand = i
-		}
-	}
-	raete := map[int]rat{0: {Nr: 1, Wand: r.wandName(wand), Bei: 1.0}, 1: {Nr: 2, Wand: "Z", Bei: 1}}
-	out, log := r.stellen("wohnzimmer", ms, raete)
-	zeile := func(n string) eintrag {
+		weg := 0
 		for _, e := range log {
-			if e.Ding == n {
-				return e
+			if e.Weg != "" {
+				weg++
 			}
 		}
-		return eintrag{}
-	}
-	if !strings.HasPrefix(zeile("Regal").Regel, "modell: Wand") || math.Abs(finde(out, "Regal")[0].Y-(3.95-0.195)) > 0.05 {
-		t.Errorf("the model's wall not taken: %+v %+v", zeile("Regal"), finde(out, "Regal"))
-	}
-	if k := zeile("Kommode"); strings.HasPrefix(k.Regel, "modell") || !strings.Contains(k.Grund, "passt nicht") || len(finde(out, "Kommode")) != 1 {
-		t.Errorf("an impossible wall must fall back to the rules, said why: %+v", k)
+		if weg+len(out) != 12 {
+			t.Errorf("each thing a line: %d placed, %d left out", len(out), weg)
+		}
+		if n := len(slices.DeleteFunc(slices.Clone(r.sperren), func(s sperre) bool { return s.was != "Tür" })); n < 3 {
+			t.Errorf("the kitchen's three doors (one sliding) keep their space: %d", n)
+		}
+		// and one still walks from every door to every other between the boxes, 40 cm wide at least
+		n := r.netzBauen()
+		feld := slices.Clone(n.frei)
+		for _, g := range r.gestellt {
+			n.sperrt(feld, g.r, 0.2)
+		}
+		if z := n.erreicht(feld); z != len(r.tueren) {
+			t.Errorf("%.1f×%.1f: from the first door one reaches %d of %d doors", f.b, f.t, z, len(r.tueren))
+		}
 	}
 }
 
-// the household model through a fake model proxy: asked once per change, in the background; nothing configured: rules only
-func TestModellPass(t *testing.T) {
-	var gefragt atomic.Int32
-	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/v1/models":
-			w.Write([]byte(`{"data":[{"id":"andere","household":false},{"id":"haus","household":true,"status":{"value":"loaded"}}]}`))
-		case "/v1/chat/completions":
-			gefragt.Add(1)
-			var q struct{ Model string }
-			json.NewDecoder(r.Body).Decode(&q)
-			if q.Model != "haus" {
-				t.Errorf("asked %q, not the household model", q.Model)
-			}
-			w.Write([]byte(`{"choices":[{"message":{"content":"Gern: {\"dinge\":[{\"nr\":1,\"wie\":\"mitte\"}]}"}}]}`))
-		}
-	}))
-	defer proxy.Close()
+// the places go into Homes' answer, computed once per change of the things or the plan
+func TestPlatzerSetzen(t *testing.T) {
 	antwort := []byte(`{"etagen":[{"id":"erdgeschoss","geraete":[],"raeume":[{"id":"wohnzimmer","name":"Wohnzimmer","moebel":[
-		{"name":"Pflanze","art":"pflanze","breite_m":0.5,"tiefe_m":0.5,"hoehe_m":1.2,"wo":"links im Bild"}]}]}]}`)
-	ohne := &platzer{haus: "demo/haus.json"}
-	if b := ohne.setzen(antwort); !strings.Contains(string(b), `"regel":"in einer Ecke"`) || gefragt.Load() != 0 {
-		t.Fatalf("rules only without a model: %s", b)
-	}
-	p := &platzer{haus: "demo/haus.json", modelURL: proxy.URL + "/v1", c: proxy.Client()}
+		{"name":"Pflanze","art":"pflanze","breite_m":0.5,"tiefe_m":0.5,"hoehe_m":1.2,"wo":"links im Bild"}]},
+		{"id":"garage","name":"Garage","moebel":[{"name":"Regal","art":"regal","breite_m":1,"tiefe_m":0.4,"hoehe_m":2}]}]}]}`)
+	p := &platzer{haus: "demo/haus.json"}
 	b := p.setzen(antwort)
-	if !strings.Contains(string(b), `"regel":"in einer Ecke"`) {
-		t.Fatalf("the rules' places first: %s", b)
+	if !strings.Contains(string(b), `"regel":"in einer Ecke"`) || !strings.Contains(string(b), `"id":"garage","moebel":[]`) {
+		t.Fatalf("placed in its room, nothing in a room not on the plan: %s", b)
 	}
-	for i := 0; i < 100 && !strings.Contains(string(b), `"regel":"modell: mitte"`); i++ {
-		time.Sleep(20 * time.Millisecond)
-		b = p.setzen(antwort)
-	}
-	if !strings.Contains(string(b), `"regel":"modell: mitte"`) || gefragt.Load() != 1 {
-		t.Fatalf("the model's place after it answered, asked once (%d): %s", gefragt.Load(), b)
-	}
+	vorher := p.fertig
 	p.setzen(antwort)
-	if gefragt.Load() != 1 {
-		t.Errorf("asked again without a change: %d", gefragt.Load())
+	if fmt.Sprint(p.fertig) != fmt.Sprint(vorher) || len(p.fertig) != 1 {
+		t.Errorf("computed again without a change")
+	}
+	anders := []byte(strings.Replace(string(antwort), `"name":"Pflanze","art":"pflanze"`, `"name":"Tisch","art":"tisch"`, 1))
+	if b := p.setzen(anders); !strings.Contains(string(b), `"regel":"Mitte"`) {
+		t.Errorf("a change is placed anew: %s", b)
+	}
+	if b := (&platzer{haus: "fehlt.json"}).setzen(antwort); string(b) != string(antwort) {
+		t.Errorf("without a plan Homes' answer passes as it came")
 	}
 }
 
@@ -293,5 +253,34 @@ func TestRaeumeVon(t *testing.T) {
 	}
 	if r := raeumeVon(g, "garage", "Garage"); r != nil {
 		t.Errorf("not on the plan: %+v", r)
+	}
+}
+
+// Ablauf A-34: a thing that would cut the way from one door to another does not stand there; one beside it does
+func TestWegZwischenTueren(t *testing.T) {
+	r := demoRaum(t, "wohnzimmer")
+	if len(r.tueren) < 2 {
+		t.Fatalf("the demo living room has %d doors", len(r.tueren))
+	}
+	quer := rechteck{c: pt{3.1, 2.0}, b: 5.6, t: 0.6} // wall to wall across the room, between its front and back doors
+	if r.wegFrei(quer) {
+		t.Errorf("a bar across the room leaves the way")
+	}
+	if !r.wegFrei(rechteck{c: pt{0.8, 2.0}, b: 0.8, t: 0.8}) {
+		t.Errorf("a box at the side wall cuts the way")
+	}
+	if !r.frei(quer, 0, 0.9, "boden") {
+		t.Skip("the bar is not free anyway")
+	}
+	ms := []moebel{{Name: "Tresen", Art: "tisch", Breite: 3.0, Tiefe: 0.6, Hoehe: 1.0, Wo: "Mitte des Raumes"},
+		{Name: "Tresen 2", Art: "tisch", Breite: 3.0, Tiefe: 0.6, Hoehe: 1.0, Wo: "Mitte des Raumes"}}
+	_, _, r = stellen1(t, "wohnzimmer", ms)
+	n := r.netzBauen()
+	feld := slices.Clone(n.frei)
+	for _, g := range r.gestellt {
+		n.sperrt(feld, g.r, 0.2)
+	}
+	if z := n.erreicht(feld); z != len(r.tueren) {
+		t.Errorf("two counters in the middle: from the first door one reaches %d of %d doors", z, len(r.tueren))
 	}
 }

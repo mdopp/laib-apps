@@ -11,4 +11,9 @@
 #   lines: the games the Werkstatt sends, the gallery, the sandboxed player and the voxel agents' relay to the
 #   household model alongside, its limits and the default move; the owner's yes: his choice of 2026-12-10 (option A)
 #   and his tap on its install card
-3300 apps
+# 4,779: the Rundgang places the furniture from the photos' words on the plan, about 1,480 lines (platz.go,
+#   regeln.go, platzer.go: reading „unter dem Fenster“, „um den Tisch herum“ …, anchors, things by things, door
+#   swings and the walk between the doors on a grid kept free); the pass with the household model was measured
+#   no better and left out (owner 2026-12-19: „Die Platzierung im Raum ist noch sehr schlecht“; the cap: „Ja,
+#   anheben“ to what it needs + 1)
+4779 apps

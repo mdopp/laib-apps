@@ -21,7 +21,17 @@
 
 const TAKT = 4000; // ms between two asks for the devices' state
 const ZEIT = 10000; // ms a tap waits for its answer
-const NAH = 3.2; // m: a label shows from here
+const NAH = 3.2; // m: a label shows from here, one at a time: the one you look at (within BLICK)
+const BLICK = 0.3; // rad either side of where you look
+
+// kurz: a label's words, short: the name without its brackets (Homes' „Küchenzeile (unterschränke + …)“), at
+// most 24 letters; nothing undefined ever
+export function kurz(...teile) {
+  const t = teile.filter((x) => x != null && x !== '' && x !== 'undefined').map(String);
+  const name = (t[0] || '').replace(/\s*\([^)]*\)?/g, '').trim() || t[0] || '';
+  const k = name.length > 24 ? name.slice(0, 23) + '…' : name;
+  return [k, ...t.slice(1)].join(' · ');
+}
 const ARTEN_HOEHE = { licht: 1.75, schalter: 1.1, rollo: 1.5, fenster: 1.5, lautsprecher: 0.9, sauger: 0.05, heizung: 0.45 };
 
 // the shape a linked device takes from its thing's name: hanging from the ceiling (and how far), a strip,
@@ -106,6 +116,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     sp.position.set(x, h, -y);
     sp.material.opacity = 0;
     sp.userData.etikett = true;
+    sp.userData.wort = text;
     gruppe.add(sp);
     return sp;
   }
@@ -178,7 +189,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     box.rotation.y = m.w;
     box.add(new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: f.kante, transparent: true, opacity: 0.5 })));
     gruppe.add(box);
-    const sp = etikett(gruppe, m.name + (m.vermutet ? ' (vermutet)' : ''), m.x, m.y, Math.min(r.boden + m.ab + h + 0.3, r.decke - 0.15));
+    const sp = etikett(gruppe, kurz(m.name, m.vermutet ? 'vermutet' : null), m.x, m.y, Math.min(r.boden + m.ab + h + 0.3, r.decke - 0.15));
     sp.userData.ort = [m.x, m.y];
     stand.orte[m.name] = [m.x, m.y];
     stand.moebel++;
@@ -300,8 +311,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
       v.schein.material.color.copy(farbe);
     }
     if (v.panzer) { const zu = v.d.art === 'rollo' ? !an : false; v.panzer.scale.y = zu ? 1 : 0.15; v.panzer.position.y = (ARTEN_HOEHE[v.d.art] ?? 1.5) + (zu ? 0 : 0.51); }
-    const wer = v.d.moebel && norm(v.d.moebel) !== norm(v.d.name) ? `${v.d.name} (${v.d.moebel})` : v.d.name;
-    const text = stand.laeuft.has(v.d.id) ? `${v.d.name}: schaltet …` : `${wer}: ${v.d.zustand}${v.d.geschaetzt ? ' · Platz geschätzt' : ''}`;
+    const text = stand.laeuft.has(v.d.id) ? kurz(v.d.name, 'schaltet …') : kurz(v.d.name, v.d.zustand, v.d.geschaetzt ? 'Platz geschätzt' : null);
     if (v.etikett.userData.text !== text) {
       const neu = schild(text, f);
       v.etikett.material.map.dispose();
@@ -422,6 +432,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     get orte() { return stand.orte; },
     get fotos() { return stand.fotos; },
     get gezielt() { return gezielt; },
+    // the labels to be seen now (one at most), and their words
+    get etiketten() { return gezeigt && gezeigt.material.opacity > 0 ? [gezeigt.userData.text ?? gezeigt.userData.wort] : []; },
     schalten,
     // where a device is on the screen now (for a test's tap)
     bildschirm(id) {
@@ -436,14 +448,29 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
   };
 
   // each frame: labels near you, the device you look at
+  // one label at a time: of those near, the one nearest to where you look; the device you aim at first
+  const blick = new THREE.Vector3();
+  let gezeigt = null;
   return function schritt() {
+    kamera.getWorldDirection(blick);
+    const vorn = Math.atan2(-blick.z, blick.x);
+    let bestes = null, wert = Infinity;
     for (const g of gruppen.values()) {
+      if (!g.visible) continue;
       for (const sp of g.children) {
-        if (!sp.userData.etikett) continue;
-        const [x, y] = sp.userData.ort, dd = Math.hypot(x - ich.x, y - ich.y);
-        sp.material.opacity = 0.92 * Math.max(0, Math.min(1, (NAH + 1 - dd)));
+        if (!sp.userData.etikett || (sp.userData.text ?? sp.userData.wort) === '') continue;
+        const [x, y] = sp.userData.ort || [sp.position.x, -sp.position.z], dd = Math.hypot(x - ich.x, y - ich.y);
+        const w = Math.abs(Math.atan2(Math.sin(Math.atan2(y - ich.y, x - ich.x) - vorn), Math.cos(Math.atan2(y - ich.y, x - ich.x) - vorn)));
+        const v = gezielt && stand.geraete.get(gezielt);
+        const s = v && v.etikett === sp ? -1 : dd > NAH || (w > BLICK && dd > 0.6) ? Infinity : w + dd * 0.05;
+        if (s < wert) { bestes = sp; wert = s; }
       }
     }
+    if (bestes !== gezeigt) {
+      if (gezeigt) gezeigt.material.opacity = 0;
+      gezeigt = bestes;
+    }
+    if (gezeigt) gezeigt.material.opacity = Math.min(0.92, gezeigt.material.opacity + 0.15);
     zielen(false);
   };
 }

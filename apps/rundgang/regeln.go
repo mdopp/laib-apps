@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -187,15 +186,6 @@ type gestellt struct {
 	art   string // sorte's: teppich, heizung, …
 }
 
-// rat: the household model's word for one thing (modell.go): a wall and where along it, or a thing and how
-type rat struct {
-	Nr   int     `json:"nr"`
-	Wand string  `json:"wand,omitempty"`
-	Bei  float64 `json:"bei_m,omitempty"`
-	Zu   int     `json:"zu,omitempty"`
-	Wie  string  `json:"wie,omitempty"`
-}
-
 // eintrag is one '[rundgang] platz' line
 type eintrag struct {
 	Raum  string  `json:"raum"`
@@ -217,8 +207,8 @@ type auftrag struct {
 	ab      float64
 }
 
-// stellen places one room's things; raete may be nil (rules only)
-func (r *raum) stellen(name string, ms []moebel, raete map[int]rat) ([]moebel, []eintrag) {
+// stellen places one room's things
+func (r *raum) stellen(name string, ms []moebel) ([]moebel, []eintrag) {
 	r.alle = ms
 	as, log := r.auftraege(name, ms)
 	slices.SortStableFunc(as, func(a, b *auftrag) int {
@@ -240,8 +230,7 @@ func (r *raum) stellen(name string, ms []moebel, raete map[int]rat) ([]moebel, [
 				spaeter = append(spaeter, a)
 				continue
 			}
-			q, ok := raete[a.i]
-			log = append(log, r.eins(name, a, q, ok, ms))
+			log = append(log, r.eins(name, a))
 		}
 		offen = spaeter
 	}
@@ -286,20 +275,11 @@ func (a *auftrag) stufe() int {
 	return 1
 }
 
-// eins places one thing: the model's word where it has one and the thing's words name no anchor, else the rules
-func (r *raum) eins(name string, a *auftrag, q rat, gefragt bool, ms []moebel) eintrag {
+// eins places one thing by the rules and says which rule, or why it found no place
+func (r *raum) eins(name string, a *auftrag) eintrag {
 	e := eintrag{Raum: name, Ding: a.m.Name}
-	var gs []gestellt
-	if gefragt && a.stufe() == 1 {
-		if gs = r.nachRat(a, q, ms); gs != nil {
-			e.Regel = "modell: " + ratText(q, ms)
-		} else {
-			e.Grund = "Modell (" + ratText(q, ms) + ") passt nicht: belegt oder außerhalb"
-		}
-	}
-	if gs == nil {
-		gs, e.Regel = r.regel(a)
-	}
+	gs, regel := r.regel(a)
+	e.Regel = regel
 	switch {
 	case gs == nil:
 		e.Regel, e.Weg = "", "kein freier Platz"
@@ -325,6 +305,8 @@ func rang(a *auftrag) float64 {
 		return 0
 	case a.art == "heizung" || a.wo.rel == "um": // chairs before what else stands by their table
 		return 1
+	case a.m.Art == "tisch" && strings.Contains(norm(a.m.Name), "ess"): // the dining table before the sofa takes its corner
+		return 1.5
 	}
 	return 2
 }
@@ -422,7 +404,13 @@ func (r *raum) ohneAnker(a *auftrag) ([]gestellt, string) {
 	case w.rel == "ecke" || a.m.Art == "pflanze" || strings.Contains(norm(a.m.Name), "eck"):
 		return r.anDerWand(a, r.ecke), "in einer Ecke"
 	case a.m.Art == "sofa":
-		return r.anDerWand(a, func(k kandidat) float64 { return r.ecke(k) - 0.5*r.weitVonTuer(k.r.c) }), "Sofa in die Ecke weit von der Tür"
+		return r.anDerWand(a, func(k kandidat) float64 {
+			v := r.ecke(k) - 0.5*r.weitVonTuer(k.r.c)
+			if r.vorFenster(k) {
+				v -= 3
+			}
+			return v
+		}), "Sofa in die Ecke weit von der Tür, gern vor der Glasfront"
 	case a.m.Art == "tisch" && strings.Contains(norm(a.m.Name), "ess"):
 		if d := r.aussenTuer(); d != nil {
 			ziel := add(add(r.kanten[d.k].a, r.kanten[d.k].u, d.s), r.kanten[d.k].n, 1.5)
@@ -551,13 +539,16 @@ func (r *raum) einer(a *auftrag, ks []kandidat, ab float64, score func(kandidat)
 func (r *raum) anDerWand(a *auftrag, score func(kandidat) float64) []gestellt {
 	return r.einer(a, r.anWand(a.b, a.t, nil), 0, func(k kandidat) float64 {
 		v := score(k)
-		for _, f := range r.fenster {
-			if f.k == k.k && math.Abs(k.s-f.s) < (f.o.Breite+k.r.b)/2 {
-				v += 3
-			}
+		if r.vorFenster(k) && a.m.Art != "sofa" { // a sofa may stand with its back to a glass front
+			v += 3
 		}
 		return v
 	})
+}
+
+// vorFenster: a place along a wall in front of one of its windows
+func (r *raum) vorFenster(k kandidat) bool {
+	return slices.ContainsFunc(r.fenster, func(f merkmal) bool { return f.k == k.k && math.Abs(k.s-f.s) < (f.o.Breite+k.r.b)/2 })
 }
 
 // amPlan: a thing at what the plan knows: under or before a window, beside a door, at the Kamin or the stone wall
@@ -744,14 +735,4 @@ func (r *raum) umHerum(a *auftrag, g *gestellt) []gestellt {
 		return nil
 	}
 	return gs
-}
-
-func ratText(q rat, ms []moebel) string {
-	if q.Wand != "" {
-		return fmt.Sprintf("Wand %s bei %.1f m", q.Wand, q.Bei)
-	}
-	if q.Zu > 0 && q.Zu <= len(ms) {
-		return q.Wie + " " + ms[q.Zu-1].Name
-	}
-	return q.Wie
 }

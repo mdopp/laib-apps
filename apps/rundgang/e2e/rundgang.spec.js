@@ -238,6 +238,22 @@ test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in 
   await setze(page, { x: 3.2, y: 3.6, blick: 200, neigung: -0.25 });
   await page.waitForTimeout(600);
   await page.screenshot({ path: info.outputPath('wohnzimmer-moebel.png') });
+  // labels: one at a time, the thing you look at, short, never „undefined“; the device you aim at shows its state
+  const gesehen = new Set();
+  for (const blick of [0, 45, 90, 135, 180, 225, 270, 315]) {
+    await setze(page, { x: 3.2, y: 2.0, blick, neigung: -0.1 });
+    await page.waitForTimeout(250);
+    const e = await page.evaluate(() => window.rundgangDinge.etiketten);
+    expect(e.length).toBeLessThanOrEqual(1);
+    e.forEach((t) => gesehen.add(t));
+  }
+  expect(gesehen.size).toBeGreaterThanOrEqual(2);
+  for (const t of gesehen) { expect(t).not.toContain('undefined'); expect(t.length).toBeLessThanOrEqual(40); }
+  const kurz = await page.evaluate(async () => {
+    const { kurz } = await import('./dinge.js');
+    return [kurz('Küchenzeile (unterschränke + arbeitsplatte)'), kurz('Pendelleuchten', undefined, 'Platz geschätzt'), kurz('Sofa', 'vermutet')];
+  });
+  expect(kurz).toEqual(['Küchenzeile', 'Pendelleuchten · Platz geschätzt', 'Sofa · vermutet']);
   // the photo frame on the living room's wall opens the photo large
   const rahmen = await page.evaluate(() => {
     const welt = document.getElementById('welt');

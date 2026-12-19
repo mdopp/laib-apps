@@ -13,7 +13,7 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   furniture probe and their photos' ids), `POST schalten {geraet}` (switched by Homes for the person the box's
   login named, `Remote-User`; never a person the page names) and `GET foto/<room>/<id>` (`?klein=1`). Homes
   away, its key wrong or no `HOMES_URL`: 503 „Geräte gerade nicht erreichbar“, and the walk goes on.
-- `platz.go`, `regeln.go`: where each thing of the photos stands, computed on the server when Homes' answer
+- `platz.go`, `regeln.go`, `platzer.go`: where each thing of the photos stands, computed on the server when Homes' answer
   or the plan changes (cached by both; not per frame). The model's words (`wo`: „unter dem Fenster“, „neben dem
   Kamin“, „vor dem Sofa“, „um den Tisch herum“) are read as a relation (unter, über, vor, hinter, neben, an,
   auf, um … herum, Ecke, Mitte, Decke) and what it is to: the plan's window, door, Kamin, stair, stone wall,
@@ -23,16 +23,10 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   biggest table, else along a free wall), then what stands by another thing (chairs around the table, the
   coffee table before the sofa, a pendant over the table, a rug under it, a cooktop on the counter). Never in
   a door's swing (or its passage), the foot of a stair, the Kamin, before a window above its sill or on
-  another thing; the walk between two doors (70 cm) is given up only where nothing else fits, and the log
-  says so. Sizes are clamped per kind. Each thing is one line `[rundgang] {"t","ereignis":"platz","raum",
-  "ding","regel"|"weg","grund","x","y","modell"}` in the service's log: which rule placed it, or why not.
-- `modell.go`: with `MODEL_URL` (the box's model proxy, OpenAI-shaped; `MODEL_KEY` if it wants one) the
-  household model (the one `GET /models` marks `household` and loaded; no other, no GPU switch) gets each room
-  as text (its walls with their windows, doors and the Kamin, the things with their words) once per change,
-  in the background, and proposes a wall and a place along it, a thing to stand by, or the middle, for the
-  things whose words name no window, door, Kamin or thing. Each proposal passes the same rules or the rule's
-  place stays (`grund`: „Modell (…) passt nicht“); one line `ereignis:"modell"` per room. Without
-  `MODEL_URL`: the rules alone.
+  another thing, and one still walks from every door to every other (on a 10 cm grid, 60 cm wide; 40 where
+  nothing else fits, and the log says so). Sizes are clamped per kind (a pass with the household model was tried on a real house and placed
+  no better; it is not here). Each thing is one line `[rundgang] {"t","ereignis":"platz","raum",
+  "ding","regel"|"weg","grund","x","y"}` in the service's log: which rule placed it, or why not.
 - `web/dinge.js`: the furniture as calm blocks where `platz.go` put them (the room's `farben.moebel`), the devices
   as things (a lamp glows in its colour when on, a blind open or shut, a speaker that plays), a small frame
   with the room's photo on its longest wall; what Homes only guesses (`vermutet`) or where the place is only

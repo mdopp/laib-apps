@@ -208,8 +208,9 @@ type raum struct {
 	gestellt    []gestellt
 	alle        []moebel
 	mitteP      *pt
-	eng         bool // the walk between the doors may be taken (a small room)
+	eng         bool // the walk between the doors may be narrower (a small room)
 	engGestellt int
+	netz        *netz
 }
 
 type merkmal struct {
@@ -306,15 +307,6 @@ func (r *raum) oeffnungen(g planGeschoss, alle []planRaum) {
 		}
 		r.sperren = append(r.sperren, sperre{r: rechteck{c: add(add(kk.a, kk.u, s), kk.n, tief/2), w: math.Atan2(kk.u[1], kk.u[0]), b: d.Breite + 0.1, t: tief}, z1: 2.2, was: "Tür"})
 	}
-	// the walk between every two doors, 70 cm wide
-	for i, a := range r.tueren {
-		for _, b := range r.tueren[i+1:] {
-			pa, pb := add(add(r.kanten[a.k].a, r.kanten[a.k].u, a.durch), r.kanten[a.k].n, 0.5), add(add(r.kanten[b.k].a, r.kanten[b.k].u, b.durch), r.kanten[b.k].n, 0.5)
-			if l := dist(pa, pb); l > 0.3 {
-				r.sperren = append(r.sperren, sperre{r: rechteck{c: pt{(pa[0] + pb[0]) / 2, (pa[1] + pb[1]) / 2}, w: math.Atan2(pb[1]-pa[1], pb[0]-pa[0]), b: l + 0.7, t: 0.7}, z1: 2.2, was: "Weg"})
-			}
-		}
-	}
 }
 
 // festes: the stair's foot and the Kamin
@@ -388,8 +380,8 @@ func (r *raum) frei(x rechteck, z0, z1 float64, art string) bool {
 		}
 	}
 	for _, s := range r.sperren {
-		if (r.eng || art == "lampe") && s.was == "Weg" || art == "lampe" && s.was == "Tür" {
-			continue // a lamp hangs over the walk
+		if art == "lampe" && s.was == "Tür" {
+			continue // a lamp hangs over the door's swing
 		}
 		if (!teppich || s.teppich) && z0 < s.z1 && s.z0 < z1 && ueberlappt(x, s.r) {
 			return false
@@ -464,7 +456,7 @@ func (r *raum) achsenWinkel() []float64 {
 func (r *raum) bester(ks []kandidat, z0, z1 float64, art string, score func(kandidat) float64) (kandidat, bool) {
 	slices.SortStableFunc(ks, func(a, b kandidat) int { return cmpF(score(a), score(b)) })
 	for _, k := range ks {
-		if r.frei(k.r, z0, z1, art) {
+		if r.frei(k.r, z0, z1, art) && (z0 >= 1.0 || art == "teppich" || art == "lampe" || r.wegFrei(k.r)) {
 			return k, true
 		}
 	}
@@ -479,4 +471,126 @@ func cmpF(a, b float64) int {
 		return 1
 	}
 	return 0
+}
+
+// netz: the room's floor in 10 cm cells, to find whether one still walks from every door to every other
+type netz struct {
+	x0, y0 float64
+	nx, ny int
+	frei   []bool // inside the room, a body's half width from its walls
+	belegt []bool // and not under what stands (as far as r.gestellt went)
+	stand  int
+	von    []int // the cell in front of each door
+}
+
+const netzSchritt, schulter = 0.1, 0.3 // m: a cell; half a walking body's width (the walk is 60 cm, narrower 40)
+
+func (r *raum) netzBauen() *netz {
+	x0, y0, x1, y1 := math.Inf(1), math.Inf(1), math.Inf(-1), math.Inf(-1)
+	for _, t := range r.teile {
+		a, b, c, d := rahmenVon(t.Umriss)
+		x0, y0, x1, y1 = math.Min(x0, a), math.Min(y0, b), math.Max(x1, c), math.Max(y1, d)
+	}
+	n := &netz{x0: x0, y0: y0, nx: int((x1-x0)/netzSchritt) + 1, ny: int((y1-y0)/netzSchritt) + 1}
+	n.frei = make([]bool, n.nx*n.ny)
+	for i := range n.frei {
+		p := n.punkt(i)
+		n.frei[i] = !slices.ContainsFunc([]pt{{0, 0}, {0.2, 0}, {-0.2, 0}, {0, 0.2}, {0, -0.2}}, func(d pt) bool { return r.drin(add(p, d, 1)) < 0 }) && !slices.ContainsFunc(r.sperren, func(s sperre) bool {
+			return (s.was == "Treppe" || s.was == "Kamin") && innerhalb(p, s.r, 0)
+		})
+	}
+	for _, d := range r.tueren {
+		k := r.kanten[d.k]
+		n.von = append(n.von, n.zelle(add(add(k.a, k.u, d.durch), k.n, schulter+0.05)))
+	}
+	n.stand = -1
+	return n
+}
+
+func (n *netz) punkt(i int) pt {
+	return pt{n.x0 + (float64(i%n.nx)+0.5)*netzSchritt, n.y0 + (float64(i/n.nx)+0.5)*netzSchritt}
+}
+
+func (n *netz) zelle(p pt) int {
+	x, y := int((p[0]-n.x0)/netzSchritt), int((p[1]-n.y0)/netzSchritt)
+	return clampI(y, 0, n.ny-1)*n.nx + clampI(x, 0, n.nx-1)
+}
+
+func clampI(v, lo, hi int) int { return max(lo, min(hi, v)) }
+
+// innerhalb: p within rect x grown by rand on every side
+func innerhalb(p pt, x rechteck, rand float64) bool {
+	u, d := pt{math.Cos(x.w), math.Sin(x.w)}, pt{p[0] - x.c[0], p[1] - x.c[1]}
+	return math.Abs(d[0]*u[0]+d[1]*u[1]) <= x.b/2+rand && math.Abs(-d[0]*u[1]+d[1]*u[0]) <= x.t/2+rand
+}
+
+// sperrt marks the cells a box on the floor takes from the walk
+func (n *netz) sperrt(feld []bool, x rechteck, rand float64) {
+	h := (x.b+x.t)/2 + rand
+	for y := max(0, int((x.c[1]-h-n.y0)/netzSchritt)); y < n.ny && n.y0+float64(y)*netzSchritt < x.c[1]+h; y++ {
+		for xi := max(0, int((x.c[0]-h-n.x0)/netzSchritt)); xi < n.nx && n.x0+float64(xi)*netzSchritt < x.c[0]+h; xi++ {
+			if i := y*n.nx + xi; feld[i] && innerhalb(n.punkt(i), x, rand) {
+				feld[i] = false
+			}
+		}
+	}
+}
+
+// wegFrei: with x standing there, one still walks from every door of the room to every other (60 cm wide, in a
+// small room 40); what stands already and blocks it anyway does not count against x
+func (r *raum) wegFrei(x rechteck) bool {
+	if len(r.tueren) < 2 {
+		return true
+	}
+	if r.netz == nil {
+		r.netz = r.netzBauen()
+	}
+	n := r.netz
+	rand := schulter
+	if r.eng {
+		rand = 0.2
+	}
+	if n.stand != len(r.gestellt) || r.eng {
+		n.belegt = slices.Clone(n.frei)
+		for _, g := range r.gestellt {
+			if g.ab < 1.0 && g.art != "teppich" && g.art != "lampe" {
+				n.sperrt(n.belegt, g.r, rand)
+			}
+		}
+		n.stand = len(r.gestellt)
+		if r.eng {
+			n.stand = -1
+		}
+	}
+	vorher := n.erreicht(n.belegt)
+	feld := slices.Clone(n.belegt)
+	n.sperrt(feld, x, rand)
+	return n.erreicht(feld) >= vorher
+}
+
+// erreicht: how many doors one reaches from the first one
+func (n *netz) erreicht(feld []bool) int {
+	seen := make([]bool, len(feld))
+	start := n.von[0]
+	q := []int{start}
+	seen[start] = true
+	for len(q) > 0 {
+		i := q[0]
+		q = q[1:]
+		x := i % n.nx
+		for _, j := range []int{i - 1, i + 1, i - n.nx, i + n.nx} {
+			if j < 0 || j >= len(feld) || (j == i-1 && x == 0) || (j == i+1 && x == n.nx-1) || seen[j] || !feld[j] && !slices.Contains(n.von, j) {
+				continue
+			}
+			seen[j] = true
+			q = append(q, j)
+		}
+	}
+	z := 0
+	for _, v := range n.von {
+		if seen[v] {
+			z++
+		}
+	}
+	return z
 }

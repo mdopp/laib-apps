@@ -206,8 +206,7 @@ Und ein Fernseher hängt an seiner Wand und leuchtet, während er spielt.
 Wenn Homes zu einem Raum Möbel von den Fotos kennt, jedes mit den Worten, wo es steht („unter dem Fenster“, „neben dem Kamin“, „vor dem Sofa“, „um den Tisch herum“),
 Dann stellt der Rundgang jedes Ding an diese Stelle des Hausplans: unter das Fenster, an den Kamin, neben die Tür, die Stühle um den Tisch, den Couchtisch vor das Sofa, die Lampe über den Tisch, den Teppich darunter,
 Und kein Ding steht im Schwenk einer Tür, vor der Treppe, im Weg zwischen zwei Türen oder auf einem anderen,
-Und was keine Stelle nennt, steht an einer freien Wand, und was keinen Platz findet, fehlt mit seinem Grund im Protokoll,
-Und ist das Haus-Sprachmodell eingerichtet, darf es für solche Dinge einen Platz vorschlagen; passt er nicht, gilt der Platz der Regeln.
+Und was keine Stelle nennt, steht an einer freien Wand, und was keinen Platz findet, fehlt mit seinem Grund im Protokoll.
 
 ### A-35 Draußen ist offen, Glas ist Glas, jeder Raum hat seine Farben
 Wenn der Hausplan einen Balkon oder eine Terrasse kennt, eine Schiebetür, eine Glaswand oder die Farben eines Raums,
