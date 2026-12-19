@@ -26,7 +26,8 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   another thing, and one still walks from every door to every other (on a 10 cm grid, 60 cm wide; 40 where
   nothing else fits, and the log says so). Sizes are clamped per kind (a pass with the household model was tried on a real house and placed
   no better; it is not here). Each thing is one line `[rundgang] {"t","ereignis":"platz","raum",
-  "ding","regel"|"weg","grund","x","y"}` in the service's log: which rule placed it, or why not.
+  "ding","regel"|"weg","grund","x","y"}` in the service's log: which rule placed it, or why not. Each placed thing's
+  `w` turns its front, `(-sin w, cos w)`, to where it faces (a sofa into the room, a chair to its table).
 - `karte.go`, `flecken.go`: Robert's map (owner 2026-12-19: where the robot never gets stands something big). Where a
   floor's plan picture is aligned on a robot's map in Homes, Homes' answer names it (the floor's `karte`: the picture's
   type and time, Homes' alignment) and serves the picture it keeps (`GET /intern/rundgang/karte/<floor>`, deebot-client's
@@ -52,26 +53,47 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   Kept in `RUNDGANG_PLATZ` (`/data/platz.json` beside the plan) by floor, room and the thing's name, so a new recognition
   that names it the same keeps it; applied first: an admin's place, then Robert's map, then the rules. A blob under an
   admin's thing is his. A thing placed several times (chairs) or nobody named is not dragged.
-- `web/dinge.js`: the furniture as calm blocks where `platz.go` put them (the room's `farben.moebel`), the devices
+- `auswahl.go`: before placing, what is drawn and as what. A thing only one model guessed (`vermutet`) of a kind
+  a model easily sees where there is none (a TV, a monitor, a picture, decoration) is left out, and so is a
+  guessed second thing of a kind the room already has (a second cupboard); what the owner confirmed in Homes or
+  two models named, or an admin placed, always stays. Each kept thing gets its `form` (stuhl, tisch, sofa, schrank, regal, pflanze, …)
+  and `anzahl` when its name says how many („Stühle (4 Stück)“): that many chairs stand round the table. Each
+  thing left out is a `platz` line with `weg` and its reason. Homes sends its owner's yes and no, no rename: a
+  thing he would call otherwise keeps the models' name.
+- `web/formen.js`: each `form` as a few primitives a person recognises at a glance, proportions from the norms
+  (a seat at 46 cm under a table top at 75 cm, a backrest under a metre; a sofa's cushions, back and arms, an L
+  when it is deeper than 1.3 m; a cupboard's doors and handles, a shelf's boards and books, a plant's pot and
+  leaves, a radiator's ribs), calm colours by material from the household's tokens (wood, fabric, white lacquer,
+  a room's `farben.moebel` for its cupboards), a soft shadow under what stands on the floor. A group (one thing
+  Homes knows, placed several times) is labelled once per piece, and every piece singular („Esszimmerstuhl“).
+- `web/dinge.js`: the furniture where `platz.go` put them, in their shapes (`formen.js`), the devices
   as things (a lamp glows in its colour when on, a blind open or shut, a speaker that plays), a small frame
   with the room's photo on its longest wall; what Homes only guesses (`vermutet`) or where the place is only
   estimated (`geschaetzt`) is lighter and its label says so. A device Homes linked to a thing of the photos
   (the thing's `geraet`) takes that thing's shape and place: a pendant hangs from the ceiling over the table its
   name names, a strip lamp runs under the ceiling, a TV hangs on its wall and lights up while it plays. Look at a device and tap „<Name> schalten“, or
   tap the device itself: „schaltet …“ at once, then its new state or Homes' sentence. It asks Homes every 4 s.
+  The thing you look at is named in one small line on the page beside it (`#schild`, at most 70 % of the screen,
+  „vermutet“ small and muted after the name), not in the picture. Hints stand at the top under the room's name
+  and close with their ×; „N Geräte haben im Plan keinen Raum“ only for an admin (`darf_stellen` in the answer).
 - `web/rundgang.js`: the walk (three.js, embedded: `web/three.min.js`, made by `web/three-holen.sh`;
   nothing is loaded from elsewhere). Eye height 1.65 m; walls stop you, doors let you through,
   `hohlraum` rooms are not walkable; a room's own floor (`boden_m`, a half floor) is at its height;
   `decke_abs_m` and `dachschraege` make the ceiling and its slopes; a wall named `kamin` is a block.
   A room `aussen` (a terrace, a balcony) has no ceiling and a railing a metre high where no closed room is
-  beside it; beyond the house's outer openings is a garden under the sky. A sliding door is glass, its open
+  beside it, glass with posts and a handrail; beyond the house's outer openings is a lawn to a hedge under a sky
+  that is deeper blue above than at the horizon. A sliding door is glass, its open
   leaf the way through; a `glas` wall is glass up to the ceiling beside it. Walls, floor and ceiling wear the
-  room's `farben`, with a hint of stone, brick, wood or tiles.
+  room's `farben`, with a hint of stone, brick, wood or tiles; a door with a `farbe` has its leaf, standing open
+  from its `angel` towards `oeffnet_nach`; where a wall meets the floor, the ceiling or
+  another wall it is a little darker, fading into the room.
   Stepping onto a stair (`treppen[].umriss`) takes you to its other floor; where two stairs overlap
   it asks „Hoch“ or „Runter“. The floor buttons switch at once.
 - It tells what it does: `console.debug('[rundgang]', {t, ereignis, …})` for `start`, `raum`,
   `etage`, `treppe`, `wand`, `fehler`, `geraete`, `homes`, `schalten`, `geschaltet`, `schaltfehler`, `foto`, and a `stand` line every second; `window.rundgang`
-  (`position`, `etage`, `raum`, `lauf` in metres, `setze({x, y, etage, blick, boden})`) for tests.
+  (`position`, `etage`, `raum`, `lauf` in metres, `setze({x, y, etage, blick, boden})`) for tests; `start` counts
+  the railings' handrails (`handlauf`) and the dark corners (`schatten`); `window.rundgangDinge.moebelListe` is
+  each thing drawn (`name`, `wort` its label, `form`, `raum`, `sitz` and `oben` in metres above its floor).
 - `demo/haus.json`: a made-up small house in the plan's shape, for the tests; `e2e/homes-fake.js` a made-up
   Homes beside it. The real plan of a
   house never goes into this repo.
@@ -88,7 +110,7 @@ the left thumb to walk and the right one to look around, on a computer with W A 
 {"geschosse": [{"id": "erdgeschoss", "name"?: "…", "boden_m": 0, "hoehe_m": 2.6,
   "waende":  [{"id": "vorn", "a": [x, y], "b": [x, y], "dicke_m": 0.2, "glas"?: true, "farbe"?: "#…", "art"?: "stein"}],
   "tueren":  [{"an_wand": "vorn", "pos": [x, y], "breite_m": 0.9, "hoehe_m": 2.0, "oeffnet_nach"?: [dx, dy],
-               "art"?: "schiebetuer", "fluegel_pos"?: [x, y]}],
+               "art"?: "schiebetuer", "fluegel_pos"?: [x, y], "angel"?: [x, y], "farbe"?: "#…"}],
   "fenster": [{"an_wand": "vorn", "pos": [x, y], "breite_m": 1.2, "bruestung_m": 0.9, "hoehe_m": 1.2}],
   "treppen": [{"umriss": [[x, y], …], "von": "erdgeschoss", "nach": "1_og"}],
   "raeume":  [{"name": "wohnzimmer", "umriss": [[x, y], …], "boden_m"?: 2.8, "decke_abs_m"?: 4.9,

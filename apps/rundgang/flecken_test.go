@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -186,7 +187,8 @@ func TestZuordnungDemo(t *testing.T) {
 // „ausrichten“, eine Karte ohne grundriss im Plan „plan“, eine kaputte „lesen“
 func TestOhneKarteWieVorher(t *testing.T) {
 	g := demoGeschoss(t, "erdgeschoss")
-	vorher, _ := demoRaum(t, "wohnzimmer").stellen("wohnzimmer", demoWohnzimmer, nil)
+	gezeichnet, _ := auslesen("wohnzimmer", slices.Clone(demoWohnzimmer)) // what is drawn, as the service does it
+	vorher, _ := demoRaum(t, "wohnzimmer").stellen("wohnzimmer", gezeichnet, nil)
 	var jetzt []moebel
 	protokoll(t, func() { jetzt = raumStellen(g, homesRaum{ID: "wohnzimmer", Moebel: demoWohnzimmer}, nil, nil) })
 	a, _ := json.Marshal(vorher)

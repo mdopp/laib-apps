@@ -22,4 +22,9 @@
 #   recognised things by kind, size and the rules' guess, „Unbekanntes Möbelstück“; eigen.go: an admin's places, kept in
 #   platz.json, applied first; platzer.go: the order admin > map > rules) (owner 2026-12-19, his yes to „Real footprints
 #   from Robert's map“ and „Admins drag furniture“; the cap: „Ja, anheben“ to what it needs + 1)
-5886 apps
+# 6,017: the Rundgang draws what is sure and as what (auswahl.go, about 110 lines: a TV, a picture or decoration only
+#   one model guessed is left out, a guessed second thing of a kind too; each thing's shape and how many its name
+#   says; each placed thing turned to face where it faces); the shapes themselves are page script, not counted
+#   (owner 2026-12-19, looking at the real house drawn: crude boxes, two TVs where the photos show none; the cap:
+#   „Ja, anheben“ to what it needs + 1)
+6017 apps

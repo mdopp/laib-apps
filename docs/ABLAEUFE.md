@@ -183,6 +183,7 @@ Dann bekommt er nichts davon zu sehen.
 Wenn Homes zu einem Raum Möbel kennt (aus der Möbel-Probe) und Geräte mit Raum,
 Dann stehen sie als einfache Blöcke und Lampen, Rollos und Lautsprecher in ihrem Raum,
 Und was nur vermutet oder dessen Platz nur geschätzt ist, ist heller gezeichnet und sagt es beim Näherkommen,
+Und was man ansieht, nennt eine kleine Zeile daneben, nie breiter als der größte Teil des Bildschirms, „vermutet“ klein und grau dahinter,
 Und hat ein Raum Fotos, hängt an seiner Wand ein kleiner Bilderrahmen, der das Foto groß öffnet.
 
 ### A-31 Eine Lampe im Rundgang schalten
@@ -193,7 +194,7 @@ Und geht es nicht, steht dort der Satz von Homes, zum Beispiel „Tore und Türe
 
 ### A-32 Ohne Homes geht der Rundgang weiter
 Wenn Homes nicht antwortet,
-Dann kann man trotzdem durchs Haus gehen, und oben steht „Geräte gerade nicht erreichbar“,
+Dann kann man trotzdem durchs Haus gehen, und oben unter dem Raumnamen steht „Geräte gerade nicht erreichbar“, mit einem ×, das den Hinweis wegnimmt,
 Und sobald Homes wieder antwortet, sind die Geräte wieder da.
 
 ### A-33 Eine erkannte Lampe ist das echte Gerät
@@ -240,3 +241,15 @@ Und beim Loslassen steht sofort „Speichert …“, danach „Gespeichert“ od
 Und das Möbel bleibt dort, auch nach einer neuen Erkennung, die es gleich nennt, vor Roberts Karte und den Regeln,
 Und „Zurücksetzen“ gibt es Roberts Karte und den Regeln zurück,
 Und wer kein Admin ist, sieht den Knopf nicht und darf nichts speichern.
+
+### A-40 Die Möbel sehen aus wie Möbel
+Wenn Homes zu einem Raum Möbel kennt,
+Dann erkennt man sie auf einen Blick: ein Stuhl hat Sitz (unter der Tischplatte), Lehne und vier Beine, ein Tisch Platte und Beine, ein Sofa Polster, Lehne und Armlehnen (ein Ecksofa als L), ein Schrank seine Türen, ein Regal seine Böden, eine Pflanze Topf und Blätter,
+Und Stühle, die Homes als eine Gruppe kennt („Esszimmerstühle“), stehen so oft da, wie ihr Name sagt (sonst so viele um den Tisch passen), und jeder heißt einzeln („Esszimmerstuhl“),
+Und draußen ist Himmel, auf der Terrasse ein Geländer mit Handlauf, hinter der Glasfront Rasen, und die Ecken der Räume sind etwas dunkler.
+
+### A-41 Was nur vermutet und leicht erfunden ist, steht nicht da
+Wenn nur ein Modell einen Fernseher, einen Bildschirm, ein Bild oder Dekoration vermutet und niemand „stimmt“ gesagt hat,
+Dann zeichnet der Rundgang es nicht, und das Protokoll sagt warum,
+Und vermutet ein Modell ein zweites Ding derselben Art im Raum (einen zweiten Schrank, einen zweiten Fernseher), steht nur das sichere da,
+Und was der Besitzer in Homes bestätigt hat, steht immer da.

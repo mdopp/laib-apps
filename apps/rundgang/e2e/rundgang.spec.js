@@ -167,11 +167,14 @@ async function himmelAnteil(page, mitte = false) {
     c.width = 40; c.height = 40;
     const ctx = c.getContext('2d');
     ctx.drawImage(gl, gl.width * 0.3, mitte ? gl.height * 0.35 : 0, gl.width * 0.4, gl.height * 0.3, 0, 0, 40, 40);
-    const d = ctx.getImageData(0, 0, 40, 40).data, ecke = [d[0], d[1], d[2]];
-    let gleich = 0;
-    for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - ecke[0]) + Math.abs(d[i + 1] - ecke[1]) + Math.abs(d[i + 2] - ecke[2]) < 12) gleich++;
+    const d = ctx.getImageData(0, 0, 40, 40).data, ecke = [d[0], d[1], d[2]], unten = [d[d.length - 160], d[d.length - 159], d[d.length - 158]];
+    let gleich = 0, blau = 0;
+    for (let i = 0; i < d.length; i += 4) {
+      if (Math.abs(d[i] - ecke[0]) + Math.abs(d[i + 1] - ecke[1]) + Math.abs(d[i + 2] - ecke[2]) < 12) gleich++;
+      if (d[i + 2] > d[i] + 8) blau++; // the sky's blue, not a wall's white or a ceiling's
+    }
     const hell = (v) => v[0] + v[1] + v[2];
-    return { anteil: gleich / 1600, oben: ecke, hell: hell(ecke) };
+    return { anteil: gleich / 1600, blau: blau / 1600, oben: ecke, unten, hell: hell(ecke) };
   }, mitte);
 }
 
@@ -189,8 +192,11 @@ test('ablauf:A-35 outdoors is open, a sliding door is glass, a glass wall is gla
   await page.screenshot({ path: info.outputPath('balkon.png') });
   const nah = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 12;
   expect(nah(decke.oben, himmel.oben), 'the hall has a ceiling, the balcony none').toBe(false);
-  expect(nah(draussen.oben, himmel.oben), 'looking out from the balcony: sky').toBe(true);
-  expect(draussen.anteil).toBeGreaterThan(0.9);
+  expect(himmel.blau, 'straight up on the balcony: the sky').toBeGreaterThan(0.9);
+  expect(decke.blau, 'straight up in the hall: its ceiling').toBeLessThan(0.1);
+  expect(draussen.blau, 'looking out from the balcony: sky').toBeGreaterThan(0.9);
+  expect(nah(draussen.oben, draussen.unten), 'the sky is lighter towards the horizon').toBe(false);
+  expect(draussen.unten[0] + draussen.unten[1] + draussen.unten[2]).toBeGreaterThan(draussen.hell);
   await halte(page, 'w', 1500);
   expect((await rg(page)).y).toBeLessThan(8.4);
   // the same from inside, through the glass wall
@@ -246,6 +252,15 @@ test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in 
     const e = await page.evaluate(() => window.rundgangDinge.etiketten);
     expect(e.length).toBeLessThanOrEqual(1);
     e.forEach((t) => gesehen.add(t));
+    // the label is one small line inside the screen, never wider than most of it (owner 2026-12-19, on a phone)
+    const s = await page.evaluate(() => window.rundgangDinge.schild), breit = page.viewportSize().width;
+    if (s) {
+      expect(s.schrift).toBeLessThanOrEqual(16);
+      expect(s.breite).toBeLessThanOrEqual(breit * 0.7 + 1);
+      expect(s.links).toBeGreaterThanOrEqual(0);
+      expect(s.rechts).toBeLessThanOrEqual(breit);
+      expect(s.unten - s.oben).toBeLessThan(30);
+    }
   }
   expect(gesehen.size).toBeGreaterThanOrEqual(2);
   for (const t of gesehen) { expect(t).not.toContain('undefined'); expect(t.length).toBeLessThanOrEqual(40); }
@@ -336,6 +351,68 @@ test('ablauf:A-33 a lamp Homes linked to the photos hangs over the table it name
   await page.screenshot({ path: info.outputPath('haengeleuchte.png') });
 });
 
+test('ablauf:A-40 the furniture looks like furniture: four chairs under the table top, one name each; a sofa; a railing and the sky', async ({ page }, info) => {
+  await geladen(page);
+  const liste = await page.evaluate(() => window.rundgangDinge.moebelListe);
+  const tisch = liste.find((m) => m.name === 'Esszimmertisch'), sofa = liste.find((m) => m.name === 'Ecksofa');
+  const stuehle = liste.filter((m) => m.form === 'stuhl' && m.raum === 'schlafen');
+  expect(stuehle).toHaveLength(4); // „Esszimmerstühle (4 Stück)“: as many as its name says, one thing of Homes
+  for (const s of stuehle) {
+    expect(s).toMatchObject({ name: 'Esszimmerstühle (4 Stück)', wort: 'Esszimmerstuhl' }); // each one, singular
+    expect(s.sitz).toBeGreaterThan(0.4);
+    expect(s.sitz).toBeLessThan(tisch.oben - 0.2); // the seat under the table top, the chair no pillar
+    expect(s.oben).toBeLessThan(1.0);
+  }
+  expect(tisch).toMatchObject({ form: 'tisch' });
+  expect(tisch.oben).toBeGreaterThan(0.7); expect(tisch.oben).toBeLessThan(0.8);
+  expect(sofa).toMatchObject({ form: 'sofa' });
+  expect(sofa.sitz).toBeLessThan(0.5); expect(sofa.oben).toBeGreaterThan(sofa.sitz + 0.25);
+  expect(liste.find((m) => m.name === 'Regal')).toMatchObject({ form: 'regal', vermutet: true });
+  // looking round the table: one label at a time, a chair says „Esszimmerstuhl“, never the group's plural
+  const gesehen = new Set();
+  for (const blick of [0, 40, 80, 120, 160, 200, 240, 280, 320]) {
+    await setze(page, { etage: '1_og', x: tisch.x - 1.6, y: tisch.y + 1.0, blick, neigung: -0.4 });
+    await page.waitForTimeout(200);
+    (await page.evaluate(() => window.rundgangDinge.etiketten)).forEach((t) => gesehen.add(t));
+  }
+  for (const t of gesehen) expect(t).not.toMatch(/stühle/i);
+  expect([...gesehen]).toContain('Esszimmerstuhl');
+  await setze(page, { etage: '1_og', x: tisch.x - 1.6, y: tisch.y + 1.0, blick: 125, neigung: -0.45 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath('stuehle.png') });
+  // outdoors: a handrail on the balcony's railing, the sky above, the rooms' corners a little darker
+  const start = ereignisse('start').at(-1);
+  expect(start.handlauf).toBeGreaterThanOrEqual(3);
+  expect(start).toMatchObject({ himmel: 'verlauf' });
+  expect(start.schatten).toBeGreaterThan(10);
+  expect(start.tuerfluegel).toBe(1); // the kitchen door the plan gives a colour stands open in it
+  await setze(page, { etage: '1_og', x: 3.4, y: 7.6, blick: 0, neigung: -0.35 });
+  await page.waitForTimeout(500);
+  const gelaender = await page.evaluate(() => { // the handrail: a dark line across the picture's middle
+    const gl = document.querySelector('#welt canvas'), c = document.createElement('canvas');
+    c.width = 1; c.height = 200;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(gl, gl.width / 2, 0, 1, gl.height, 0, 0, 1, 200);
+    const d = ctx.getImageData(0, 0, 1, 200).data;
+    let dunkel = 0;
+    for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 300) dunkel++;
+    return dunkel;
+  });
+  expect(gelaender, 'the railing\'s handrail is seen').toBeGreaterThan(0);
+  await page.screenshot({ path: info.outputPath('balkon-gelaender.png') });
+});
+
+test('ablauf:A-41 a TV or decoration only guessed is not drawn, the sure ones are; never two TVs in a room', async ({ page }) => {
+  await geladen(page);
+  const orte = await page.evaluate(() => window.rundgangDinge.orte);
+  expect(orte['TV/Media-Unit']).toBeUndefined();
+  expect(orte['Wanddekoration']).toBeUndefined();
+  expect(orte['Bild']).toBeTruthy(); // sure: drawn
+  const liste = await page.evaluate(() => window.rundgangDinge.moebelListe), geraete = await dinge(page);
+  const tvs = liste.filter((m) => m.form === 'tv' && m.raum === 'wohnzimmer').length + geraete.filter((d) => d.form === 'tv').length;
+  expect(tvs).toBe(1); // the real one, Homes' device
+});
+
 test('ablauf:A-32 without Homes the walk goes on and says so; back, the devices come back', async ({ page, request }) => {
   await geladen(page);
   await request.post(`${fake}/fake/weg`, { data: { weg: true } });
@@ -345,11 +422,18 @@ test('ablauf:A-32 without Homes the walk goes on and says so; back, the devices 
     await setze(page, { x: 1.0, y: 1.0, blick: 0 });
     await halte(page, 'w', 600);
     expect((await rg(page)).y).toBeGreaterThan(1.2);
+    // the hint stays out of the way: at the top under the room's name, and a tap on its × closes it for good
+    const kasten = await page.locator('#hinweis').boundingBox();
+    expect(kasten.y + kasten.height).toBeLessThan(160);
+    await page.locator('#hinweis button').click();
+    await expect(page.locator('#hinweis')).toBeHidden();
+    await page.waitForTimeout(4500); // Homes asked again, still away: not shown again
+    await expect(page.locator('#hinweis')).toBeHidden();
   } finally {
     await request.post(`${fake}/fake/weg`, { data: { weg: false } });
   }
-  await expect(page.locator('#hinweis')).toBeHidden({ timeout: 10_000 });
-  expect(ereignisse('homes').at(-1)).toMatchObject({ erreichbar: true });
+  await expect.poll(() => ereignisse('homes').at(-1).erreichbar, { timeout: 10_000 }).toBe(true);
+  await expect(page.locator('#hinweis')).toBeHidden();
   fehler = fehler.filter((f) => !/Failed to load resource: .* 503/.test(f)); // Homes away, on purpose
 });
 

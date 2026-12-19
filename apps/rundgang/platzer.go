@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -194,7 +195,12 @@ func raumStellen(g planGeschoss, hr homesRaum, k *karte, eigen map[string]eigenP
 	if len(teile) == 0 || len(hr.Moebel) == 0 && k == nil {
 		return []moebel{}
 	}
-	ms := hr.Moebel
+	ms := slices.Clone(hr.Moebel)
+	for i := range ms {
+		_, da := eigen[ms[i].Name]
+		ms[i].Vermutet = ms[i].Vermutet && !da // an admin who placed it says it is there
+	}
+	ms, weg := auslesen(hr.ID, ms)
 	fs := map[int]fest{}
 	for i, m := range ms {
 		if e, da := eigen[m.Name]; da {
@@ -214,6 +220,7 @@ func raumStellen(g planGeschoss, hr homesRaum, k *karte, eigen map[string]eigenP
 	}
 	r := neuerRaum(g, teile, g.Raeume)
 	out, eintraege := r.stellen(hr.ID, ms, fs)
+	eintraege = append(weg, eintraege...)
 	for _, e := range eintraege {
 		zeile(struct {
 			Ereignis string `json:"ereignis"`

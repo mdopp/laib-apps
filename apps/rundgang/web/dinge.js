@@ -22,6 +22,8 @@
 // The program tells what it does: '[rundgang]' lines `geraete` (with `verbunden`), `homes`, `schalten`, `geschaltet`,
 // `schaltfehler`, `foto`; window.rundgang.dinge for tests.
 
+import { formBauen, einzahl } from './formen.js';
+
 const TAKT = 4000; // ms between two asks for the devices' state
 const ZEIT = 10000; // ms a tap waits for its answer
 const NAH = 3.2; // m: a label shows from here, one at a time: the one you look at (within BLICK)
@@ -80,24 +82,70 @@ export function rahmenVon(g) {
   };
 }
 
-export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaehle, innen, mitte, abstand }) {
-  const stoffe = new Map(); // a room's own furniture colour (haus.json farben.moebel)
+export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, innen, mitte, abstand }) {
   const ziel = document.getElementById('ziel'), hinweis = document.getElementById('hinweis'), fotoEl = document.getElementById('foto');
+  const hinweisText = hinweis.querySelector('span'), schildEl = document.getElementById('schild');
+  let weggetippt = ''; // the sentence the person closed: not shown again while it is the same
   const ui = getComputedStyle(document.documentElement), tok = (n) => new THREE.Color(ui.getPropertyValue(n).trim() || '#888');
   const ton = { moebel: f.wand.clone().lerp(tok('--muted'), 0.35), holz: f.boden(2).clone().lerp(tok('--warn'), 0.25), an: tok('--warn'),
     aus: tok('--muted'), dunkel: tok('--ink'), rahmen: tok('--accent') };
+  // the furniture's materials by role, from the household's light tokens: wood, fabric, white lacquer, green leaves …
+  const T = f.token, mix = (a, b, t) => a.clone().lerp(b, t);
+  const ROLLEN = {
+    holz: T.warn.clone().offsetHSL(0.03, -0.5, 0.27), holzDunkel: T.warn.clone().offsetHSL(0.02, -0.55, 0.05), stoff: mix(T.muted, T.bg, 0.35), stoffHell: mix(T.muted, T.bg, 0.5),
+    lack: mix(T.panel, T.muted, 0.05), dunkel: mix(T.ink, T.muted, 0.15), metall: mix(T.muted, T.bg, 0.55), fuge: mix(T.muted, T.ink, 0.3),
+    arbeit: mix(T.muted, T.ink, 0.2), matratze: T.panel.clone(), kissen: mix(T.panel, T.muted, 0.08), blatt: mix(T.ok, T.bg, 0.15),
+    blatt2: mix(T.ok, T.ink, 0.25), stiel: mix(T.ok, T.warn, 0.5), topf: mix(T.accent, T.bg, 0.3), erde: mix(T.warn, T.ink, 0.6),
+    stein: mix(T.muted, T.bg, 0.3), steinHell: mix(T.muted, T.bg, 0.55), glut: T.accent.clone(), teppich: mix(T.muted, T.bg, 0.72),
+    teppichRand: mix(T.muted, T.bg, 0.55), spiegel: mix(T.bg, T.ink, 0.12), leinwand: mix(T.accent, T.bg, 0.55), kork: mix(T.warn, T.bg, 0.45),
+    bildschirm: mix(T.ink, T.bg, 0.05), schirm: mix(T.panel, T.warn, 0.1), buch1: mix(T.accent, T.bg, 0.3), buch2: mix(T.ok, T.ink, 0.2),
+    buch3: mix(T.muted, T.ink, 0.2), ding: mix(T.muted, T.bg, 0.6),
+  };
+  const rollenStoffe = new Map(), kanteStoff = new THREE.LineBasicMaterial({ color: mix(T.muted, T.ink, 0.3), transparent: true, opacity: 0.35 });
+  function rolleStoff(rolle, leicht, eigen) {
+    const key = [rolle, leicht, eigen].join('|');
+    if (!rollenStoffe.has(key)) {
+      const farbe = rolle === 'schrank' ? (eigen ? new THREE.Color(eigen) : ROLLEN.lack) : ROLLEN[rolle] || ROLLEN.ding;
+      const m = new THREE.MeshLambertMaterial({ color: farbe, transparent: leicht, opacity: leicht ? 0.45 : 1, depthWrite: !leicht,
+        side: rolle === 'schirm' ? THREE.DoubleSide : THREE.FrontSide, flatShading: rolle === 'blatt' || rolle === 'blatt2' });
+      if (rolle === 'glut') m.emissive = farbe.clone().multiplyScalar(0.6);
+      if (rolle === 'spiegel' || rolle === 'bildschirm') m.emissive = farbe.clone().multiplyScalar(0.15);
+      rollenStoffe.set(key, m);
+    }
+    return rollenStoffe.get(key);
+  }
+  // a soft shadow under what stands on the floor: the thing stands, it does not float
+  let schattenStoff = null;
+  function bodenSchatten(b, t) {
+    if (!schattenStoff) {
+      const c = document.createElement('canvas'), x = c.getContext('2d');
+      c.width = c.height = 64;
+      const v = x.createRadialGradient(32, 32, 8, 32, 32, 32);
+      v.addColorStop(0, '#' + T.ink.getHexString());
+      v.addColorStop(1, 'transparent');
+      x.fillStyle = v;
+      x.fillRect(0, 0, 64, 64);
+      schattenStoff = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0.22, depthWrite: false });
+    }
+    const p = new THREE.Mesh(new THREE.PlaneGeometry(b + 0.35, t + 0.35), schattenStoff);
+    p.rotation.x = -Math.PI / 2;
+    p.position.y = 0.004;
+    return p;
+  }
   const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {},
-    liste: [], darfStellen: false, kartenGrund: {}, ausKarte: 0 };
+    liste: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, ausKarte: 0 };
   const getroffen = []; // meshes a tap can hit: device and photo frames
   let gruppen = new Map(), bekannt = '';
 
   const satz = (text, ms = 4000) => {
-    hinweis.textContent = text;
-    hinweis.hidden = !text;
+    hinweisText.textContent = text;
+    hinweis.hidden = !text || text === weggetippt;
     clearTimeout(satz.t);
     if (text && ms) satz.t = setTimeout(() => { hinweis.hidden = true; zeigeFehlen(); }, ms);
   };
-  const zeigeFehlen = () => { if (stand.erreichbar === false) { hinweis.textContent = 'Geräte gerade nicht erreichbar'; hinweis.hidden = false; } };
+  const UNERREICHBAR = 'Geräte gerade nicht erreichbar';
+  const zeigeFehlen = () => { if (stand.erreichbar === false) { hinweisText.textContent = UNERREICHBAR; hinweis.hidden = weggetippt === UNERREICHBAR; } };
+  hinweis.querySelector('button').addEventListener('click', () => { weggetippt = hinweisText.textContent; hinweis.hidden = true; });
 
   // a soft round glow, tinted by the lamp's colour: white in the middle, nothing at the edge
   let scheinTex = null;
@@ -115,10 +163,10 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
   function material(farbe, leicht) {
     return new THREE.MeshLambertMaterial({ color: farbe, transparent: leicht, opacity: leicht ? 0.45 : 1 });
   }
+  // a label's place in the world; its words are shown as one small line on the page (#schild), not in the picture
   function etikett(gruppe, text, x, y, h) {
-    const sp = schild(text, f);
+    const sp = new THREE.Group();
     sp.position.set(x, h, -y);
-    sp.material.opacity = 0;
     sp.userData.etikett = true;
     sp.userData.wort = text;
     gruppe.add(sp);
@@ -134,6 +182,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     stand.moebel = stand.fotos = stand.ohneRaum = stand.ausKarte = 0;
     stand.orte = {};
     stand.liste = [];
+    stand.gezeichnet = [];
     stand.darfStellen = !!antwort.darf_stellen;
     stand.kartenGrund = {};
     let geschaetzt = 0, verbunden = 0;
@@ -170,7 +219,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
           const regel = String(m.regel || '').split(' ')[0];
           regeln[regel] = (regeln[regel] || 0) + 1;
           if (m.geraet && da.has(m.geraet) && !dinge.has(m.geraet)) dinge.set(m.geraet, { m, r });
-          else if (!m.geraet || !da.has(m.geraet)) moebelBauen(gruppe, r, m);
+          else if (!m.geraet || !da.has(m.geraet)) moebelBauen(gruppe, r, m, e.waende);
         }
       }
       const imRaum = new Map();
@@ -192,31 +241,60 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     }
     erzaehle('geraete', { geraete: stand.geraete.size, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum, verbunden, regeln,
       ausKarte: stand.ausKarte, vonHand: stand.liste.filter((m) => m.vonHand).length, darfStellen: stand.darfStellen });
-    if (stand.ohneRaum) satz(`${stand.ohneRaum} Geräte haben im Plan keinen Raum.`, 5000);
+    if (stand.ohneRaum && stand.darfStellen) satz(`${stand.ohneRaum} Geräte haben im Plan keinen Raum.`, 5000);
   }
 
-  function moebelBauen(gruppe, r, m) {
-    const h = Math.max(0.02, Math.min(m.hoehe_m, 2.4)), holz = /tisch|stuhl|regal|kommode|schrank/.test(m.art);
-    const eigen = r.farben && r.farben.moebel;
-    if (eigen && !stoffe.has(eigen)) stoffe.set(eigen, new THREE.Color(eigen));
-    const unbekannt = m.art === 'unbekannt', farbe = unbekannt ? ton.aus : eigen && !/tisch|stuhl/.test(m.art) ? stoffe.get(eigen) : holz ? ton.holz : ton.moebel;
+  // a footprint of Robert's map nobody named („Unbekanntes Möbelstück“), or its outline of a thing the shapes do not
+  // draw as an L: standing up from the floor as the map shows it, neutral
+  function robertsUmriss(gruppe, r, m, h) {
+    const unbekannt = m.art === 'unbekannt', stoff = rolleStoff(unbekannt ? 'metall' : 'ding', m.vermutet || unbekannt);
     let box;
-    if (m.umriss && m.umriss.length > 2) { // Robert's outline (an L), standing up from the floor
+    if (m.umriss && m.umriss.length > 2) {
       const form = new THREE.Shape(m.umriss.map(([x, y]) => new THREE.Vector2(x - m.x, y - m.y)));
       const geo = new THREE.ExtrudeGeometry(form, { depth: h, bevelEnabled: false });
       geo.rotateX(-Math.PI / 2);
-      box = new THREE.Mesh(geo, material(farbe, m.vermutet || unbekannt));
+      box = new THREE.Mesh(geo, stoff);
       box.position.set(m.x, r.boden + m.ab + 0.005, -m.y);
     } else {
-      box = new THREE.Mesh(new THREE.BoxGeometry(m.b, h, m.t), material(farbe, m.vermutet || unbekannt));
+      box = new THREE.Mesh(new THREE.BoxGeometry(m.b, h, m.t), stoff);
       box.position.set(m.x, r.boden + m.ab + h / 2 + 0.005, -m.y);
       box.rotation.y = m.w;
     }
-    box.add(new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: f.kante, transparent: true, opacity: 0.5 })));
+    box.add(new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), kanteStoff));
     gruppe.add(box);
     const sp = etikett(gruppe, kurz(m.name, m.vermutet ? 'vermutet' : null, unbekannt ? 'Sauger kommt nicht hin' : null), m.x, m.y, Math.min(r.boden + m.ab + h + 0.3, r.decke - 0.15));
     sp.userData.ort = [m.x, m.y];
     stand.orte[m.name] = [m.x, m.y];
+    stand.gezeichnet.push({ name: m.name, wort: kurz(m.name), form: 'umriss', raum: r.name, x: m.x, y: m.y, ab: m.ab, sitz: null, oben: h, vermutet: !!m.vermutet });
+    stand.moebel++;
+  }
+
+  // a thing as its shape (formen.js), turned so its front faces where the server says, its label one word for it
+  function moebelBauen(gruppe, r, m, waende) {
+    const h = Math.max(0.01, Math.min(m.hoehe_m, 2.4)), form = m.form || 'ding', boden = r.boden + m.ab;
+    const wandAb = (p) => Math.min(...waende.map((w) => abstand(p, w.a, w.b) - w.d / 2));
+    const u = [Math.cos(m.w), Math.sin(m.w)], v = [-u[1], u[0]]; // its width's direction, its front's by the server
+    let lSeite = 1, dreh = m.w + Math.PI; // the server's front (-sin w, cos w) is the shape's +Z
+    if ((m.von_hand || m.aus_karte) && wandAb([m.x + v[0] * (m.t / 2 + 0.2), m.y + v[1] * (m.t / 2 + 0.2)]) < wandAb([m.x - v[0] * (m.t / 2 + 0.2), m.y - v[1] * (m.t / 2 + 0.2)])) {
+      dreh = m.w; // an admin's or the map's turn says nothing of its front: its back to the nearer wall
+    }
+    if (form === 'sofa' && m.t > 1.3) { // an L's long part runs along the wall nearer its end
+      const k = dreh === m.w ? -1 : 1, ende = (e) => wandAb([m.x - u[0] * k * e * m.b / 2, m.y - u[1] * k * e * m.b / 2]);
+      lSeite = ende(1) <= ende(-1) ? 1 : -1;
+    }
+    const leicht = !!m.vermutet, eigen = r.farben && r.farben.moebel;
+    if (m.art === 'unbekannt' || (m.umriss && m.umriss.length > 2 && form !== 'sofa')) return robertsUmriss(gruppe, r, m, h);
+    const { g, sitz, oben } = formBauen(THREE, { form, name: m.name, b: Math.max(0.05, m.b), t: Math.max(0.02, m.t), h }, (rolle) => rolleStoff(rolle, leicht, eigen),
+      { decke: r.decke - boden, lSeite, ab: m.ab, kante: kanteStoff });
+    if (m.ab < 0.05 && !['teppich', 'bild', 'spiegel', 'haenge', 'heizung'].includes(form)) g.add(bodenSchatten(m.b, m.t));
+    g.position.set(m.x, boden + 0.002, -m.y);
+    g.rotation.y = dreh;
+    gruppe.add(g);
+    const wort = einzahl(kurz(m.name)); // each drawn piece is one thing: „Stühle“ placed once is still a „Stuhl“
+    const sp = etikett(gruppe, kurz(wort, m.vermutet ? 'vermutet' : null), m.x, m.y, Math.min(boden + oben + 0.3, r.decke - 0.15));
+    sp.userData.ort = [m.x, m.y];
+    stand.orte[m.name] = [m.x, m.y];
+    stand.gezeichnet.push({ name: m.name, wort, form, raum: r.name, x: m.x, y: m.y, ab: m.ab, sitz, oben, vermutet: leicht });
     stand.moebel++;
   }
 
@@ -337,13 +415,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     }
     if (v.panzer) { const zu = v.d.art === 'rollo' ? !an : false; v.panzer.scale.y = zu ? 1 : 0.15; v.panzer.position.y = (ARTEN_HOEHE[v.d.art] ?? 1.5) + (zu ? 0 : 0.51); }
     const text = stand.laeuft.has(v.d.id) ? kurz(v.d.name, 'schaltet …') : kurz(v.d.name, v.d.zustand, v.d.geschaetzt ? 'Platz geschätzt' : null);
-    if (v.etikett.userData.text !== text) {
-      const neu = schild(text, f);
-      v.etikett.material.map.dispose();
-      v.etikett.material.map = neu.material.map;
-      v.etikett.scale.copy(neu.scale).multiplyScalar(0.7);
-      v.etikett.userData.text = text;
-    }
+    v.etikett.userData.text = text;
   }
 
   // ---- asking Homes, through the Rundgang's server ----
@@ -354,14 +426,14 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
       if (!r.ok) throw new Error(j.satz || `HTTP ${r.status}`);
       if (stand.erreichbar !== true) erzaehle('homes', { erreichbar: true });
       stand.erreichbar = true;
-      if (hinweis.textContent === 'Geräte gerade nicht erreichbar') satz('');
+      if (hinweisText.textContent === UNERREICHBAR) { weggetippt = ''; satz(''); }
       const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.geraete.map((d) => [d.id, d.raum, d.plan_px])]));
       if (form !== bekannt) { bekannt = form; bauen(j); return; }
       for (const e of j.etagen) for (const d of e.geraete) { const v = stand.geraete.get(d.id); if (v && !stand.laeuft.has(d.id)) zeigen(v, d); }
     } catch (err) {
       if (stand.erreichbar !== false) erzaehle('homes', { erreichbar: false, grund: String(err) });
       stand.erreichbar = false;
-      if (hinweis.hidden || hinweis.textContent === '') zeigeFehlen();
+      if (hinweis.hidden || hinweisText.textContent === '') zeigeFehlen();
     }
   }
 
@@ -457,6 +529,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     },
     get moebel() { return stand.moebel; },
     get orte() { return stand.orte; },
+    // each thing drawn: its name, its label's word, its shape, its seat and top above its floor
+    get moebelListe() { return stand.gezeichnet; },
     get fotos() { return stand.fotos; },
     // for the top view (draufsicht.js): the things as placed, whether the person may place them, why a floor's are
     // not from Robert's map; holen asks again (after a place was saved)
@@ -466,7 +540,13 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     holen: neuHolen,
     get gezielt() { return gezielt; },
     // the labels to be seen now (one at most), and their words
-    get etiketten() { return gezeigt && gezeigt.material.opacity > 0 ? [gezeigt.userData.text ?? gezeigt.userData.wort] : []; },
+    get etiketten() { return gezeigt ? [gezeigt.userData.text ?? gezeigt.userData.wort] : []; },
+    // where the label is on the page, for tests: its box and its font size
+    get schild() {
+      if (!gezeigt || schildEl.hidden) return null;
+      const b = schildEl.getBoundingClientRect();
+      return { links: b.left, rechts: b.right, oben: b.top, unten: b.bottom, breite: b.width, schrift: parseFloat(getComputedStyle(schildEl).fontSize) };
+    },
     schalten,
     // where a device is on the screen now (for a test's tap)
     bildschirm(id) {
@@ -480,6 +560,30 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     },
   };
 
+  // the label as one line beside its thing: the name, what else in small muted words; kept inside the screen,
+  // clear of the bars at the top and the floor buttons below
+  const anker = new THREE.Vector3();
+  let schildText = null;
+  function schildZeigen() {
+    if (!gezeigt) { schildEl.style.opacity = 0; schildEl.hidden = true; return; }
+    gezeigt.getWorldPosition(anker);
+    anker.project(kamera);
+    if (anker.z > 1) { schildEl.hidden = true; return; }
+    const text = gezeigt.userData.text ?? gezeigt.userData.wort;
+    if (text !== schildText) {
+      const [haupt, ...neben] = text.split(' · ');
+      schildEl.textContent = haupt;
+      if (neben.length) { const k = document.createElement('small'); k.textContent = neben.join(' · '); schildEl.appendChild(k); }
+      schildText = text;
+    }
+    schildEl.hidden = false;
+    const rect = welt.getBoundingClientRect(), w = schildEl.offsetWidth, h = schildEl.offsetHeight, rand = 8;
+    const x = Math.min(Math.max(rect.left + ((anker.x + 1) / 2) * rect.width, rand + w / 2), rect.right - rand - w / 2);
+    const y = Math.min(Math.max(rect.top + ((1 - anker.y) / 2) * rect.height, rect.top + 100 + h), rect.bottom - 110);
+    schildEl.style.transform = `translate(${Math.round(x - w / 2)}px, ${Math.round(y - h)}px)`;
+    schildEl.style.opacity = 0.94;
+  }
+
   // each frame: labels near you, the device you look at
   // one label at a time: of those near, the one nearest to where you look; the device you aim at first
   const blick = new THREE.Vector3();
@@ -489,7 +593,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     const vorn = Math.atan2(-blick.z, blick.x);
     let bestes = null, wert = Infinity;
     for (const g of gruppen.values()) {
-      if (!g.visible) continue;
+      if (!g.visible || (g.parent && !g.parent.visible)) continue; // only the floor you are on
       for (const sp of g.children) {
         if (!sp.userData.etikett || (sp.userData.text ?? sp.userData.wort) === '') continue;
         const [x, y] = sp.userData.ort || [sp.position.x, -sp.position.z], dd = Math.hypot(x - ich.x, y - ich.y);
@@ -499,11 +603,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
         if (s < wert) { bestes = sp; wert = s; }
       }
     }
-    if (bestes !== gezeigt) {
-      if (gezeigt) gezeigt.material.opacity = 0;
-      gezeigt = bestes;
-    }
-    if (gezeigt) gezeigt.material.opacity = Math.min(0.92, gezeigt.material.opacity + 0.15);
+    gezeigt = bestes;
+    schildZeigen();
     zielen(false);
   };
 }

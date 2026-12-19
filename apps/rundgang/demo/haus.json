@@ -43,7 +43,7 @@
         {"an_wand": "vorn", "pos": [4.8, 0.1], "breite_m": 1.0, "hoehe_m": 2.1},
         {"an_wand": "wohnen_hinten", "pos": [1.5, 4.0], "breite_m": 0.9, "hoehe_m": 2.0},
         {"an_wand": "wohnen_hinten", "pos": [4.0, 4.0], "breite_m": 0.9, "hoehe_m": 2.0},
-        {"an_wand": "kueche_flur", "pos": [3.0, 5.5], "breite_m": 0.9, "hoehe_m": 2.0},
+        {"an_wand": "kueche_flur", "pos": [3.0, 5.5], "breite_m": 0.9, "hoehe_m": 2.0, "oeffnet_nach": [1, 0], "farbe": "#7a5233"},
         {"an_wand": "hinten", "pos": [1.5, 7.1], "breite_m": 1.6, "hoehe_m": 2.1, "art": "schiebetuer", "fluegel_pos": [1.9, 7.1]}
       ],
       "fenster": [
