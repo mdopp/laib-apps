@@ -1,0 +1,412 @@
+// What is in the house (owner 2026-12-19: „Auf der Darstellung sieht man nichts von den Fotos, also
+// nichts von der Einrichtung. Und damit auch nichts Echtes, was geschaltet werden kann.“): Homes'
+// devices, live, its furniture from the probe, the rooms' photos, all through the Rundgang's own
+// server (geraete.json, schalten, foto/…), never Homes directly.
+//
+// Where a thing stands, in the plan's metres:
+// - a device Homes placed on the floor's plan (plan_px) where haus.json says where Homes' plan
+//   picture lies (the floor's `grundriss: {px: [[u, v], [u, v]], m: [[x, y], [x, y]]}`, two points
+//   of the picture and the same two in metres): there, exact;
+// - else in its room (Homes' room matched to the plan's by `bereich`, else by its name), around the
+//   room's middle: `geschaetzt`, drawn lighter, and its label says so;
+// - furniture along the room's walls (a table, a carpet in the middle): always `geschaetzt`; what no
+//   person confirmed in Homes is `vermutet`, lighter too.
+// The program tells what it does: '[rundgang]' lines `geraete`, `homes`, `schalten`, `geschaltet`,
+// `schaltfehler`, `foto`; window.rundgang.dinge for tests.
+
+const TAKT = 4000; // ms between two asks for the devices' state
+const ZEIT = 10000; // ms a tap waits for its answer
+const NAH = 3.2; // m: a label shows from here
+const ARTEN_HOEHE = { licht: 1.75, schalter: 1.1, rollo: 1.5, fenster: 1.5, lautsprecher: 0.9, sauger: 0.05, heizung: 0.45 };
+
+export function norm(s) {
+  return String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
+}
+
+// Homes' room for a room of the plan: its `bereich` (HA's area id), else the same name, else a shared
+// start of at least four letters that only one of Homes' rooms has
+export function raumVon(roh, raeume, vergeben) {
+  const frei = raeume.filter((r) => !vergeben.has(r.id));
+  if (roh.bereich) return frei.find((r) => r.id === roh.bereich) || null;
+  const n = norm(roh.name);
+  const gleich = frei.find((r) => norm(r.name) === n || norm(r.id) === n);
+  if (gleich || n.length < 4) return gleich || null;
+  const anfang = frei.filter((r) => { const m = norm(r.name); let i = 0; while (i < n.length && n[i] === m[i]) i++; return i >= 4; });
+  return anfang.length === 1 ? anfang[0] : null;
+}
+
+// the plan picture's pixel → metres, from two points (the picture seen from above, its y down)
+export function rahmenVon(g) {
+  const p = g && g.px, m = g && g.m;
+  if (!p || !m || p.length !== 2 || m.length !== 2) return null;
+  const c = ([u, v]) => [u, -v];
+  const [a1, a2] = [c(p[0]), c(p[1])], [b1, b2] = m;
+  const da = [a2[0] - a1[0], a2[1] - a1[1]], db = [b2[0] - b1[0], b2[1] - b1[1]], l = da[0] ** 2 + da[1] ** 2;
+  if (l < 1) return null;
+  const k = [(db[0] * da[0] + db[1] * da[1]) / l, (db[1] * da[0] - db[0] * da[1]) / l]; // db / da
+  return (px) => {
+    const z = c(px), d = [z[0] - a1[0], z[1] - a1[1]];
+    return [b1[0] + k[0] * d[0] - k[1] * d[1], b1[1] + k[0] * d[1] + k[1] * d[0]];
+  };
+}
+
+// furniture along the walls of a room's frame, each box inside the room; a table and a carpet in the middle
+function stellen(raum, moebel, innen, mitte) {
+  const umriss = raum.umriss, xs = umriss.map((p) => p[0]), ys = umriss.map((p) => p[1]);
+  const r = { x0: Math.min(...xs) + 0.1, x1: Math.max(...xs) - 0.1, y0: Math.min(...ys) + 0.1, y1: Math.max(...ys) - 0.1 };
+  const passt = (cx, cy, b, t, w) => {
+    const ca = Math.abs(Math.cos(w)), sa = Math.abs(Math.sin(w)), hx = (b * ca + t * sa) / 2, hy = (b * sa + t * ca) / 2;
+    return [[-1, -1], [1, -1], [1, 1], [-1, 1]].every(([i, j]) => innen([cx + i * hx, cy + j * hy], umriss));
+  };
+  const seiten = [ // along each side of the frame: start, direction, inward normal, length
+    { p: [r.x0, r.y0], u: [1, 0], n: [0, 1], l: r.x1 - r.x0 }, { p: [r.x1, r.y0], u: [0, 1], n: [-1, 0], l: r.y1 - r.y0 },
+    { p: [r.x1, r.y1], u: [-1, 0], n: [0, -1], l: r.x1 - r.x0 }, { p: [r.x0, r.y1], u: [0, -1], n: [1, 0], l: r.y1 - r.y0 },
+  ];
+  let seite = 0, s = 0.6; // leave the first corner free: often the door
+  const mitteBelegt = [];
+  return moebel.map((m) => {
+    const b = Math.min(m.breite_m, 3), t = Math.min(m.tiefe_m, 2.5);
+    if ((m.art === 'tisch' || m.art === 'teppich') && !mitteBelegt.includes(m.art)) {
+      const [cx, cy] = mitte(umriss);
+      mitteBelegt.push(m.art);
+      if (passt(cx, cy, b, t, 0)) return { ...m, x: cx, y: cy, w: 0, b, t };
+    }
+    while (seite < 4) {
+      const k = seiten[seite];
+      if (s + b <= k.l) {
+        const mx = k.p[0] + k.u[0] * (s + b / 2) + k.n[0] * (t / 2), my = k.p[1] + k.u[1] * (s + b / 2) + k.n[1] * (t / 2);
+        const w = Math.atan2(k.u[1], k.u[0]);
+        s += 0.3;
+        if (passt(mx, my, b, t, w)) { s += b - 0.3 + 0.25; return { ...m, x: mx, y: my, w, b, t }; }
+        continue;
+      }
+      seite++; s = 0.3;
+    }
+    return null; // no room left along the walls
+  }).filter(Boolean);
+}
+
+export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaehle, innen, mitte, abstand }) {
+  const ziel = document.getElementById('ziel'), hinweis = document.getElementById('hinweis'), fotoEl = document.getElementById('foto');
+  const ui = getComputedStyle(document.documentElement), tok = (n) => new THREE.Color(ui.getPropertyValue(n).trim() || '#888');
+  const ton = { moebel: f.wand.clone().lerp(tok('--muted'), 0.35), holz: f.boden(2).clone().lerp(tok('--warn'), 0.25), an: tok('--warn'),
+    aus: tok('--muted'), dunkel: tok('--ink'), rahmen: tok('--accent') };
+  const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set() };
+  const getroffen = []; // meshes a tap can hit: device and photo frames
+  let gruppen = new Map(), bekannt = '';
+
+  const satz = (text, ms = 4000) => {
+    hinweis.textContent = text;
+    hinweis.hidden = !text;
+    clearTimeout(satz.t);
+    if (text && ms) satz.t = setTimeout(() => { hinweis.hidden = true; zeigeFehlen(); }, ms);
+  };
+  const zeigeFehlen = () => { if (stand.erreichbar === false) { hinweis.textContent = 'Geräte gerade nicht erreichbar'; hinweis.hidden = false; } };
+
+  // a soft round glow, tinted by the lamp's colour: white in the middle, nothing at the edge
+  let scheinTex = null;
+  function schein() {
+    if (scheinTex) return scheinTex;
+    const c = document.createElement('canvas'), x = c.getContext('2d'), weiss = '#' + new THREE.Color(1, 1, 1).getHexString();
+    c.width = c.height = 64;
+    const v = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    v.addColorStop(0, weiss);
+    v.addColorStop(1, 'transparent');
+    x.fillStyle = v;
+    x.fillRect(0, 0, 64, 64);
+    return (scheinTex = new THREE.CanvasTexture(c));
+  }
+  function material(farbe, leicht) {
+    return new THREE.MeshLambertMaterial({ color: farbe, transparent: leicht, opacity: leicht ? 0.45 : 1 });
+  }
+  function etikett(gruppe, text, x, y, h) {
+    const sp = schild(text, f);
+    sp.position.set(x, h, -y);
+    sp.material.opacity = 0;
+    sp.userData.etikett = true;
+    gruppe.add(sp);
+    return sp;
+  }
+
+  // ---- the furniture and the photo frames, once per answer that changes them ----
+  function bauen(antwort) {
+    for (const g of gruppen.values()) g.parent && g.parent.remove(g);
+    gruppen = new Map();
+    getroffen.length = 0;
+    stand.geraete.clear();
+    stand.moebel = stand.fotos = stand.ohneRaum = 0;
+    let geschaetzt = 0;
+    for (const e of haus.etagen) {
+      const he = antwort.etagen.find((x) => x.id === e.id || norm(x.name) === norm(e.name) || norm(x.id) === norm(e.id));
+      if (!he) continue;
+      const gruppe = new THREE.Group();
+      e.gruppe.add(gruppe);
+      gruppen.set(e.id, gruppe);
+      const rahmen = rahmenVon(e.roh.grundriss);
+      const vergeben = new Set(), zuRaum = new Map();
+      e.raeume.forEach((r, i) => {
+        const hr = r.begehbar && raumVon(e.roh.raeume[i] || {}, he.raeume, vergeben);
+        if (!hr) return;
+        vergeben.add(hr.id);
+        zuRaum.set(hr.id, r);
+        for (const m of stellen(r, hr.moebel || [], innen, mitte)) moebelBauen(gruppe, r, m);
+        if (hr.fotos && hr.fotos.length) rahmenBauen(gruppe, r, hr);
+      });
+      const imRaum = new Map();
+      for (const d of he.geraete) {
+        const r = zuRaum.get(d.raum);
+        let p = d.plan_px && rahmen ? rahmen(d.plan_px) : null, geschaetzt1 = !p;
+        if (!p && r) {
+          const k = imRaum.get(r) || 0, [cx, cy] = mitte(r.umriss), a = k * 2.4;
+          imRaum.set(r, k + 1);
+          p = [cx + (k ? Math.cos(a) * 0.7 : 0), cy + (k ? Math.sin(a) * 0.7 : 0)];
+          if (!innen(p, r.umriss)) p = [cx, cy];
+        }
+        if (!p) { stand.ohneRaum++; continue; }
+        geschaetzt += geschaetzt1;
+        geraetBauen(gruppe, e, r, { ...d, x: p[0], y: p[1], geschaetzt: geschaetzt1 });
+      }
+    }
+    erzaehle('geraete', { geraete: stand.geraete.size, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum });
+    if (stand.ohneRaum) satz(`${stand.ohneRaum} Geräte haben im Plan keinen Raum.`, 5000);
+  }
+
+  function moebelBauen(gruppe, r, m) {
+    const h = Math.max(0.02, Math.min(m.hoehe_m, 2.4)), holz = /tisch|stuhl|regal|kommode|schrank/.test(m.art);
+    const box = new THREE.Mesh(new THREE.BoxGeometry(m.b, h, m.t), material(holz ? ton.holz : ton.moebel, m.vermutet));
+    box.position.set(m.x, r.boden + h / 2 + 0.005, -m.y);
+    box.rotation.y = m.w;
+    box.add(new THREE.LineSegments(new THREE.EdgesGeometry(box.geometry), new THREE.LineBasicMaterial({ color: f.kante, transparent: true, opacity: 0.5 })));
+    gruppe.add(box);
+    const sp = etikett(gruppe, m.name + (m.vermutet ? ' (vermutet)' : ''), m.x, m.y, r.boden + h + 0.3);
+    sp.userData.ort = [m.x, m.y];
+    stand.moebel++;
+  }
+
+  // a small frame on the room's longest wall; a tap opens the photo large
+  function rahmenBauen(gruppe, r, hr) {
+    const u = r.umriss;
+    let best = 0, lang = -1;
+    for (let i = 0; i < u.length; i++) {
+      const [a, b] = [u[i], u[(i + 1) % u.length]], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (l > lang) { lang = l; best = i; }
+    }
+    const [a, b] = [u[best], u[(best + 1) % u.length]], dx = (b[0] - a[0]) / lang, dy = (b[1] - a[1]) / lang;
+    let n = [-dy, dx];
+    const mx = (a[0] + b[0]) / 2 + dx * Math.min(1, lang / 4), my = (a[1] + b[1]) / 2 + dy * Math.min(1, lang / 4);
+    if (!innen([mx + n[0] * 0.3, my + n[1] * 0.3], u)) n = [dy, -dx];
+    const x = mx + n[0] * 0.03, y = my + n[1] * 0.03;
+    const tex = new THREE.TextureLoader().load(`foto/${hr.id}/${hr.fotos[0]}?klein=1`, undefined, undefined, () => erzaehle('fehler', { grund: 'foto ' + hr.id }));
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const bild = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.36), new THREE.MeshBasicMaterial({ map: tex, side: THREE.DoubleSide }));
+    const rand = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.44), new THREE.MeshBasicMaterial({ color: ton.rahmen, side: THREE.DoubleSide }));
+    rand.position.z = -0.005;
+    bild.add(rand);
+    bild.position.set(x, r.boden + 2.0, -y); // above a cupboard's height
+    bild.lookAt(x + n[0], r.boden + 2.0, -(y + n[1]));
+    bild.userData = { foto: hr, ort: [x, y] };
+    gruppe.add(bild);
+    getroffen.push(bild);
+    etikett(gruppe, `Fotos: ${hr.name} (${hr.fotos.length})`, x + n[0] * 0.2, y + n[1] * 0.2, r.boden + 2.4).userData.ort = [x, y];
+    stand.fotos++;
+  }
+
+  // a device as a recognisable thing: a lamp glows in its colour when on, a blind is open or shut,
+  // a speaker shows that it plays
+  function geraetBauen(gruppe, e, r, d) {
+    const boden = r ? r.boden : e.boden, g = new THREE.Group(), h = ARTEN_HOEHE[d.art] ?? 1.0;
+    let wand = null;
+    if (['rollo', 'fenster', 'heizung'].includes(d.art)) { // at the nearest wall, facing into the room
+      let best = Infinity;
+      for (const w of e.waende) { const dd = abstand([d.x, d.y], w.a, w.b); if (dd < best) { best = dd; wand = w; } }
+      if (wand && best < 2) {
+        const s = Math.max(0.4, Math.min(wand.l - 0.4, (d.x - wand.a[0]) * wand.u[0] + (d.y - wand.a[1]) * wand.u[1]));
+        const seite = Math.sign((d.x - wand.a[0]) * wand.n[0] + (d.y - wand.a[1]) * wand.n[1]) || 1, weg = wand.d / 2 + 0.04;
+        d.x = wand.a[0] + wand.u[0] * s + wand.n[0] * weg * seite; d.y = wand.a[1] + wand.u[1] * s + wand.n[1] * weg * seite;
+        g.rotation.y = Math.atan2(wand.u[1], wand.u[0]);
+      }
+    }
+    g.position.set(d.x, boden, -d.y);
+    const teil = (geo, farbe, y) => { const m = new THREE.Mesh(geo, material(farbe, d.geschaetzt)); m.position.y = y; g.add(m); return m; };
+    const v = { g, d };
+    if (d.art === 'licht') {
+      teil(new THREE.CylinderGeometry(0.02, 0.02, h - 0.15, 8), ton.dunkel, (h - 0.15) / 2);
+      teil(new THREE.CylinderGeometry(0.14, 0.22, 0.04, 16), ton.dunkel, 0.02);
+      v.kugel = teil(new THREE.SphereGeometry(0.16, 20, 14), ton.aus, h);
+      v.schein = new THREE.Sprite(new THREE.SpriteMaterial({ map: schein(), color: ton.an, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      v.schein.scale.set(1.1, 1.1, 1);
+      v.schein.position.y = h;
+      g.add(v.schein);
+    } else if (d.art === 'rollo' || d.art === 'fenster') {
+      teil(new THREE.BoxGeometry(1.0, 1.2, 0.03), f.glas, h).material.opacity = 0.35;
+      v.panzer = teil(new THREE.BoxGeometry(1.04, 1.2, 0.04), ton.moebel, h);
+    } else if (d.art === 'lautsprecher') {
+      teil(new THREE.CylinderGeometry(0.11, 0.11, 0.28, 18), ton.dunkel, h);
+      v.kugel = teil(new THREE.TorusGeometry(0.12, 0.015, 8, 24), ton.aus, h + 0.15);
+      v.kugel.rotation.x = Math.PI / 2;
+    } else if (d.art === 'sauger') {
+      teil(new THREE.CylinderGeometry(0.17, 0.17, 0.09, 24), ton.dunkel, 0.05);
+    } else {
+      v.kugel = teil(new THREE.BoxGeometry(0.16, 0.16, 0.08), d.art === 'heizung' ? ton.moebel : ton.aus, h);
+      if (d.art === 'heizung') v.kugel.scale.set(5, 3.5, 1);
+    }
+    g.traverse((o) => { if (o.isMesh) { o.userData.geraet = d.id; getroffen.push(o); } });
+    v.etikett = etikett(gruppe, '', d.x, d.y, boden + h + 0.45);
+    v.etikett.userData.ort = [d.x, d.y];
+    gruppe.add(g);
+    stand.geraete.set(d.id, v);
+    zeigen(v, d);
+  }
+
+  // the state on the thing itself: glowing, open, playing; the label with its words
+  function zeigen(v, d) {
+    v.d = { ...v.d, ...d };
+    const an = v.d.an, farbe = v.d.farbe ? new THREE.Color(v.d.farbe[0] / 255, v.d.farbe[1] / 255, v.d.farbe[2] / 255) : ton.an;
+    if (v.kugel) {
+      v.kugel.material.color.copy(an ? farbe : ton.aus);
+      v.kugel.material.emissive.copy(an ? farbe : new THREE.Color(0, 0, 0));
+    }
+    if (v.schein) {
+      v.schein.material.opacity = an ? 0.55 : 0;
+      v.schein.material.color.copy(farbe);
+    }
+    if (v.panzer) { const zu = v.d.art === 'rollo' ? !an : false; v.panzer.scale.y = zu ? 1 : 0.15; v.panzer.position.y = (ARTEN_HOEHE[v.d.art] ?? 1.5) + (zu ? 0 : 0.51); }
+    const text = stand.laeuft.has(v.d.id) ? `${v.d.name}: schaltet …` : `${v.d.name}: ${v.d.zustand}${v.d.geschaetzt ? ' · Platz geschätzt' : ''}`;
+    if (v.etikett.userData.text !== text) {
+      const neu = schild(text, f);
+      v.etikett.material.map.dispose();
+      v.etikett.material.map = neu.material.map;
+      v.etikett.scale.copy(neu.scale).multiplyScalar(0.7);
+      v.etikett.userData.text = text;
+    }
+  }
+
+  // ---- asking Homes, through the Rundgang's server ----
+  async function holen() {
+    try {
+      const r = await fetch('geraete.json', { cache: 'no-store' });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.satz || `HTTP ${r.status}`);
+      if (stand.erreichbar !== true) erzaehle('homes', { erreichbar: true });
+      stand.erreichbar = true;
+      if (hinweis.textContent === 'Geräte gerade nicht erreichbar') satz('');
+      const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.geraete.map((d) => [d.id, d.raum, d.plan_px])]));
+      if (form !== bekannt) { bekannt = form; bauen(j); return; }
+      for (const e of j.etagen) for (const d of e.geraete) { const v = stand.geraete.get(d.id); if (v && !stand.laeuft.has(d.id)) zeigen(v, d); }
+    } catch (err) {
+      if (stand.erreichbar !== false) erzaehle('homes', { erreichbar: false, grund: String(err) });
+      stand.erreichbar = false;
+      if (hinweis.hidden || hinweis.textContent === '') zeigeFehlen();
+    }
+  }
+
+  async function schalten(id) {
+    const v = stand.geraete.get(id);
+    if (!v || stand.laeuft.has(id)) return;
+    if (!v.d.schaltbar) { satz(`${v.d.name}: ${v.d.zustand} – das lässt sich im Rundgang nicht schalten.`); return; }
+    stand.laeuft.add(id);
+    zeigen(v, {});
+    ziel.textContent = `${v.d.name}: schaltet …`;
+    ziel.setAttribute('aria-busy', 'true');
+    satz(`${v.d.name}: schaltet …`, 0);
+    erzaehle('schalten', { id });
+    const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), ZEIT);
+    let antwort;
+    try {
+      const r = await fetch('schalten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ geraet: id }), signal: ab.signal });
+      const j = await r.json().catch(() => ({}));
+      antwort = r.ok ? { ok: true, j } : { satz: j.satz || 'Das hat nicht geklappt.' };
+    } catch (err) {
+      antwort = { satz: ab.signal.aborted ? 'Keine Antwort – versuch es gleich noch einmal.' : 'Geräte gerade nicht erreichbar' };
+    }
+    clearTimeout(uhr);
+    stand.laeuft.delete(id);
+    ziel.removeAttribute('aria-busy');
+    if (antwort.ok) {
+      zeigen(v, antwort.j.geraet || {});
+      erzaehle('geschaltet', { id, an: v.d.an });
+      satz(antwort.j.satz || `${v.d.name}: ${v.d.zustand}`, 2500);
+    } else {
+      zeigen(v, {});
+      erzaehle('schaltfehler', { id, satz: antwort.satz });
+      satz(antwort.satz, 6000);
+    }
+    zielen(true);
+  }
+
+  // ---- looking and tapping ----
+  const strahl = new THREE.Raycaster(), mittig = new THREE.Vector2(0, 0);
+  let gezielt = null;
+  function treffer(ndc) {
+    strahl.setFromCamera(ndc, kamera);
+    strahl.far = 6;
+    const sichtbar = getroffen.filter((o) => { let p = o; while (p) { if (p.visible === false) return false; p = p.parent; } return true; });
+    const t = strahl.intersectObjects(sichtbar, false)[0];
+    return t ? t.object : null;
+  }
+  function zielen(neu) {
+    const o = treffer(mittig), id = o && o.userData.geraet;
+    if (!neu && (id || null) === gezielt) return;
+    gezielt = id || null;
+    const v = id && stand.geraete.get(id);
+    ziel.hidden = !(v && v.d.schaltbar);
+    if (v && v.d.schaltbar && !stand.laeuft.has(id)) ziel.textContent = `${v.d.name} schalten`;
+  }
+  ziel.addEventListener('click', () => gezielt && schalten(gezielt));
+  window.addEventListener('keydown', (e) => { if ((e.key === 'e' || e.key === 'Enter') && gezielt) schalten(gezielt); });
+  let druck = null;
+  welt.addEventListener('pointerdown', (e) => { druck = { x: e.clientX, y: e.clientY, t: performance.now() }; });
+  welt.addEventListener('pointerup', (e) => {
+    if (!druck || performance.now() - druck.t > 350 || Math.hypot(e.clientX - druck.x, e.clientY - druck.y) > 10) return;
+    const rect = welt.getBoundingClientRect();
+    const o = treffer(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1));
+    if (o && o.userData.geraet) schalten(o.userData.geraet);
+    else if (o && o.userData.foto) fotoZeigen(o.userData.foto, 0);
+  });
+
+  function fotoZeigen(hr, i) {
+    const n = hr.fotos.length, k = ((i % n) + n) % n;
+    erzaehle('foto', { raum: hr.id, nr: k + 1 });
+    fotoEl.querySelector('img').src = `foto/${hr.id}/${hr.fotos[k]}`;
+    fotoEl.querySelector('img').alt = `Foto: ${hr.name}`;
+    fotoEl.querySelector('p').textContent = `${hr.name} · Foto ${k + 1} von ${n}`;
+    fotoEl.querySelector('[data-weiter]').hidden = n < 2;
+    fotoEl.querySelector('[data-weiter]').onclick = () => fotoZeigen(hr, k + 1);
+    fotoEl.hidden = false;
+  }
+  fotoEl.querySelector('[data-zu]').addEventListener('click', () => { fotoEl.hidden = true; });
+
+  holen();
+  setInterval(holen, TAKT);
+
+  window.rundgangDinge = {
+    get erreichbar() { return stand.erreichbar; },
+    get geraete() { return [...stand.geraete.values()].map((v) => ({ id: v.d.id, x: v.d.x, y: v.d.y, an: v.d.an, geschaetzt: v.d.geschaetzt, zustand: v.d.zustand })); },
+    get moebel() { return stand.moebel; },
+    get fotos() { return stand.fotos; },
+    get gezielt() { return gezielt; },
+    schalten,
+    // where a device is on the screen now (for a test's tap)
+    bildschirm(id) {
+      const v = stand.geraete.get(id);
+      if (!v) return null;
+      const p = new THREE.Vector3();
+      (v.kugel || v.g).getWorldPosition(p);
+      p.project(kamera);
+      const rect = welt.getBoundingClientRect();
+      return { x: rect.left + ((p.x + 1) / 2) * rect.width, y: rect.top + ((1 - p.y) / 2) * rect.height, vorn: p.z < 1 };
+    },
+  };
+
+  // each frame: labels near you, the device you look at
+  return function schritt() {
+    for (const g of gruppen.values()) {
+      for (const sp of g.children) {
+        if (!sp.userData.etikett) continue;
+        const [x, y] = sp.userData.ort, dd = Math.hypot(x - ich.x, y - ich.y);
+        sp.material.opacity = 0.92 * Math.max(0, Math.min(1, (NAH + 1 - dd)));
+      }
+    }
+    zielen(false);
+  };
+}

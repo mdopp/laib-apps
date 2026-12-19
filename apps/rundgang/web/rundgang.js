@@ -8,6 +8,7 @@
 // (start, raum, etage, treppe, wand, fehler) and a 'stand' line every second;
 // window.rundgang is the hook for tests.
 import * as THREE from './three.min.js';
+import { dingeStarten } from './dinge.js';
 
 const AUGE = 1.65; // eye height above the floor one stands on
 const RADIUS = 0.2; // a person, seen from above
@@ -448,6 +449,8 @@ async function los() {
   const ich = { e: erd, x: 0, y: 0, boden: erd.boden, blick: 0, neigung: 0, lauf: 0, raum: null, scharf: false, festBoden: null };
   const [sx, sy] = startPunkt(erd);
   Object.assign(ich, { x: sx, y: sy, blick: weitesterBlick(erd, haus, [sx, sy]) });
+  // what is in the house: Homes' devices, furniture and photos (dinge.js)
+  const dinge = dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaehle, innen, mitte, abstand: abstandZurStrecke });
 
   // ---- floors, stairs, rooms ----
   const etagenKnoepfe = document.getElementById('etagen'), treppeKnoepfe = document.getElementById('treppe');
@@ -617,6 +620,7 @@ async function los() {
       const d = Math.hypot(sp.position.x - ich.x, -sp.position.z - ich.y);
       sp.material.opacity = 0.9 * Math.max(0, Math.min(1, (d - 1.5) / 1.5));
     });
+    dinge();
     renderer.render(szene, kamera);
     karte();
     bilder++;

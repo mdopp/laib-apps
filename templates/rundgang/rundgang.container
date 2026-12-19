@@ -8,6 +8,9 @@ Environment=PROXY_SECRET=${PROXY_SECRET}
 # the house's plan; read only, the app writes nothing
 Environment=RUNDGANG_HAUS=/data/haus.json
 Volume=${DATA_DIR}/rundgang:/data:ro,z
+# Homes' own port (never through Caddy) and the Rundgang's key there: devices, furniture, photos, switching
+Environment=HOMES_URL=${HOMES_URL}
+Environment=HOMES_TOKEN=${HOMES_TOKEN}
 AutoUpdate=registry
 
 [Service]

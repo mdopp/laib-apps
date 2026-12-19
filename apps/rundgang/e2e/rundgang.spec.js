@@ -159,3 +159,98 @@ test('ablauf:A-25 the picture is a house, not one colour', async ({ page }, info
   expect(farben.haeufigste).toBeLessThan(0.8);
   await expect(page.locator('#karte')).toBeVisible();
 });
+
+// ---- what is in the house, from a made-up Homes (homes-fake.js, beside the app) ----
+const fake = 'http://127.0.0.1:18642';
+const dinge = (page) => page.evaluate(() => window.rundgangDinge && window.rundgangDinge.geraete);
+const geraet = async (page, id) => (await dinge(page)).find((d) => d.id === id);
+async function geladen(page) {
+  await page.waitForFunction(() => window.rundgangDinge && window.rundgangDinge.geraete.length > 0, null, { timeout: 15_000 });
+}
+
+test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in their rooms', async ({ page }, info) => {
+  await geladen(page);
+  const g = ereignisse('geraete').at(-1);
+  expect(g).toMatchObject({ geraete: 5, fotos: 1, ohneRaum: 0 });
+  expect(g.moebel).toBeGreaterThanOrEqual(4);
+  // placed on Homes' plan, the plan picture laid on the house by haus.json's two points: exact
+  const lampe = await geraet(page, 'light.stehlampe');
+  expect(lampe.x).toBeCloseTo(4.5, 2);
+  expect(lampe.y).toBeCloseTo(2.0, 2);
+  expect(lampe.geschaetzt).toBe(false);
+  // not placed: in its room (Homes' „Küche“ is the plan's „küche“), its place estimated
+  const kueche = await geraet(page, 'light.kueche');
+  expect(kueche.geschaetzt).toBe(true);
+  expect(kueche.x).toBeGreaterThan(0.2); expect(kueche.x).toBeLessThan(2.95);
+  expect(kueche.y).toBeGreaterThan(4.05); expect(kueche.y).toBeLessThan(7.0);
+  await setze(page, { x: 3.2, y: 3.6, blick: 200, neigung: -0.25 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath('wohnzimmer-moebel.png') });
+  // the photo frame on the living room's wall opens the photo large
+  const rahmen = await page.evaluate(() => {
+    const welt = document.getElementById('welt');
+    return { w: welt.clientWidth, h: welt.clientHeight };
+  });
+  // stand in front of the frame: on the longest wall of the living room (the front one, y 0.2), a metre right of its middle, 2 m up
+  await setze(page, { x: 4.1, y: 1.4, blick: 180, neigung: 0.29 });
+  await page.waitForTimeout(400);
+  await page.mouse.click(rahmen.w / 2, rahmen.h / 2);
+  await expect(page.locator('#foto')).toBeVisible();
+  await expect(page.locator('#foto p')).toHaveText('Wohnzimmer · Foto 1 von 1');
+  await expect.poll(() => page.evaluate(() => document.querySelector('#foto img').naturalWidth)).toBeGreaterThan(0);
+  await page.screenshot({ path: info.outputPath('foto.png') });
+  await page.locator('#foto [data-zu]').click();
+  await expect(page.locator('#foto')).toBeHidden();
+});
+
+test('ablauf:A-31 looking at a lamp and tapping switches it; it glows; an error is said', async ({ page }, info) => {
+  await geladen(page);
+  await setze(page, { x: 4.5, y: 0.9, blick: 0, neigung: 0.05 });
+  const vorher = (await geraet(page, 'light.stehlampe')).an;
+  await expect(page.locator('#ziel')).toHaveText('Stehlampe schalten');
+  await page.locator('#ziel').click();
+  await expect(page.locator('#ziel')).toHaveText('Stehlampe: schaltet …'); // at once, before Homes answered
+  await expect.poll(() => geraet(page, 'light.stehlampe').then((d) => d.an)).toBe(!vorher);
+  expect(ereignisse('geschaltet').at(-1)).toMatchObject({ id: 'light.stehlampe', an: !vorher });
+  await expect(page.locator('#hinweis')).toHaveText(`Stehlampe: ${vorher ? 'aus' : 'an'}`);
+  if (vorher) { await page.locator('#ziel').click(); await expect.poll(() => geraet(page, 'light.stehlampe').then((d) => d.an)).toBe(true); }
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath('lampe-an.png') });
+  // it glows: the middle of the picture is the lamp's warm colour
+  const glut = await page.evaluate(() => {
+    const gl = document.querySelector('#welt canvas'), c = document.createElement('canvas');
+    c.width = gl.width; c.height = gl.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(gl, 0, 0);
+    const d = ctx.getImageData(Math.round(gl.width / 2), Math.round(gl.height / 2) - 4, 1, 1).data;
+    return [d[0], d[1], d[2]];
+  });
+  expect(glut[0]).toBeGreaterThan(200);
+  expect(glut[0] - glut[2]).toBeGreaterThan(60);
+  // a tap on the lamp itself on the screen switches it off
+  const wo = await page.evaluate(() => window.rundgangDinge.bildschirm('light.stehlampe'));
+  await page.mouse.click(wo.x, wo.y);
+  await expect.poll(() => geraet(page, 'light.stehlampe').then((d) => d.an)).toBe(false);
+  // Homes refuses: its sentence is said where it happened
+  await page.evaluate(() => window.rundgangDinge.schalten('cover.tor'));
+  await expect(page.locator('#hinweis')).toHaveText('Tore und Türen schaltest du in Homes, dort fragt es vorher nach.');
+  expect(ereignisse('schaltfehler').at(-1)).toMatchObject({ id: 'cover.tor' });
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 403/.test(f)); // the refusal's answer, as Homes gave it
+});
+
+test('ablauf:A-32 without Homes the walk goes on and says so; back, the devices come back', async ({ page, request }) => {
+  await geladen(page);
+  await request.post(`${fake}/fake/weg`, { data: { weg: true } });
+  try {
+    await expect(page.locator('#hinweis')).toHaveText('Geräte gerade nicht erreichbar', { timeout: 10_000 });
+    expect(ereignisse('homes').at(-1)).toMatchObject({ erreichbar: false });
+    await setze(page, { x: 1.0, y: 1.0, blick: 0 });
+    await halte(page, 'w', 600);
+    expect((await rg(page)).y).toBeGreaterThan(1.2);
+  } finally {
+    await request.post(`${fake}/fake/weg`, { data: { weg: false } });
+  }
+  await expect(page.locator('#hinweis')).toBeHidden({ timeout: 10_000 });
+  expect(ereignisse('homes').at(-1)).toMatchObject({ erreichbar: true });
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 503/.test(f)); // Homes away, on purpose
+});

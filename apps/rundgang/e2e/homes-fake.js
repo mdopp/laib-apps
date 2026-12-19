@@ -1,0 +1,65 @@
+// A made-up Homes for the browser tests: /intern/rundgang as the Rundgang's server asks it (homes
+// internal/pages/rundgang.go), for the demo house: devices, live, the furniture of the probe, one photo.
+// POST /fake/weg {"weg": true} makes it answer nothing but 503 (Homes away); /fake/stand resets it.
+const http = require('http');
+
+const port = Number(process.env.PORT || 18642), token = process.env.TOKEN || 'e2e-homes';
+const JPEG = Buffer.from('/9j/2wCEAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk8BDg4OExETJhUVJk81LTVPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT//AABEIABgAIAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/ALipUipUipUqpWjmY05kSpUqpUipUipWbmd1OZGqVIqULUi1m2ePTbFVKkVKFqRazbO6m2f/2Q==', 'base64');
+
+function anfang() {
+  return {
+    'light.stehlampe': { id: 'light.stehlampe', name: 'Stehlampe', art: 'licht', raum: 'wohnzimmer', an: false, farbe: [255, 120, 40], schaltbar: true, plan_px: [550, 500] },
+    'light.kueche': { id: 'light.kueche', name: 'Küchenlicht', art: 'licht', raum: 'kueche', an: true, schaltbar: true, geschaetzt: true },
+    'media_player.radio': { id: 'media_player.radio', name: 'Radio', art: 'lautsprecher', raum: 'kueche', an: false, schaltbar: true, geschaetzt: true },
+    'cover.wohnzimmer': { id: 'cover.wohnzimmer', name: 'Rollo', art: 'rollo', raum: 'wohnzimmer', an: true, schaltbar: true, plan_px: [150, 690] },
+    'cover.tor': { id: 'cover.tor', name: 'Kellertor', art: 'rollo', raum: 'kellerflur', an: false, schaltbar: true, geschaetzt: true },
+  };
+}
+let geraete = anfang(), weg = false;
+const zustand = (d) => ({ ...d, zustand: d.art === 'rollo' ? (d.an ? 'offen' : 'zu') : d.art === 'lautsprecher' ? (d.an ? 'spielt' : 'Pause') : d.an ? 'an' : 'aus', geschaetzt: !d.plan_px });
+
+function haus() {
+  const alle = Object.values(geraete).map(zustand);
+  const raum = (id, name, fotos, moebel) => ({ id, name, fotos, moebel });
+  return { stand: new Date().toISOString(), etagen: [
+    { id: 'keller', name: 'Keller', geraete: alle.filter((d) => d.raum === 'kellerflur'), raeume: [raum('kellerflur', 'Kellerflur', [], [])] },
+    { id: 'erdgeschoss', name: 'Erdgeschoss', grundriss_px: [800, 800], geraete: alle.filter((d) => ['wohnzimmer', 'kueche'].includes(d.raum)), raeume: [
+      raum('wohnzimmer', 'Wohnzimmer', ['20261219-120000-abcdef'], [
+        { name: 'Sofa', art: 'sofa', breite_m: 2.2, tiefe_m: 0.9, hoehe_m: 0.85 },
+        { name: 'Couchtisch', art: 'tisch', breite_m: 1.0, tiefe_m: 0.6, hoehe_m: 0.45 },
+        { name: 'Regal', art: 'regal', breite_m: 0.9, tiefe_m: 0.35, hoehe_m: 1.8, vermutet: true },
+      ]),
+      raum('kueche', 'Küche', [], [{ name: 'Esstisch', art: 'tisch', breite_m: 1.4, tiefe_m: 0.8, hoehe_m: 0.75 }]),
+    ] },
+    { id: '1_og', name: '1 OG', geraete: [], raeume: [] },
+  ] };
+}
+
+function antwort(res, code, v, typ = 'application/json') {
+  res.writeHead(code, { 'Content-Type': typ });
+  res.end(typ === 'application/json' ? JSON.stringify(v) : v);
+}
+
+http.createServer((req, res) => {
+  let body = '';
+  req.on('data', (c) => (body += c));
+  req.on('end', () => {
+    const p = req.url.split('?')[0];
+    if (p === '/fake/weg') { weg = JSON.parse(body || '{}').weg; return antwort(res, 200, { weg }); }
+    if (p === '/fake/stand') { geraete = anfang(); weg = false; return antwort(res, 200, {}); }
+    if (weg) return antwort(res, 503, { satz: 'weg' });
+    if (req.headers.authorization !== 'Bearer ' + token) return antwort(res, 401, { satz: 'Nur der Rundgang fragt hier, mit seinem Schlüssel.' });
+    if (req.method === 'GET' && p === '/intern/rundgang.json') return antwort(res, 200, haus());
+    if (req.method === 'GET' && p.startsWith('/intern/rundgang/foto/wohnzimmer/20261219-120000-abcdef.jpg')) return antwort(res, 200, JPEG, 'image/jpeg');
+    if (req.method === 'POST' && p === '/intern/rundgang/schalten') {
+      const q = JSON.parse(body || '{}'), d = geraete[q.geraet];
+      if (!q.person) return antwort(res, 403, { satz: 'Der Rundgang hat nicht gesagt, wer schaltet.' });
+      if (q.geraet === 'cover.tor') return antwort(res, 403, { satz: 'Tore und Türen schaltest du in Homes, dort fragt es vorher nach.' });
+      if (!d) return antwort(res, 403, { satz: 'Das lässt sich im Rundgang nicht schalten.' });
+      d.an = !d.an;
+      console.log(JSON.stringify({ geschaltet: d.id, an: d.an, person: q.person }));
+      return setTimeout(() => antwort(res, 200, { satz: `${d.name}: ${zustand(d).zustand}`, geraet: zustand(d) }), 300);
+    }
+    antwort(res, 404, { satz: 'gibt es nicht' });
+  });
+}).listen(port, '127.0.0.1');

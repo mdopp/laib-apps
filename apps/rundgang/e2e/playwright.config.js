@@ -3,7 +3,7 @@
 // the box would after the login. WebGL in headless Chromium is SwiftShader.
 const { defineConfig, devices } = require('@playwright/test');
 
-const port = 18641;
+const port = 18641, homes = 18642;
 module.exports = defineConfig({
   testDir: '.',
   workers: 1,
@@ -18,10 +18,15 @@ module.exports = defineConfig({
     launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
     trace: 'retain-on-failure',
   },
-  webServer: {
-    command: `cd .. && LISTEN=127.0.0.1:${port} PROXY_SECRET=e2e RUNDGANG_HAUS=\${RUNDGANG_HAUS:-demo/haus.json} go run .`,
+  // a made-up Homes beside it (homes-fake.js): the devices, the furniture, a photo, the switch
+  webServer: [{
+    command: `PORT=${homes} TOKEN=e2e-homes node homes-fake.js`,
+    url: `http://127.0.0.1:${homes}/fake/stand`,
+    reuseExistingServer: !process.env.CI,
+  }, {
+    command: `cd .. && LISTEN=127.0.0.1:${port} PROXY_SECRET=e2e RUNDGANG_HAUS=\${RUNDGANG_HAUS:-demo/haus.json} HOMES_URL=http://127.0.0.1:${homes} HOMES_TOKEN=e2e-homes go run .`,
     url: `http://127.0.0.1:${port}/healthz`,
     timeout: 180_000,
     reuseExistingServer: !process.env.CI,
-  },
+  }],
 });

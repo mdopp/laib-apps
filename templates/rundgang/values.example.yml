@@ -1,2 +1,4 @@
 IMAGE: ghcr.io/mdopp/rundgang:latest
 PROXY_SECRET: !secret RUNDGANG_PROXY_SECRET
+HOMES_URL: http://host.containers.internal:8650     # Homes' own port on the box, as the Werkstatt and the Bote reach it
+HOMES_TOKEN: !secret RUNDGANG_HOMES_TOKEN           # generated with the Rundgang; Homes reads it as HOMES_RUNDGANG_TOKEN

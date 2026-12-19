@@ -19,6 +19,10 @@ routes:
 secrets:
   # generated on the box on first apply, never in the repo
   - name: RUNDGANG_PROXY_SECRET
+  # generated; the Rundgang's bearer for Homes' /intern/rundgang (laib DATA.md „rundgang“): the house's devices, live,
+  # the rooms' furniture from Homes' probe and their photos, and a tap's switch for the person signed in; the homes
+  # template borrows it as HOMES_RUNDGANG_TOKEN. Without Homes the walk goes on without devices.
+  - name: RUNDGANG_HOMES_TOKEN
 data:
   # the house's plan, haus.json, put there on the box (never in a repo); the app only reads it.
   # Later the plan comes from Homes' Hauskarte, service to service (laib-apps#37).
