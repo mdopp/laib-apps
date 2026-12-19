@@ -91,6 +91,14 @@ func TestPlatzNurAdmin(t *testing.T) {
 			t.Errorf("%s: %d %s", b, code, body)
 		}
 	}
+	// a room named „heizung/pv“ (the cellar's, owner 2026-12-19) keeps its places like any other
+	if code, body := post(t, h, "/platz", `{"etage":"keller","raum":"heizung/pv","ding":"Regal/Schrank","x":1,"y":1}`, admin); code != 200 {
+		t.Errorf("a room with a slash: %d %s", code, body)
+	}
+	if alle, err := hs.platz.eigen.lesen(); err != nil || alle["keller/heizung/pv"]["Regal/Schrank"].X != 1 {
+		t.Errorf("a room with a slash kept: %v %v", alle, err)
+	}
+	post(t, h, "/platz", `{"etage":"keller","raum":"heizung/pv","ding":"Regal/Schrank","zuruecksetzen":true}`, admin)
 	// an L moved keeps its outline and size where it is put
 	l := `{"etage":"erdgeschoss","raum":"wohnzimmer","ding":"Ecksofa","x":2.2,"y":2.3,"w":1.571,"b":2.2,"t":1.8,"umriss":[[3.1,2.5],[3.1,3.4],[1.3,3.4],[1.3,1.2],[2.15,1.2],[2.15,2.5]]}`
 	if code, body := post(t, h, "/platz", l, admin); code != 200 {
