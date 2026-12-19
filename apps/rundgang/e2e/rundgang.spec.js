@@ -160,6 +160,58 @@ test('ablauf:A-25 the picture is a house, not one colour', async ({ page }, info
   await expect(page.locator('#karte')).toBeVisible();
 });
 
+// what the middle of the picture's upper part (or of its middle) is: the share of its pixels in the colour of the sky
+async function himmelAnteil(page, mitte = false) {
+  return page.evaluate((mitte) => {
+    const gl = document.querySelector('#welt canvas'), c = document.createElement('canvas');
+    c.width = 40; c.height = 40;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(gl, gl.width * 0.3, mitte ? gl.height * 0.35 : 0, gl.width * 0.4, gl.height * 0.3, 0, 0, 40, 40);
+    const d = ctx.getImageData(0, 0, 40, 40).data, ecke = [d[0], d[1], d[2]];
+    let gleich = 0;
+    for (let i = 0; i < d.length; i += 4) if (Math.abs(d[i] - ecke[0]) + Math.abs(d[i + 1] - ecke[1]) + Math.abs(d[i + 2] - ecke[2]) < 12) gleich++;
+    const hell = (v) => v[0] + v[1] + v[2];
+    return { anteil: gleich / 1600, oben: ecke, hell: hell(ecke) };
+  }, mitte);
+}
+
+test('ablauf:A-35 outdoors is open, a sliding door is glass, a glass wall is glass, rooms wear their colours', async ({ page }, info) => {
+  const start = ereignisse('start').at(-1);
+  expect(start).toMatchObject({ aussen: 1, glaswaende: 1, schiebetueren: 1 });
+  expect(start.farben).toBeGreaterThanOrEqual(7);
+  expect(start.gelaender).toBeGreaterThanOrEqual(3); // the balcony's three sides, a metre high
+  // straight up: in the hall a ceiling, on the balcony the sky; looking out from the balcony: the sky above the
+  // railing, not a wall (a wall there would be the wall's colour); the railing stops you
+  const farbe = async (wo, mitte) => { await setze(page, wo); await page.waitForTimeout(400); return himmelAnteil(page, mitte); };
+  const decke = await farbe({ etage: '1_og', x: 3.5, y: 5.0, blick: 0, neigung: 1.5 }, true);
+  const himmel = await farbe({ etage: '1_og', x: 3.4, y: 7.5, blick: 0, neigung: 1.5 }, true); // beside the room's name
+  const draussen = await farbe({ etage: '1_og', x: 3.4, y: 7.5, blick: 0, neigung: -0.2 });
+  await page.screenshot({ path: info.outputPath('balkon.png') });
+  const nah = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]) < 12;
+  expect(nah(decke.oben, himmel.oben), 'the hall has a ceiling, the balcony none').toBe(false);
+  expect(nah(draussen.oben, himmel.oben), 'looking out from the balcony: sky').toBe(true);
+  expect(draussen.anteil).toBeGreaterThan(0.9);
+  await halte(page, 'w', 1500);
+  expect((await rg(page)).y).toBeLessThan(8.4);
+  // the same from inside, through the glass wall
+  await setze(page, { etage: '1_og', x: 3.5, y: 6.7, blick: 20, neigung: 0.1 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath('glaswand.png') });
+  // the kitchen's sliding door: through its open leaf into the garden, its fixed half stops you
+  await setze(page, { etage: 'erdgeschoss', x: 1.9, y: 6.5, blick: 0 });
+  await geheBis(page, () => window.rundgang.position.y > 7.5);
+  await setze(page, { etage: 'erdgeschoss', x: 1.1, y: 6.5, blick: 0 });
+  await halte(page, 'w', 1500);
+  expect((await rg(page)).y).toBeLessThan(7.0);
+  await setze(page, { etage: 'erdgeschoss', x: 1.5, y: 5.0, blick: 0, neigung: 0.05 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath('schiebetuer.png') });
+  // a room in its own colours: the living room's stone wall and its dark section
+  await setze(page, { etage: 'erdgeschoss', x: 3.0, y: 2.0, blick: 250, neigung: 0.05 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath('farben.png') });
+});
+
 // ---- what is in the house, from a made-up Homes (homes-fake.js, beside the app) ----
 const fake = 'http://127.0.0.1:18642';
 const dinge = (page) => page.evaluate(() => window.rundgangDinge && window.rundgangDinge.geraete);
@@ -186,6 +238,22 @@ test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in 
   await setze(page, { x: 3.2, y: 3.6, blick: 200, neigung: -0.25 });
   await page.waitForTimeout(600);
   await page.screenshot({ path: info.outputPath('wohnzimmer-moebel.png') });
+  // labels: one at a time, the thing you look at, short, never „undefined“; the device you aim at shows its state
+  const gesehen = new Set();
+  for (const blick of [0, 45, 90, 135, 180, 225, 270, 315]) {
+    await setze(page, { x: 3.2, y: 2.0, blick, neigung: -0.1 });
+    await page.waitForTimeout(250);
+    const e = await page.evaluate(() => window.rundgangDinge.etiketten);
+    expect(e.length).toBeLessThanOrEqual(1);
+    e.forEach((t) => gesehen.add(t));
+  }
+  expect(gesehen.size).toBeGreaterThanOrEqual(2);
+  for (const t of gesehen) { expect(t).not.toContain('undefined'); expect(t.length).toBeLessThanOrEqual(40); }
+  const kurz = await page.evaluate(async () => {
+    const { kurz } = await import('./dinge.js');
+    return [kurz('Küchenzeile (unterschränke + arbeitsplatte)'), kurz('Pendelleuchten', undefined, 'Platz geschätzt'), kurz('Sofa', 'vermutet')];
+  });
+  expect(kurz).toEqual(['Küchenzeile', 'Pendelleuchten · Platz geschätzt', 'Sofa · vermutet']);
   // the photo frame on the living room's wall opens the photo large
   const rahmen = await page.evaluate(() => {
     const welt = document.getElementById('welt');

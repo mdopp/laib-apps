@@ -26,12 +26,15 @@ function haus() {
     { id: 'keller', name: 'Keller', geraete: alle.filter((d) => d.raum === 'kellerflur'), raeume: [raum('kellerflur', 'Kellerflur', [], [])] },
     { id: 'erdgeschoss', name: 'Erdgeschoss', grundriss_px: [800, 800], geraete: alle.filter((d) => ['wohnzimmer', 'kueche'].includes(d.raum)), raeume: [
       raum('wohnzimmer', 'Wohnzimmer', ['20261219-120000-abcdef'], [
-        { name: 'Sofa', art: 'sofa', breite_m: 2.2, tiefe_m: 0.9, hoehe_m: 0.85 },
-        { name: 'Couchtisch', art: 'tisch', breite_m: 1.0, tiefe_m: 0.6, hoehe_m: 0.45 },
-        { name: 'Regal', art: 'regal', breite_m: 0.9, tiefe_m: 0.35, hoehe_m: 1.8, vermutet: true },
+        { name: 'Sofa', art: 'sofa', breite_m: 2.2, tiefe_m: 0.9, hoehe_m: 0.85, wo: 'hinten an der Wand' },
+        { name: 'Couchtisch', art: 'tisch', breite_m: 1.0, tiefe_m: 0.6, hoehe_m: 0.45, wo: 'vor dem Sofa' },
+        { name: 'Heizkörper', art: 'ding', breite_m: 1.2, tiefe_m: 0.1, hoehe_m: 0.5, wo: 'unter dem Fenster' },
+        { name: 'Regal', art: 'regal', breite_m: 0.9, tiefe_m: 0.35, hoehe_m: 1.8, vermutet: true, wo: 'rechts im Hintergrund' },
+        { name: 'Bild', art: 'ding', breite_m: 0.8, tiefe_m: 0.03, hoehe_m: 0.6, wo: 'über dem Sofa' },
         { name: 'Fernseher', art: 'fernseher', breite_m: 1.2, tiefe_m: 0.1, hoehe_m: 0.7, geraet: 'media_player.tv' },
       ]),
       raum('kueche', 'Küche', [], [{ name: 'Esstisch', art: 'tisch', breite_m: 1.4, tiefe_m: 0.8, hoehe_m: 0.75 },
+        { name: 'Stühle', art: 'stuhl', breite_m: 0.45, tiefe_m: 0.45, hoehe_m: 0.9, wo: 'um den Tisch herum' },
         { name: 'Hängeleuchte über dem Esstisch', art: 'lampe', breite_m: 0.4, tiefe_m: 0.4, hoehe_m: 1.6, geraet: 'light.kueche' }]), // Homes linked it (erkennen.Verbinden)
     ] },
     { id: '1_og', name: '1 OG', geraete: [], raeume: [] },

@@ -150,9 +150,9 @@ function lesen(plan) {
       const rb = eigen ? r.boden_m : boden;
       const begehbar = r.begehbar !== false && !/^hohlraum/i.test(r.name || '');
       return {
-        name: r.name || '', umriss: r.umriss, boden: rb, begehbar,
-        // on a floor whose rooms name their ceilings, a room without one is open (a roof terrace)
-        offen: begehbar && mitDecken && r.decke_abs_m == null,
+        name: r.name || '', umriss: r.umriss, boden: rb, begehbar, aussen: begehbar && r.aussen === true, farben: r.farben || null,
+        // in the open (`aussen`: a terrace, a balcony), or on a floor whose rooms name their ceilings one without: no ceiling
+        offen: begehbar && (r.aussen === true || (mitDecken && r.decke_abs_m == null)),
         decke: r.decke_abs_m ?? (eigen ? rb + RAUMHOEHE : oben),
         schraegen: (r.dachschraege || []).map(schraege),
         flaeche: flaeche(r.umriss),
@@ -168,7 +168,7 @@ function lesen(plan) {
     e.waende = (e.roh.waende || []).map((w) => wand(e, w));
     for (const t of e.roh.tueren || []) oeffnung(e, t, true);
     for (const f of e.roh.fenster || []) oeffnung(e, f, false);
-    for (const w of e.waende) w.stuecke = stuecke(w);
+    for (const w of e.waende) w.stuecke = stuecke(w, e);
   }
   // a stair is in the floor it is written in and in the floors it joins; walking onto it goes to the other one
   for (const g of plan.geschosse) {
@@ -205,8 +205,19 @@ function bodenBei(e, p) {
 function wand(e, w) {
   const [ax, ay] = w.a, [bx, by] = w.b, l = Math.hypot(bx - ax, by - ay) || 1e-6;
   const u = [(bx - ax) / l, (by - ay) / l];
-  return { id: w.id || '', a: w.a, b: w.b, l, u, n: [-u[1], u[0]], d: w.dicke_m ?? 0.2,
+  return { id: w.id || '', a: w.a, b: w.b, l, u, n: [-u[1], u[0]], d: w.dicke_m ?? 0.2, glas: w.glas === true, farbe: w.farbe, art: w.art,
     kamin: /kamin|schornstein/i.test(w.id || ''), oeffnungen: [], lo: e.min, hi: e.max };
+}
+
+// the room on one side of a wall at s along it (k: +1 the side of its normal), or null
+function raumAn(e, w, s, k) {
+  const p = [w.a[0] + w.u[0] * s + k * w.n[0] * (w.d / 2 + 0.15), w.a[1] + w.u[1] * s + k * w.n[1] * (w.d / 2 + 0.15)];
+  return e.raeume.find((r) => innen(p, r.umriss)) || null;
+}
+
+// the ceiling's height over a point of a room
+function deckeBei(r, [x, y]) {
+  return Math.min(r.decke, ...deckenStuecke(r).filter((st) => innen([x, y], st.umriss)).map((st) => st.hoehe(y)));
 }
 
 // a door or a window, cut into its wall; its sill and lintel from the higher floor on either side
@@ -219,11 +230,17 @@ function oeffnung(e, o, tuer) {
   const seiten = [1, -1].map((k) => bodenBei(e, [o.pos[0] + k * weg * w.n[0], o.pos[1] + k * weg * w.n[1]])).filter((b) => b != null);
   const basis = seiten.length ? Math.max(...seiten) : e.boden;
   const unten = tuer ? basis : basis + (o.bruestung_m ?? 0.9);
-  w.oeffnungen.push({ s0: s - halb, s1: s + halb, unten, oben: Math.min(w.hi, unten + (o.hoehe_m ?? (tuer ? 2.0 : 1.2))), tuer });
+  const auf = { s0: s - halb, s1: s + halb, unten, oben: Math.min(w.hi, unten + (o.hoehe_m ?? (tuer ? 2.0 : 1.2))), tuer };
+  if (tuer && o.art === 'schiebetuer') { // glass; one leaf slid open over the other (`fluegel_pos`: the open one's middle)
+    const f = o.fluegel_pos ? (o.fluegel_pos[0] - w.a[0]) * w.u[0] + (o.fluegel_pos[1] - w.a[1]) * w.u[1] : s + halb / 2;
+    auf.schiebe = f >= s ? [s - halb, s] : [s, s + halb]; // the fixed half, glass
+  }
+  w.oeffnungen.push(auf);
 }
 
-// the solid parts of a wall along its length: between the openings full height, at an opening below and above it
-function stuecke(w) {
+// the solid parts of a wall along its length: between the openings full height, at an opening below and above it;
+// a sliding door's fixed half and a glass wall are glass, a wall around a room in the open a railing
+function stuecke(w, e) {
   const ab = [...w.oeffnungen].sort((a, b) => a.s0 - b.s0);
   const aus = [];
   let s = 0;
@@ -234,9 +251,44 @@ function stuecke(w) {
     if (o.unten > w.lo + 0.01) aus.push({ s0, s1, unten: w.lo, oben: o.unten, fest: !o.tuer });
     if (o.oben < w.hi - 0.01) aus.push({ s0, s1, unten: o.oben, oben: w.hi, fest: false });
     if (!o.tuer) aus.push({ s0, s1, unten: o.unten, oben: o.oben, glas: true, fest: true });
+    if (o.schiebe) {
+      const [f0, f1] = o.schiebe;
+      aus.push({ s0: f0, s1: f1, unten: o.unten, oben: o.oben, glas: true, fest: true });
+      aus.push({ s0: f0, s1: f1, unten: o.unten, oben: o.oben, glas: true, fest: false, versatz: 0.05 }); // the open leaf
+    }
     s = Math.max(s, s1);
   }
   if (s < w.l) aus.push({ s0: s, s1: w.l, unten: w.lo, oben: w.hi, fest: true });
+  return aus.flatMap((st) => (st.glas ? [st] : glasUndBruestung(w, e, st)));
+}
+
+// a solid piece of a glass wall is glass up to just under the ceiling beside it; along a room in the open
+// (with nothing closed on the other side) a solid wall is a railing: a low kerb, glass up to one metre
+function glasUndBruestung(w, e, st) {
+  if (w.glas) {
+    const m = (st.s0 + st.s1) / 2, zu = [1, -1].map((k) => raumAn(e, w, m, k)).filter((r) => r && r.begehbar && !r.offen);
+    const p = [w.a[0] + w.u[0] * m, w.a[1] + w.u[1] * m];
+    const oben = zu.length ? Math.min(...zu.map((r) => deckeBei(r, p))) - 0.08 : w.hi;
+    if (oben <= st.unten + 0.05) return [st];
+    return [{ ...st, oben: Math.min(st.oben, oben), glas: true, rahmen: true }, ...(oben < st.oben - 0.01 ? [{ ...st, unten: oben }] : [])];
+  }
+  const aus = [];
+  const art = (s) => { // the open room, when one side is in the open and the other not a closed room
+    const [r1, r2] = [raumAn(e, w, s, 1), raumAn(e, w, s, -1)];
+    const zu = (r) => r && r.begehbar && !r.aussen;
+    return r1 && r1.aussen && !zu(r2) ? r1 : r2 && r2.aussen && !zu(r1) ? r2 : null;
+  };
+  const laeufe = [];
+  for (let s = st.s0; s < st.s1 - 0.001; s += 0.25) {
+    const bis = Math.min(s + 0.25, st.s1), r = art((s + bis) / 2), letzt = laeufe[laeufe.length - 1];
+    if (letzt && letzt.r === r) letzt.s1 = bis;
+    else laeufe.push({ s0: s, s1: bis, r });
+  }
+  for (const { s0, s1, r } of laeufe) {
+    if (!r) { aus.push({ ...st, s0, s1 }); continue; }
+    aus.push({ ...st, s0, s1, oben: Math.min(st.oben, r.boden + 0.12) });
+    aus.push({ ...st, s0, s1, unten: r.boden + 0.12, oben: r.boden + 1.0, glas: true, rahmen: true, fest: true });
+  }
   return aus;
 }
 
@@ -292,7 +344,68 @@ function schild(text, f) {
   return sp;
 }
 
+// ---------- the rooms' own colours (haus.json `farben`): flat, with a hint of stone, brick, wood or tiles ----------
+
+const MUSTER = { stein: 1.0, ziegel: 0.5, holz: 1.2, fliese: 0.6, mosaik: 0.2, platten: 0.6 }; // metres one picture covers
+
+// one picture of a surface, 128 px: the colour, a little lighter and darker in its pattern; the same every time
+function musterBild(art, farbe) {
+  const c = document.createElement('canvas'), x = c.getContext('2d'), basis = new THREE.Color(farbe);
+  c.width = c.height = 128;
+  let saat = 7;
+  const zufall = () => ((saat = (saat * 16807) % 2147483647) / 2147483647);
+  const ton = (d) => '#' + basis.clone().offsetHSL(0, 0, d).getHexString();
+  x.fillStyle = ton(0);
+  x.fillRect(0, 0, 128, 128);
+  const fugen = (d) => { x.fillStyle = ton(d); };
+  if (art === 'ziegel' || art === 'holz' || art === 'stein') {
+    const zeile = art === 'ziegel' ? 16 : art === 'holz' ? 21.3 : 0;
+    for (let y = 0, i = 0; y < 128; i++) {
+      const h = zeile || 14 + Math.floor(zufall() * 18), versatz = art === 'ziegel' ? (i % 2) * 32 : -Math.floor(zufall() * 60);
+      for (let xx = versatz; xx < 128;) {
+        const b = art === 'ziegel' ? 64 : art === 'holz' ? 70 + Math.floor(zufall() * 58) : 18 + Math.floor(zufall() * 42);
+        x.fillStyle = ton((zufall() - 0.5) * (art === 'holz' ? 0.04 : 0.06));
+        x.fillRect(xx, y, b, h);
+        fugen(art === 'ziegel' ? 0.05 : -0.05);
+        x.fillRect(xx, y, art === 'holz' ? 1 : 2, h);
+        xx += b;
+      }
+      fugen(art === 'ziegel' ? 0.05 : -0.05);
+      x.fillRect(0, y, 128, art === 'holz' ? 1 : 2);
+      y += h;
+    }
+  } else if (art === 'fliese' || art === 'platten' || art === 'mosaik') {
+    const n = art === 'mosaik' ? 8 : 1, z = 128 / n;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { x.fillStyle = ton((zufall() - 0.5) * (art === 'mosaik' ? 0.12 : 0.03)); x.fillRect(i * z, j * z, z, z); }
+    if (art === 'platten') for (let k = 0; k < 400; k++) { x.fillStyle = ton((zufall() - 0.5) * 0.08); x.fillRect(zufall() * 128, zufall() * 128, 2, 2); }
+    fugen(-0.1);
+    for (let i = 0; i < n; i++) { x.fillRect(i * z, 0, art === 'mosaik' ? 1.5 : 2, 128); x.fillRect(0, i * z, 128, art === 'mosaik' ? 1.5 : 2); }
+  }
+  return c;
+}
+
+// a material in a colour and pattern, for a surface `breit` × `hoch` metres (repeat: 0 0 for floors in plan metres)
+function stoffe() {
+  const bilder = new Map(), schon = new Map();
+  return (farbe, art, breit = 1, hoch = 1, flach = false) => {
+    const t = MUSTER[art], key = [farbe, art, breit.toFixed(1), hoch.toFixed(1), flach].join('|');
+    if (schon.has(key)) return schon.get(key);
+    let map = null;
+    if (t) {
+      if (!bilder.has(farbe + art)) bilder.set(farbe + art, musterBild(art, farbe));
+      map = new THREE.CanvasTexture(bilder.get(farbe + art));
+      map.colorSpace = THREE.SRGBColorSpace;
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      map.repeat.set(flach ? 1 / t : breit / t, flach ? 1 / t : hoch / t);
+    }
+    const m = new THREE.MeshLambertMaterial({ color: t ? 0xffffff : farbe, map, side: flach ? THREE.DoubleSide : THREE.FrontSide });
+    schon.set(key, m);
+    return m;
+  };
+}
+
 function bauen(haus, f) {
+  const stoff = stoffe();
   const m = {
     wand: new THREE.MeshLambertMaterial({ color: f.wand }),
     decke: new THREE.MeshLambertMaterial({ color: f.decke, emissive: f.decke.clone().multiplyScalar(0.12), side: THREE.DoubleSide }),
@@ -304,6 +417,32 @@ function bauen(haus, f) {
     boden: [0, 1, 2].map((i) => new THREE.MeshLambertMaterial({ color: f.boden(i), side: THREE.DoubleSide })),
   };
   const kante = new THREE.LineBasicMaterial({ color: f.kante, transparent: true, opacity: 0.7 });
+  // a wall's faces in the colour of the room each looks into (+z of the box looks to the side -n), a wall's own
+  // colour (a Kamin in stone) on all of them
+  const wandStoffe = (e, w, s, lang, hoch) => {
+    const fallback = w.kamin ? m.kamin : m.wand;
+    if (w.farbe) return stoff(w.farbe, w.art, lang, hoch);
+    const seite = (k) => { const r = raumAn(e, w, s, k), fa = r && r.farben; return fa && fa.wand ? stoff(fa.wand, fa.wand_art, lang, hoch) : fallback; };
+    return [fallback, fallback, fallback, fallback, seite(-1), seite(1)];
+  };
+  // a room's accents on a wall (`farben.akzente`: a stone wall, a dark section, a band, tiles over the worktop),
+  // laid on its solid pieces a few millimetres into the room
+  const akzente = (gruppe, e, w, st) => {
+    for (const k of [1, -1]) {
+      const r = raumAn(e, w, (st.s0 + st.s1) / 2, k);
+      for (const a of (r && r.farben && r.farben.akzente) || []) {
+        if (a.wand !== w.id) continue;
+        const s0 = Math.max(st.s0, a.von_m ?? 0), s1 = Math.min(st.s1, a.bis_m ?? w.l);
+        const z0 = Math.max(st.unten, r.boden + (a.unten_m ?? 0)), z1 = Math.min(st.oben, r.boden + (a.oben_m ?? 99));
+        if (s1 - s0 < 0.01 || z1 - z0 < 0.01) continue;
+        const platte = new THREE.Mesh(new THREE.PlaneGeometry(s1 - s0, z1 - z0), stoff(a.farbe, a.art, s1 - s0, z1 - z0));
+        const s = (s0 + s1) / 2, weg = w.d / 2 + 0.004;
+        platte.position.set(w.a[0] + w.u[0] * s + k * w.n[0] * weg, (z0 + z1) / 2, -(w.a[1] + w.u[1] * s + k * w.n[1] * weg));
+        platte.rotation.y = Math.atan2(w.u[1], w.u[0]) + (k > 0 ? Math.PI : 0);
+        gruppe.add(platte);
+      }
+    }
+  };
   const mitKante = (mesh) => {
     mesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(mesh.geometry, 20), kante));
     return mesh;
@@ -315,11 +454,21 @@ function bauen(haus, f) {
     // the ground under everything: wall feet, thresholds, stair holes
     const eck = (r) => [[g.x0 - r, g.y0 - r], [g.x1 + r, g.y0 - r], [g.x1 + r, g.y1 + r], [g.x0 - r, g.y1 + r]];
     gruppe.add(flaecheMesh(eck(0), m.boden[0], () => e.min - 0.03));
-    gruppe.add(flaecheMesh(eck(4), m.garten, () => e.min - 0.06));
+    // the garden around the house, at the ground floor's height (never above a floor of this one)
+    const garten = new THREE.Shape(eck(4).map(([x, y]) => new THREE.Vector2(x, y)));
+    garten.holes.push(new THREE.Shape(eck(0).map(([x, y]) => new THREE.Vector2(x, y))));
+    const gGeo = new THREE.ShapeGeometry(garten);
+    gGeo.rotateX(-Math.PI / 2);
+    const gMesh = new THREE.Mesh(gGeo, m.garten);
+    gMesh.position.y = Math.min(e.boden, 0) - 0.06;
+    gruppe.add(gMesh);
     e.raeume.forEach((r, i) => {
-      gruppe.add(mitKante(flaecheMesh(r.umriss, r.begehbar ? m.boden[i % 3] : m.leer, () => r.boden)));
+      const fa = r.farben || {};
+      const bodenStoff = r.begehbar ? (fa.boden ? stoff(fa.boden, fa.boden_art, 1, 1, true) : m.boden[i % 3]) : m.leer;
+      gruppe.add(mitKante(flaecheMesh(r.umriss, bodenStoff, () => r.boden)));
       if (!r.begehbar) return;
-      if (!r.offen) for (const st of deckenStuecke(r)) gruppe.add(mitKante(flaecheMesh(st.umriss, m.decke, (x, y) => st.hoehe(y), true)));
+      const deckenStoff = fa.decke ? stoff(fa.decke, fa.decke_art, 1, 1, true) : m.decke;
+      if (!r.offen) for (const st of deckenStuecke(r)) gruppe.add(mitKante(flaecheMesh(st.umriss, deckenStoff, (x, y) => st.hoehe(y), true)));
       const [lx, ly] = mitte(r.umriss);
       const unterDecke = Math.min(...deckenStuecke(r).filter((st) => innen([lx, ly], st.umriss)).map((st) => st.hoehe(ly)), r.decke);
       const sp = schild(raumName(r.name), f);
@@ -343,12 +492,13 @@ function bauen(haus, f) {
       for (const st of w.stuecke) {
         const lang = st.s1 - st.s0, hoch = st.oben - st.unten;
         if (lang < 0.005 || hoch < 0.005) continue;
-        const dick = st.glas ? 0.02 : w.d;
-        const box = new THREE.Mesh(new THREE.BoxGeometry(lang, hoch, dick), st.glas ? m.glas : w.kamin ? m.kamin : m.wand);
-        const s = (st.s0 + st.s1) / 2;
-        box.position.set(w.a[0] + w.u[0] * s, (st.unten + st.oben) / 2, -(w.a[1] + w.u[1] * s));
+        const dick = st.glas ? 0.02 : w.d, s = (st.s0 + st.s1) / 2;
+        const box = new THREE.Mesh(new THREE.BoxGeometry(lang, hoch, dick), st.glas ? m.glas : wandStoffe(e, w, s, lang, hoch));
+        const v = st.versatz || 0;
+        box.position.set(w.a[0] + w.u[0] * s + w.n[0] * v, (st.unten + st.oben) / 2, -(w.a[1] + w.u[1] * s + w.n[1] * v));
         box.rotation.y = Math.atan2(w.u[1], w.u[0]);
-        gruppe.add(st.glas ? box : mitKante(box));
+        gruppe.add(st.glas && !st.rahmen ? box : mitKante(box));
+        if (!st.glas) akzente(gruppe, e, w, st);
       }
     }
     gruppe.visible = false;
@@ -674,6 +824,7 @@ async function los() {
     get lauf() { return ich.lauf; },
     get blick() { return ich.blick; },
     etagen: haus.etagen.map((e) => e.id),
+    himmel: [f.himmel.r, f.himmel.g, f.himmel.b].map((v) => Math.round(v * 255)), // the sky's colour, linear (for a test's look up)
     // for tests and pictures: stand somewhere (boden: on a landing, until you walk)
     setze({ x = ich.x, y = ich.y, etage, blick, neigung, boden } = {}) {
       if (etage && etage !== ich.e.id) wechsle(etage, 'setze');
@@ -689,9 +840,14 @@ async function los() {
     wechsle: (id) => wechsle(id, 'knopf'),
   };
   wechsle(erd.id, 'start');
+  const alleRaeume = haus.etagen.flatMap((e) => e.raeume), alleWaende = haus.etagen.flatMap((e) => e.waende);
   erzaehle('start', { etagen: haus.etagen.length, raeume: haus.etagen.reduce((n, e) => n + e.raeume.length, 0),
     waende: haus.etagen.reduce((n, e) => n + e.waende.length, 0), etage: ich.e.id, raum: ich.raum ? ich.raum.name : null,
-    x: +ich.x.toFixed(2), y: +ich.y.toFixed(2), blick: ich.blick });
+    x: +ich.x.toFixed(2), y: +ich.y.toFixed(2), blick: ich.blick,
+    // what the plan says beyond walls and doors: rooms with their own colours, rooms in the open, glass walls, sliding doors, railings
+    farben: alleRaeume.filter((r) => r.farben).length, aussen: alleRaeume.filter((r) => r.aussen).length,
+    glaswaende: alleWaende.filter((w) => w.glas).length, schiebetueren: alleWaende.reduce((n, w) => n + w.oeffnungen.filter((o) => o.schiebe).length, 0),
+    gelaender: alleWaende.reduce((n, w) => n + w.stuecke.filter((st) => st.rahmen && !w.glas).length, 0) });
   setTimeout(() => hilfe.classList.add('weg'), 7000);
   renderer.setAnimationLoop(schritt);
 }
