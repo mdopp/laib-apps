@@ -137,12 +137,12 @@ func (e *eigene) platzSetzen(w http.ResponseWriter, r *http.Request) {
 		Zuruecksetzen     bool
 	}
 	ok := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<10)).Decode(&q) == nil
-	gut := func(s string) bool { return s != "" && len(s) <= 120 && !strings.ContainsAny(s, "/\n") }
+	gut := func(s string) bool { return s != "" && len(s) <= 120 && !strings.Contains(s, "\n") } // a room may be „heizung/pv“
 	form := q.B >= 0 && q.B < 8 && q.T >= 0 && q.T < 8 && (len(q.Umriss) == 0 || len(q.Umriss) >= 3 && len(q.Umriss) <= 16)
 	for _, u := range q.Umriss {
 		form = form && math.Abs(u[0]-q.X) < 8 && math.Abs(u[1]-q.Y) < 8
 	}
-	if !ok || !form || !gut(q.Etage) || !gut(q.Raum) || !gut(q.Ding) || !(math.Abs(q.X) < 500 && math.Abs(q.Y) < 500 && math.Abs(q.W) < 100) {
+	if !ok || !form || !gut(q.Etage) || strings.Contains(q.Etage, "/") || !gut(q.Raum) || !gut(q.Ding) || !(math.Abs(q.X) < 500 && math.Abs(q.Y) < 500 && math.Abs(q.W) < 100) {
 		satzAntwort(w, http.StatusBadRequest, "Das lässt sich so nicht speichern.")
 		return
 	}
