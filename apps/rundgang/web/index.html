@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>Rundgang</title>
+<link rel="stylesheet" href="gestaltung.css">
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--font); }
+  #welt { position: fixed; inset: 0; touch-action: none; }
+  #welt canvas { display: block; width: 100%; height: 100%; }
+  .leiste { position: fixed; left: var(--space-2); right: var(--space-2); display: flex; gap: var(--space-2); flex-wrap: wrap; pointer-events: none; }
+  #oben { top: var(--space-2); }
+  #unten { bottom: var(--space-3); justify-content: center; }
+  .leiste > * { pointer-events: auto; }
+  button { font: inherit; font-size: var(--text-s); border: 1px solid var(--edge); border-radius: var(--radius-s);
+    background: var(--panel); color: var(--ink); padding: var(--space-2) var(--space-3); min-height: 40px; opacity: .92; }
+  button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  button:active { transform: scale(.96); }
+  #ort { font-size: var(--text-s); background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s);
+    padding: var(--space-2) var(--space-3); opacity: .92; }
+  #karte { position: fixed; right: var(--space-2); top: var(--space-2); width: 112px; height: 150px;
+    background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s); opacity: .9; pointer-events: none; }
+  #hilfe { position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%); max-width: 80%; text-align: center;
+    background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s); padding: var(--space-3);
+    font-size: var(--text-s); opacity: .94; pointer-events: none; transition: opacity .6s; }
+  #hilfe.weg { opacity: 0; }
+  #stick { position: fixed; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%;
+    border: 2px solid var(--edge); background: var(--line); display: none; pointer-events: none; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px;
+    border-radius: 50%; background: var(--accent-soft); border: 2px solid var(--accent); }
+  #fehler { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: var(--space-5); text-align: center; }
+</style>
+</head>
+<body>
+<div id="welt"></div>
+<div id="oben" class="leiste"><span id="ort">Lädt das Haus …</span></div>
+<div id="unten" class="leiste"><span id="etagen" style="display:contents"></span><span id="treppe" style="display:contents"></span></div>
+<canvas id="karte" width="224" height="300" aria-label="Grundriss mit deinem Standort"></canvas>
+<div id="hilfe">Links wischen: gehen · rechts wischen: umsehen<br>Tastatur: W A S D oder Pfeile, Maus ziehen</div>
+<div id="stick"><i></i></div>
+<div id="fehler"><p></p></div>
+<script type="module" src="rundgang.js"></script>
+</body>
+</html>

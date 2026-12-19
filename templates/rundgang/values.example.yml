@@ -1,0 +1,2 @@
+IMAGE: ghcr.io/mdopp/rundgang:latest
+PROXY_SECRET: !secret RUNDGANG_PROXY_SECRET

@@ -1,0 +1,30 @@
+# A Werkstatt app (laib-app new; guide: /opt/werkstatt/guide/apps.md).
+name: rundgang
+title: Rundgang
+beschreibung: Durchs eigene Haus gehen, im Browser – mit dem Daumen auf dem Telefon oder mit Tastatur und Maus
+template: {registry: laib-apps, name: rundgang, version: 1}
+# what it is for; a second service for one purpose is a HINWEIS
+provides: [rundgang]
+routes:
+  # <sites.host>.<domain>/rundgang/ (box.yml sites.host): no Strato record of its own
+  # internal = the home network only; public is the owner's decision.
+  # Authelia does the login (the app has none) for the LLDAP group; Caddy
+  # then sends X-Rundgang-Proxy, and every page and the plan answer only with it.
+  - path: rundgang
+    port: 18640
+    exposure: internal
+    auth: one_factor
+    group: family
+    proxySecret: RUNDGANG_PROXY_SECRET
+secrets:
+  # generated on the box on first apply, never in the repo
+  - name: RUNDGANG_PROXY_SECRET
+data:
+  # the house's plan, haus.json, put there on the box (never in a repo); the app only reads it.
+  # Later the plan comes from Homes' Hauskarte, service to service (laib-apps#37).
+  - path: ${DATA_DIR}/rundgang
+health:
+  http: http://127.0.0.1:18640/healthz
+ports:
+  # only Caddy reaches it, never the WLAN
+  - {port: 18640, lan: false}

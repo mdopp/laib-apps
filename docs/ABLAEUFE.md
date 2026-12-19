@@ -149,3 +149,32 @@ Wenn der Saugroboter fertig gesaugt hat (oder die Box ihn neu kennt und noch kei
 Dann fragt die Box ihn nach der Karte, auf der er beim Saugen das WLAN gemessen hat, und hebt die letzte auf, eingeteilt in gut, mittel und schwach,
 Und Homes bekommt sie nur mit seinem Schlüssel; solange es keine gibt, sagt die Box „noch nicht gemessen“,
 Und antwortet der Roboter nicht oder lehnt ab, bleibt die alte Karte, und das Protokoll sagt, woran es lag.
+
+## Rundgang durchs Haus (rundgang)
+
+### A-25 Der Rundgang beginnt in einem Raum, und man geht los
+Wenn jemand aus der Familie den Rundgang öffnet,
+Dann steht er in Augenhöhe im größten Raum des Erdgeschosses, sein Name schwebt im Raum, und oben steht „Erdgeschoss · <Raum>“,
+Und mit dem linken Daumen (oder W A S D) geht er, mit dem rechten (oder der Maus) sieht er sich um,
+Und eine kleine Karte in der Ecke zeigt, wo er steht und wohin er schaut.
+
+### A-26 Wände halten auf, Türen lassen durch
+Wenn jemand auf eine Wand zugeht,
+Dann bleibt er vor ihr stehen,
+Und durch eine Tür kommt er in den nächsten Raum, dessen Name oben erscheint.
+
+### A-27 Die Treppe führt ins andere Geschoss
+Wenn jemand auf eine Treppe tritt, die nur in ein Geschoss führt,
+Dann ist er dort, und der Knopf des Geschosses leuchtet,
+Und führt die Treppe hoch und runter, fragt sie mit zwei Knöpfen „Hoch“ und „Runter“,
+Und ein Raum mit eigenem Boden (ein halbes Geschoss) liegt auf seiner Höhe,
+Und die Knöpfe Keller, Erdgeschoss, 1 OG wechseln das Geschoss sofort.
+
+### A-28 Ohne Hausplan sagt die Seite es
+Wenn auf der Box noch kein Hausplan liegt,
+Dann steht dort „Noch kein Haus hinterlegt“ und was dann geht,
+Und ist der Plan kaputt, steht dort „Der Hausplan ist nicht lesbar“, nie ein roher Fehler.
+
+### A-29 Der Rundgang nur mit Anmeldung
+Wenn jemand die Seite oder den Hausplan ohne die Anmeldung der Box abruft,
+Dann bekommt er nichts davon zu sehen.

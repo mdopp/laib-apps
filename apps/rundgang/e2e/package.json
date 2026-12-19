@@ -1,0 +1,11 @@
+{
+  "name": "rundgang-e2e",
+  "private": true,
+  "description": "The walk through the demo house in a real browser, on a phone-sized viewport",
+  "scripts": {
+    "test": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.63.0"
+  }
+}

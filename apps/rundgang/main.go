@@ -1,0 +1,124 @@
+// rundgang: walk through the house in first person, in the browser (laib-apps#37).
+// One page (three.js, embedded: nothing is loaded from elsewhere) and the house's
+// plan as GET haus.json, read from one file (RUNDGANG_HAUS). The source becomes
+// Homes' Hauskarte later: that is one change, in hausLesen.
+//
+// Everything but /healthz answers only with the proxy secret, which Caddy adds
+// after Authelia's check (ADR 0012 §3): the plan of the house is the family's.
+//
+// On a path of the box's sites host (apps.<domain>/rundgang/, laib#1330) Caddy
+// strips the path before the request arrives; the page asks for its files with
+// relative links, so it never leaves the app's path.
+package main
+
+import (
+	"crypto/subtle"
+	"embed"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log"
+	"net/http"
+	"os"
+)
+
+const proxyHeader = "X-Rundgang-Proxy" // the header laib renders for the route's proxySecret
+
+//go:embed web/index.html web/rundgang.js web/three.min.js web/gestaltung.css
+var web embed.FS
+
+// errKeinHaus: the plan is not there yet (the page says so in German)
+var errKeinHaus = errors.New("kein Haus hinterlegt")
+
+// hausLesen is the house's plan, as JSON with its floors ("geschosse"). Today
+// one file; later Homes' Hauskarte, service to service.
+func hausLesen(pfad string) ([]byte, error) {
+	b, err := os.ReadFile(pfad)
+	if errors.Is(err, os.ErrNotExist) || pfad == "" {
+		return nil, errKeinHaus
+	}
+	if err != nil {
+		return nil, err
+	}
+	var plan struct {
+		Geschosse []json.RawMessage `json:"geschosse"`
+	}
+	if err := json.Unmarshal(b, &plan); err != nil || len(plan.Geschosse) == 0 {
+		return nil, fmt.Errorf("%s ist kein Hausplan mit Geschossen", pfad)
+	}
+	return b, nil
+}
+
+func handler(secret, hausPfad string) http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprintln(w, "ok")
+	})
+	nur := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			got := r.Header.Get(proxyHeader)
+			if secret == "" || subtle.ConstantTimeCompare([]byte(got), []byte(secret)) != 1 {
+				http.Error(w, "Nur über die Anmeldung der Box.", http.StatusForbidden)
+				return
+			}
+			h(w, r)
+		}
+	}
+	mux.HandleFunc("GET /{$}", nur(func(w http.ResponseWriter, r *http.Request) {
+		if _, err := hausLesen(hausPfad); err != nil {
+			hinweis(w, err)
+			return
+		}
+		datei(w, "index.html", "text/html; charset=utf-8")
+	}))
+	mux.HandleFunc("GET /haus.json", nur(func(w http.ResponseWriter, r *http.Request) {
+		b, err := hausLesen(hausPfad)
+		if err != nil {
+			hinweis(w, err)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Write(b)
+	}))
+	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
+		mux.HandleFunc("GET /"+name, nur(func(w http.ResponseWriter, r *http.Request) { datei(w, name, typ) }))
+	}
+	return mux
+}
+
+func datei(w http.ResponseWriter, name, typ string) {
+	b, _ := web.ReadFile("web/" + name) // embedded: present by construction
+	w.Header().Set("Content-Type", typ)
+	w.Write(b)
+}
+
+// hinweis: a plain German page instead of the walk, with the reason
+func hinweis(w http.ResponseWriter, err error) {
+	titel, satz := "Noch kein Haus hinterlegt", "Sobald der Plan des Hauses auf der Box liegt, kannst du hier durchs Haus gehen."
+	code := http.StatusNotFound
+	if !errors.Is(err, errKeinHaus) {
+		log.Printf("rundgang: %v", err)
+		titel, satz, code = "Der Hausplan ist nicht lesbar", "Die Datei mit dem Plan ist da, aber kaputt. Sag es dem, der die Box betreut.", http.StatusInternalServerError
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.WriteHeader(code)
+	fmt.Fprintf(w, `<!doctype html><html lang=de><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1">`+
+		`<title>Rundgang</title><link rel=stylesheet href="gestaltung.css"><body style="font-family:var(--font);background:var(--bg);color:var(--ink);padding:var(--space-5)">`+
+		`<h1>%s</h1><p>%s</p></body></html>`+"\n", titel, satz)
+}
+
+func main() {
+	addr := os.Getenv("LISTEN")
+	if addr == "" {
+		addr = ":8080"
+	}
+	pfad := os.Getenv("RUNDGANG_HAUS")
+	if _, err := hausLesen(pfad); err != nil {
+		log.Printf("rundgang: %s: %v", pfad, err)
+	} else {
+		log.Printf("rundgang: Hausplan %s gelesen", pfad)
+	}
+	log.Printf("rundgang listens on %s", addr)
+	log.Fatal(http.ListenAndServe(addr, handler(os.Getenv("PROXY_SECRET"), pfad)))
+}
