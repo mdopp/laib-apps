@@ -1,0 +1,17 @@
+[Unit]
+Description=rundgang (a Werkstatt app): walk through the house in first person, in the browser
+
+[Container]
+Image=${IMAGE}
+PublishPort=127.0.0.1:18640:8080
+Environment=PROXY_SECRET=${PROXY_SECRET}
+# the house's plan; read only, the app writes nothing
+Environment=RUNDGANG_HAUS=/data/haus.json
+Volume=${DATA_DIR}/rundgang:/data:ro,z
+AutoUpdate=registry
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target

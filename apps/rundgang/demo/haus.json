@@ -1,0 +1,82 @@
+{
+  "beschreibung": "Ein ausgedachtes kleines Haus für Tests und das Vorführen, in der Form eines echten Hausplans",
+  "einheit": "m",
+  "ursprung": "x=0: linke Außenkante; y=0: Vorderkante",
+  "aussenmasse": {"breite_m": 6.2, "tiefe_m": 7.2},
+  "geschosse": [
+    {
+      "id": "keller", "hoehe_m": 2.3, "boden_m": -2.3,
+      "waende": [
+        {"id": "links", "a": [0.1, 0], "b": [0.1, 7.2], "dicke_m": 0.2},
+        {"id": "rechts", "a": [6.1, 0], "b": [6.1, 7.2], "dicke_m": 0.2},
+        {"id": "vorn", "a": [0, 0.1], "b": [6.2, 0.1], "dicke_m": 0.2},
+        {"id": "hinten", "a": [0, 7.1], "b": [6.2, 7.1], "dicke_m": 0.2},
+        {"id": "vorrat_flur", "a": [3.05, 0.2], "b": [3.05, 7.0], "dicke_m": 0.1},
+        {"id": "kamin", "a": [0.2, 6.65], "b": [0.55, 6.65], "dicke_m": 0.35}
+      ],
+      "tueren": [{"an_wand": "vorrat_flur", "pos": [3.05, 2.0], "breite_m": 0.9, "hoehe_m": 2.0}],
+      "fenster": [{"an_wand": "vorn", "pos": [1.5, 0.1], "breite_m": 0.8, "bruestung_m": 1.6, "hoehe_m": 0.5}],
+      "treppen": [{"umriss": [[4.6, 4.3], [5.9, 4.3], [5.9, 5.5], [4.6, 5.5]], "von": "keller", "nach": "erdgeschoss", "stufen": 13}],
+      "raeume": [
+        {"name": "vorrat", "umriss": [[0.2, 0.2], [3.0, 0.2], [3.0, 7.0], [0.2, 7.0]]},
+        {"name": "kellerflur", "umriss": [[3.1, 0.2], [6.0, 0.2], [6.0, 4.3], [4.6, 4.3], [4.6, 5.5], [6.0, 5.5], [6.0, 7.0], [3.1, 7.0]]}
+      ]
+    },
+    {
+      "id": "erdgeschoss", "hoehe_m": 2.6, "boden_m": 0.0,
+      "waende": [
+        {"id": "links", "a": [0.1, 0], "b": [0.1, 7.2], "dicke_m": 0.2},
+        {"id": "rechts", "a": [6.1, 0], "b": [6.1, 7.2], "dicke_m": 0.2},
+        {"id": "vorn", "a": [0, 0.1], "b": [6.2, 0.1], "dicke_m": 0.2},
+        {"id": "hinten", "a": [0, 7.1], "b": [6.2, 7.1], "dicke_m": 0.2},
+        {"id": "wohnen_hinten", "a": [0.2, 4.0], "b": [6.0, 4.0], "dicke_m": 0.1},
+        {"id": "kueche_flur", "a": [3.0, 4.05], "b": [3.0, 7.0], "dicke_m": 0.1},
+        {"id": "kamin", "a": [0.2, 6.65], "b": [0.55, 6.65], "dicke_m": 0.35}
+      ],
+      "tueren": [
+        {"an_wand": "vorn", "pos": [4.8, 0.1], "breite_m": 1.0, "hoehe_m": 2.1},
+        {"an_wand": "wohnen_hinten", "pos": [1.5, 4.0], "breite_m": 0.9, "hoehe_m": 2.0},
+        {"an_wand": "wohnen_hinten", "pos": [4.0, 4.0], "breite_m": 0.9, "hoehe_m": 2.0},
+        {"an_wand": "kueche_flur", "pos": [3.0, 5.5], "breite_m": 0.9, "hoehe_m": 2.0}
+      ],
+      "fenster": [
+        {"an_wand": "vorn", "pos": [2.0, 0.1], "breite_m": 1.6, "bruestung_m": 0.5, "hoehe_m": 1.6},
+        {"an_wand": "links", "pos": [0.1, 5.5], "breite_m": 1.0, "bruestung_m": 0.9, "hoehe_m": 1.2}
+      ],
+      "treppen": [{"umriss": [[4.6, 4.3], [5.9, 4.3], [5.9, 6.8], [4.6, 6.8]], "von": "erdgeschoss", "nach": "1_og", "stufen": 15}],
+      "raeume": [
+        {"name": "wohnzimmer", "umriss": [[0.2, 0.2], [6.0, 0.2], [6.0, 3.95], [0.2, 3.95]]},
+        {"name": "küche", "umriss": [[0.2, 4.05], [2.95, 4.05], [2.95, 7.0], [0.2, 7.0]]},
+        {"name": "flur", "umriss": [[3.05, 4.05], [6.0, 4.05], [6.0, 4.3], [4.6, 4.3], [4.6, 6.8], [6.0, 6.8], [6.0, 7.0], [3.05, 7.0]]}
+      ]
+    },
+    {
+      "id": "1_og", "hoehe_m": 2.5, "boden_m": 2.6,
+      "dach": {"neigung_grad": 40, "kniestock_m": 1.0, "firstrichtung": "parallel zur Front (x)",
+        "flaechen": [{"seite": "vorn", "x_von": 0, "x_bis": 6.2, "bezug_y": 0.2, "bezug_z_abs_m": 3.6, "steigt_nach": "+y"}]},
+      "waende": [
+        {"id": "links", "a": [0.1, 0], "b": [0.1, 7.2], "dicke_m": 0.2},
+        {"id": "rechts", "a": [6.1, 0], "b": [6.1, 7.2], "dicke_m": 0.2},
+        {"id": "vorn", "a": [0, 0.1], "b": [6.2, 0.1], "dicke_m": 0.2},
+        {"id": "hinten", "a": [0, 7.1], "b": [6.2, 7.1], "dicke_m": 0.2},
+        {"id": "kniestock", "a": [0.2, 0.575], "b": [6.0, 0.575], "dicke_m": 0.05},
+        {"id": "schlafen_hinten", "a": [0.2, 4.0], "b": [6.0, 4.0], "dicke_m": 0.1},
+        {"id": "bad_flur", "a": [3.0, 4.05], "b": [3.0, 7.0], "dicke_m": 0.1},
+        {"id": "kamin", "a": [0.2, 6.65], "b": [0.55, 6.65], "dicke_m": 0.35}
+      ],
+      "tueren": [
+        {"an_wand": "schlafen_hinten", "pos": [4.0, 4.0], "breite_m": 0.9, "hoehe_m": 2.0},
+        {"an_wand": "bad_flur", "pos": [3.0, 5.5], "breite_m": 0.8, "hoehe_m": 2.0}
+      ],
+      "fenster": [{"an_wand": "hinten", "pos": [1.5, 7.1], "breite_m": 1.0, "bruestung_m": 1.0, "hoehe_m": 1.2}],
+      "treppen": [{"umriss": [[4.6, 4.3], [5.9, 4.3], [5.9, 6.8], [4.6, 6.8]], "von": "erdgeschoss", "nach": "1_og", "stufen": 15}],
+      "raeume": [
+        {"name": "schlafen", "umriss": [[0.2, 0.6], [6.0, 0.6], [6.0, 3.95], [0.2, 3.95]], "decke_abs_m": 4.9,
+          "dachschraege": [{"seite": "vorn", "neigung_grad": 40, "von_y": 0.6, "hoehe_bei_von_y_m": 1.0, "bis_y": 2.15, "hoehe_bei_bis_y_m": 2.3}]},
+        {"name": "hohlraum", "umriss": [[0.2, 0.2], [6.0, 0.2], [6.0, 0.55], [0.2, 0.55]], "begehbar": false, "hoehe_max_m": 1.0},
+        {"name": "bad", "umriss": [[0.2, 4.05], [2.95, 4.05], [2.95, 7.0], [0.2, 7.0]], "boden_m": 2.8, "decke_abs_m": 4.9},
+        {"name": "flur oben", "umriss": [[3.05, 4.05], [6.0, 4.05], [6.0, 4.3], [4.6, 4.3], [4.6, 6.8], [6.0, 6.8], [6.0, 7.0], [3.05, 7.0]], "decke_abs_m": 4.9}
+      ]
+    }
+  ]
+}

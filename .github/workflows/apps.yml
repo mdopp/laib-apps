@@ -42,8 +42,26 @@ jobs:
           elif [ -f package.json ]; then npm ci && npm test
           elif [ -f pyproject.toml ] || [ -f requirements.txt ]; then python3 -m venv .venv && . .venv/bin/activate && pip install -q pytest $( [ -f requirements.txt ] && echo -r requirements.txt ) && pytest -q
           else echo "no tests found for ${{ matrix.app }}: a Werkstatt app ships tests"; exit 1; fi
+  e2e:
+    # an app that is walked or played carries its browser test: apps/<name>/e2e (Playwright, a phone
+    # viewport, the app itself on made-up data); no --with-deps: the runner image has Chrome's libraries
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5.6.0
+        with:
+          go-version: stable
+      - name: playwright
+        env:
+          CI: "1"
+        run: |
+          for d in apps/*/e2e; do
+            [ -f "$d/package.json" ] || continue
+            echo "== $d"
+            (cd "$d" && npm ci && npx playwright install chromium && npx playwright test) || exit 1
+          done
   image:
-    needs: [list, test]
+    needs: [list, test, e2e]
     # main: :latest and :<sha>; a pull request from this repo: :<its head>, the image its Inbox card
     # names (laib-app ship, laib#1332) — built before the owner's tap, run only after it
     if: needs.list.outputs.apps != '[]' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)

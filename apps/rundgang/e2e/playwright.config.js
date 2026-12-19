@@ -1,0 +1,27 @@
+// The walk in a real browser (laib-apps#37): the app itself (go run ..) on the
+// made-up demo house, a phone-sized viewport. Caddy's proxy header is set as
+// the box would after the login. WebGL in headless Chromium is SwiftShader.
+const { defineConfig, devices } = require('@playwright/test');
+
+const port = 18641;
+module.exports = defineConfig({
+  testDir: '.',
+  workers: 1,
+  timeout: 60_000,
+  retries: 0,
+  reporter: [['list']],
+  use: {
+    ...devices['Pixel 7'],
+    baseURL: `http://127.0.0.1:${port}`,
+    locale: 'de-DE',
+    extraHTTPHeaders: { 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'anna' },
+    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] },
+    trace: 'retain-on-failure',
+  },
+  webServer: {
+    command: `cd .. && LISTEN=127.0.0.1:${port} PROXY_SECRET=e2e RUNDGANG_HAUS=\${RUNDGANG_HAUS:-demo/haus.json} go run .`,
+    url: `http://127.0.0.1:${port}/healthz`,
+    timeout: 180_000,
+    reuseExistingServer: !process.env.CI,
+  },
+});
