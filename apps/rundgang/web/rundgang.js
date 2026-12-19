@@ -563,9 +563,15 @@ async function los() {
   const gemeldet = new Map();
   function gehe(dx, dy) {
     let weg = 0;
-    for (const [mx, my] of [[dx, 0], [0, dy]]) {
+    for (let [mx, my] of [[dx, 0], [0, dy]]) {
       if (!mx && !my) continue;
       const q = [ich.x + mx, ich.y + my], h = hindernis(ich.e, haus, q);
+      // blocked: go as close as the wall lets you (a slow frame is a long step)
+      for (let i = 0; h && i < 5; i++) {
+        mx /= 2; my /= 2;
+        const naeher = [ich.x + mx, ich.y + my];
+        if (!hindernis(ich.e, haus, naeher)) { ich.x = naeher[0]; ich.y = naeher[1]; weg += Math.abs(mx + my); }
+      }
       if (h) {
         const jetzt = performance.now();
         if ((gemeldet.get(h) || 0) < jetzt - 1000) {
@@ -581,7 +587,7 @@ async function los() {
   }
   let letzt = performance.now(), sek = letzt, bilder = 0;
   function schritt(jetzt) {
-    const dt = Math.min(0.1, (jetzt - letzt) / 1000);
+    const dt = Math.min(0.2, (jetzt - letzt) / 1000); // a step stays shorter than a wall is thick
     letzt = jetzt;
     let fw = stick.f, sw = stick.s;
     if (tasten.has('w') || tasten.has('arrowup')) fw += 1;
