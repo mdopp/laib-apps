@@ -7,6 +7,7 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"regexp"
 )
 
@@ -90,12 +91,17 @@ func (h homes) geraete(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
-// karte: the picture of the robot's map floor etage's plan lies on, as Homes keeps it (for platz.go)
-func (h homes) karte(etage string) ([]byte, string, error) {
+// karte: the picture of a robot's map of floor etage as Homes keeps it (for platzer.go): sauger's map karte (its
+// id), or "" both: the one the floor's plan photo lies on
+func (h homes) karte(etage, sauger, karte string) ([]byte, string, error) {
 	if !nameRE.MatchString(etage) {
 		return nil, "", errors.New("kein Name einer Etage")
 	}
-	res, err := h.holen("GET", "/intern/rundgang/karte/"+etage, nil)
+	pfad := "/intern/rundgang/karte/" + etage
+	if sauger != "" || karte != "" {
+		pfad += "?" + url.Values{"sauger": {sauger}, "karte": {karte}}.Encode()
+	}
+	res, err := h.holen("GET", pfad, nil)
 	if err != nil {
 		return nil, "", err
 	}

@@ -650,3 +650,58 @@ test('ablauf:A-43 a family member has no top view, so no 3D file', async ({ page
   await expect(page.locator('#stellen')).toBeHidden();
   await expect(page.locator('#draufsicht [data-glb]')).toBeHidden();
 });
+
+// ---- Robert's map under the plan, and laying it by itself (roboterkarte.go, ausrichten.go) ----
+test('ablauf:A-44 ablauf:A-45 an admin sees Robert\'s map under the plan, asks for a proposal and may drop it; a family member has no layer', async ({ page }, info) => {
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
+  await page.reload();
+  await geladen(page);
+  await expect(page.locator('#stellen')).toBeVisible({ timeout: 5000 });
+  await page.locator('#stellen').click();
+  const ebene = page.locator('#draufsicht [data-ebene]'), suchen = page.locator('#draufsicht [data-suchen]');
+  await expect(ebene).toBeVisible();
+  await expect(ebene).toHaveAttribute('aria-pressed', 'false');
+  await expect(suchen).toBeHidden();
+  // the Wohnzimmer's floor at (3.0, 2.0) m: Robert cleaned it (a carpet); drawn under the plan it changes the colour
+  const farbe = () => page.evaluate(() => window.rundgangDraufsicht.farbeBei([4.0, 2.0]));
+  const ohne = await farbe();
+  await ebene.click();
+  await expect(ebene).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(farbe, { timeout: 5000 }).not.toEqual(ohne);
+  expect(ereignisse('ebene').at(-1)).toMatchObject({ an: true, karte: true, etage: 'erdgeschoss' });
+  await page.screenshot({ path: info.outputPath('draufsicht-roberts-karte.png') });
+  // a proposal: „Sucht …“ on the button, then how well it fits, „Übernehmen“ and „Verwerfen“
+  await expect(suchen).toBeVisible();
+  await suchen.click();
+  await expect(suchen).toHaveText('Sucht …', { timeout: 2000 }).catch(() => {}); // may be over already
+  await expect(page.locator('#draufsicht [role=status]')).toContainText('Vorschlag:', { timeout: 40_000 });
+  await expect(page.locator('#draufsicht [role=status]')).toContainText('von Roberts Boden liegen in den Räumen');
+  await expect(suchen).toHaveText('Vorschlag suchen');
+  const v = ereignisse('vorschlag').at(-1);
+  expect(v.treffer).toBeGreaterThan(0.9);
+  await expect(page.locator('#draufsicht [data-uebernehmen]')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('draufsicht-vorschlag.png') });
+  await page.locator('#draufsicht [data-verwerfen]').click();
+  await expect(page.locator('#draufsicht [data-uebernehmen]')).toBeHidden();
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Verworfen: Roberts Karte liegt wie vorher.');
+  // a search that fails says so in words, and the button is back
+  await page.route('**/ausrichten/**', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ satz: 'Roberts Karte dieses Geschosses ist gerade nicht da.' }) }));
+  await suchen.click();
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Roberts Karte dieses Geschosses ist gerade nicht da.', { timeout: 10_000 });
+  await expect(page.locator('#draufsicht [role=status]')).toHaveAttribute('data-art', 'fehler');
+  await page.unroute('**/ausrichten/**');
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 503/.test(f)); // the failure, on purpose
+  await ebene.click();
+  await expect(suchen).toBeHidden();
+  await expect.poll(farbe).toEqual(ohne);
+  await page.locator('#draufsicht [data-fertig]').click();
+  // a family member: no top view, no layer, no picture
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'anna' });
+  await page.reload();
+  await geladen(page);
+  await page.waitForTimeout(700);
+  expect(await page.evaluate(() => window.rundgangDinge.robertsKarte.erdgeschoss)).toBeNull();
+  const r = await page.evaluate(async () => (await fetch('karte/erdgeschoss.png')).status);
+  expect(r).toBe(403);
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 403/.test(f));
+});

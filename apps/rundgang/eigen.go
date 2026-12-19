@@ -14,7 +14,6 @@ import (
 	"math"
 	"net/http"
 	"os"
-	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -87,21 +86,7 @@ func (e *eigene) setzen(ort, ding string, p *eigenPlatz) error {
 		alle[ort][ding] = q
 	}
 	b, _ := json.MarshalIndent(alle, "", " ")
-	tmp, err := os.CreateTemp(filepath.Dir(e.pfad), ".platz-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err = tmp.Write(b); err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), e.pfad)
+	return dateiErsetzen(e.pfad, b)
 }
 
 var errVoll = errors.New("zu viele eigene Plätze")

@@ -23,8 +23,9 @@ func mitEinrichtung(teile []planRaum) bool {
 }
 
 // einrichtungErgaenzen: Homes' floors and rooms the plan furnishes and Homes does not know, added to its answer as
-// rooms (and floors) without devices
-func einrichtungErgaenzen(geschosse []planGeschoss, a map[string]any) {
+// rooms (and floors) without devices; on a floor Robert's map lies on (mitKarte), every room one walks in, so that
+// what stands where he never gets is drawn there too
+func einrichtungErgaenzen(geschosse []planGeschoss, a map[string]any, mitKarte func(string) bool) {
 	etagen, _ := a["etagen"].([]any)
 	for _, g := range geschosse {
 		var em map[string]any
@@ -52,7 +53,7 @@ func einrichtungErgaenzen(geschosse []planGeschoss, a map[string]any) {
 		neu := false
 		for _, r := range g.Raeume {
 			id := cmp.Or(r.Bereich, r.Name)
-			if len(r.Einrichtung) == 0 || bekannt[r.Name] || r.Begehbar != nil && !*r.Begehbar {
+			if len(r.Einrichtung) == 0 && (!mitKarte(g.ID) || r.Aussen) || bekannt[r.Name] || r.Begehbar != nil && !*r.Begehbar {
 				continue
 			}
 			for _, t := range raeumeVon(g, id, r.Name) {

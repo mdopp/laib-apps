@@ -267,3 +267,17 @@ Dann steht sofort „Speichert …“ auf dem Knopf, und danach lädt der Browse
 Und die Datei ist glTF 2.0: Wände mit Öffnungen, Böden, Decken, Treppen, jedes Möbel in seiner Form und Farbe, je Geschoss, Raum und Ding ein Knoten mit deutschem Namen, in Metern, dazu Raum, Bereich und Gerät,
 Und sie öffnet sich in Blender und jedem glTF-Betrachter,
 Und wer kein Admin ist, sieht den Knopf nicht.
+
+### A-44 Roberts Karte liegt direkt auf dem Haus
+Wenn der Hausplan für ein Geschoss Roberts Karte mit drei Passpunkten auf das Haus legt (die `roboterkarte`, auch gespiegelt) und Homes genau diese Karte für das Geschoss hat,
+Dann nimmt der Rundgang die Flecken aus ihr, auch ohne Plan-Foto, und sagt im Protokoll, wie viel von Roberts Boden in den Räumen liegt,
+Und Räume mit eigener Einrichtung bleiben genau so, die anderen Räume des Geschosses bekommen ihre Flecken, auch die, die Homes nicht kennt,
+Und hat Robert die Karte neu gezeichnet (eine andere Kennung oder Größe), wird sie nicht benutzt, das Protokoll sagt es und ein Admin liest „Robert hat die Karte neu gezeichnet – sie muss neu ausgerichtet werden.“,
+Und ein Admin schaltet in „Möbel stellen“ die Ebene „Roberts Karte“ an und sieht die Karte unter dem Plan, so wie sie liegt; wer kein Admin ist, sieht sie nicht.
+
+### A-45 Der Rundgang legt Roberts Karte selbst hin
+Wenn ein Admin bei eingeschalteter Ebene „Roberts Karte“ „Vorschlag suchen“ tippt,
+Dann steht sofort „Sucht …“ auf dem Knopf, und nach ein paar Sekunden liegt der Vorschlag unter dem Plan, mit dem Satz, wie viel von Roberts Boden in den Räumen liegt (und wie viel jetzt),
+Und gesucht wird Drehung, Spiegelung, Maßstab (4,5 bis 5,5 cm je Pixel) und Lage; liegt die Karte schon, bleibt der Vorschlag so gespiegelt wie sie,
+Und „Übernehmen“ speichert ihn neben dem Hausplan (roboterkarte.json, vor dem Feld im Plan), die Möbel stehen danach so; „Verwerfen“ lässt alles, wie es war,
+Und geht es nicht, steht in einfachen Worten, warum; wer kein Admin ist, darf weder suchen noch übernehmen.

@@ -45,6 +45,23 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   since the alignment, one that does not read): exactly the rules' places, and the floor's `karte_grund` (`ausrichten`,
   `plan`, `lesen`) says why. Lines `[rundgang] {"ereignis":"karte"}` (each blob, kept or why not; each room's share
   cleaned) and `{"ereignis":"zuordnung"}` (each match with its cost, each blob left and why).
+- `roboterkarte.go`, `ausrichten.go`: Robert's map laid on the house directly (owner 2026-12-19: the plan photo of a
+  double house, turned, is hard to align). A floor of the plan may carry `roboterkarte {sauger, karte, bild_px,
+  m_pro_px, gespiegelt, passpunkte: [{px, m}] ×3, treffer, hinweis}`: the map's id as Homes names it (the floor's
+  `roboterkarten` in `/intern/rundgang.json`, its name in hex), the picture's pixel (y down, of the PNG; an SVG's
+  embedded one) and its metres, one affine map, mirrored or not. `roboterkarte.json` beside the plan
+  (`RUNDGANG_ROBOTERKARTE`) stands over it, floor by floor. Where Homes serves that map (`/intern/rundgang/karte/<floor>
+  ?sauger=&karte=`), it replaces the plan-photo chain; every plan room of the floor one walks in gets the blobs (rooms
+  with `einrichtung` keep theirs), also those Homes does not know. Another id of the same robot on the floor or another
+  size: drawn anew, not used, `karte_grund: neu` („Robert hat die Karte neu gezeichnet – sie muss neu ausgerichtet
+  werden.“); none at Homes: `fehlt`. A line `{"ereignis":"karte","quelle":"passpunkte","treffer","abdeckung"}`: the share
+  of Robert's floor inside the rooms, of the rooms under his floor. For an admin `geraete.json` carries per floor
+  `roberts_karte {bild, w, h, px_zu_m, quelle}` and `GET karte/<floor>.png` the picture: the top view's layer „Roberts
+  Karte“ draws it under the plan. `GET ausrichten/<floor>` (admins) searches the turn (3° steps, both mirrors), the scale
+  (4.5–5.5 cm a pixel) and the shift that maximise treffer + abdeckung, coarse then refined (a few seconds), and answers
+  `{vorschlag (a roboterkarte), px_zu_m, jetzt?, anders_gespiegelt, bild (the proposal over the plan, PNG), karte_bild,
+  ms}`; it writes nothing, and keeps the mirror of the map as it lies (a house built twice side by side fits both ways).
+  `POST ausrichten/<floor> {vorschlag}` („Übernehmen“) keeps it in `roboterkarte.json`.
 - `eigen.go`, `web/draufsicht.js`: an admin places by hand (owner 2026-12-19). Admin is the box's login: `Remote-Groups`
   naming `admins` (Authelia's header, copied by Caddy to every route, trusted only with the proxy secret, as Homes reads
   it); `geraete.json` says `darf_stellen`. „Möbel stellen“ opens the floor from above: tap a thing, drag it, turn it at

@@ -90,6 +90,12 @@ func handler(secret, hausPfad string, hs homes) http.Handler {
 	mux.HandleFunc("GET /geraete.json", nur(hs.geraete))
 	mux.HandleFunc("POST /schalten", nur(hs.schalten))
 	mux.HandleFunc("GET /foto/{raum}/{id}", nur(hs.foto))
+	if hs.platz != nil {
+		a := ausrichter{hs}
+		mux.HandleFunc("GET /karte/{datei}", nur(hs.platz.karteBild))
+		mux.HandleFunc("GET /ausrichten/{etage}", nur(a.vorschlagen))
+		mux.HandleFunc("POST /ausrichten/{etage}", nur(a.uebernehmen))
+	}
 	mux.HandleFunc("POST /platz", nur(func(w http.ResponseWriter, r *http.Request) {
 		if eigen == nil || eigen.pfad == "" {
 			satzAntwort(w, http.StatusServiceUnavailable, "Hier lässt sich nichts verschieben.")
@@ -141,6 +147,10 @@ func main() {
 		platzPfad = filepath.Join(filepath.Dir(pfad), "platz.json")
 	}
 	hs := homes{url: os.Getenv("HOMES_URL"), token: os.Getenv("HOMES_TOKEN"), c: &http.Client{Timeout: 8 * time.Second}}
-	hs.platz = &platzer{haus: pfad, eigen: &eigene{pfad: platzPfad}, karteHole: hs.karte}
+	ueber := os.Getenv("RUNDGANG_ROBOTERKARTE") // an admin's „Übernehmen“; beside the plan unless named
+	if ueber == "" && pfad != "" {
+		ueber = filepath.Join(filepath.Dir(pfad), "roboterkarte.json")
+	}
+	hs.platz = &platzer{haus: pfad, ueber: ueber, eigen: &eigene{pfad: platzPfad}, karteHole: hs.karte}
 	log.Fatal(http.ListenAndServe(addr, handler(os.Getenv("PROXY_SECRET"), pfad, hs)))
 }
