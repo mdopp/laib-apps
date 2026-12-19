@@ -16,7 +16,9 @@ the left thumb to walk and the right one to look around, on a computer with W A 
 - `web/dinge.js`: the furniture as calm blocks along the walls (a table, a carpet in the middle), the devices
   as things (a lamp glows in its colour when on, a blind open or shut, a speaker that plays), a small frame
   with the room's photo on its longest wall; what Homes only guesses (`vermutet`) or where the place is only
-  estimated (`geschaetzt`) is lighter and its label says so. Look at a device and tap „<Name> schalten“, or
+  estimated (`geschaetzt`) is lighter and its label says so. A device Homes linked to a thing of the photos
+  (the thing's `geraet`) takes that thing's shape and place: a pendant hangs from the ceiling over the table its
+  name names, a strip lamp runs under the ceiling, a TV hangs on its wall and lights up while it plays. Look at a device and tap „<Name> schalten“, or
   tap the device itself: „schaltet …“ at once, then its new state or Homes' sentence. It asks Homes every 4 s.
 - `web/rundgang.js`: the walk (three.js, embedded: `web/three.min.js`, made by `web/three-holen.sh`;
   nothing is loaded from elsewhere). Eye height 1.65 m; walls stop you, doors let you through,

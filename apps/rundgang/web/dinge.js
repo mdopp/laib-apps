@@ -10,14 +10,29 @@
 // - else in its room (Homes' room matched to the plan's by `bereich`, else by its name), around the
 //   room's middle: `geschaetzt`, drawn lighter, and its label says so;
 // - furniture along the room's walls (a table, a carpet in the middle): always `geschaetzt`; what no
-//   person confirmed in Homes is `vermutet`, lighter too.
-// The program tells what it does: '[rundgang]' lines `geraete`, `homes`, `schalten`, `geschaltet`,
+//   person confirmed in Homes is `vermutet`, lighter too;
+// - a device Homes linked to a thing of the photos (the thing's `geraet`, owner 2026-12-19): the thing's
+//   shape and place (a pendant over the table its name or `wo` names, at the ceiling; a TV on its wall),
+//   unless Homes placed the device exactly; the thing itself is not drawn twice.
+// The program tells what it does: '[rundgang]' lines `geraete` (with `verbunden`), `homes`, `schalten`, `geschaltet`,
 // `schaltfehler`, `foto`; window.rundgang.dinge for tests.
 
 const TAKT = 4000; // ms between two asks for the devices' state
 const ZEIT = 10000; // ms a tap waits for its answer
 const NAH = 3.2; // m: a label shows from here
 const ARTEN_HOEHE = { licht: 1.75, schalter: 1.1, rollo: 1.5, fenster: 1.5, lautsprecher: 0.9, sauger: 0.05, heizung: 0.45 };
+
+// the shape a linked device takes from its thing's name: hanging from the ceiling (and how far), a strip,
+// a table lamp, a TV; null: its own
+export function formVon(m, d) {
+  const n = norm(m.name);
+  if (/pendel|haenge|kronleuchter/.test(n)) return { form: 'haenge', tief: 0.7 };
+  if (/decke|spot|strahler/.test(n)) return { form: 'haenge', tief: 0.15 };
+  if (/leiste/.test(n)) return { form: 'leiste' };
+  if (/tischlampe|tischleuchte/.test(n)) return { form: 'tisch' };
+  if (/fernseh|tv/.test(n) && d.art === 'lautsprecher') return { form: 'tv' };
+  return d.art === 'licht' ? { form: 'steh' } : null;
+}
 
 export function norm(s) {
   return String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
@@ -91,7 +106,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
   const ui = getComputedStyle(document.documentElement), tok = (n) => new THREE.Color(ui.getPropertyValue(n).trim() || '#888');
   const ton = { moebel: f.wand.clone().lerp(tok('--muted'), 0.35), holz: f.boden(2).clone().lerp(tok('--warn'), 0.25), an: tok('--warn'),
     aus: tok('--muted'), dunkel: tok('--ink'), rahmen: tok('--accent') };
-  const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set() };
+  const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {} };
   const getroffen = []; // meshes a tap can hit: device and photo frames
   let gruppen = new Map(), bekannt = '';
 
@@ -135,7 +150,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     getroffen.length = 0;
     stand.geraete.clear();
     stand.moebel = stand.fotos = stand.ohneRaum = 0;
-    let geschaetzt = 0;
+    stand.orte = {};
+    let geschaetzt = 0, verbunden = 0;
     for (const e of haus.etagen) {
       const he = antwort.etagen.find((x) => x.id === e.id || norm(x.name) === norm(e.name) || norm(x.id) === norm(e.id));
       if (!he) continue;
@@ -143,19 +159,30 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
       e.gruppe.add(gruppe);
       gruppen.set(e.id, gruppe);
       const rahmen = rahmenVon(e.roh.grundriss);
-      const vergeben = new Set(), zuRaum = new Map();
+      const vergeben = new Set(), zuRaum = new Map(), dinge = new Map(); // a device's id → the thing it is, placed
+      const da = new Set(he.geraete.map((d) => d.id));
       e.raeume.forEach((r, i) => {
         const hr = r.begehbar && raumVon(e.roh.raeume[i] || {}, he.raeume, vergeben);
         if (!hr) return;
         vergeben.add(hr.id);
         zuRaum.set(hr.id, r);
-        for (const m of stellen(r, hr.moebel || [], innen, mitte)) moebelBauen(gruppe, r, m);
+        const ms = (hr.moebel || []).map((m) => (m.geraet && !da.has(m.geraet) ? { ...m, geraet: '' } : m));
+        const oben = (m) => m.geraet && /pendel|haenge|kronleuchter|decke|spot|strahler/.test(norm(m.name)); // at the ceiling, no wall's room
+        const gestellt = stellen(r, ms.filter((m) => !oben(m)), innen, mitte);
+        for (const m of gestellt) if (m.geraet) dinge.set(m.geraet, { m, r }); else moebelBauen(gruppe, r, m);
+        for (const m of ms.filter(oben)) { // over the thing its name or `wo` names (the table), else the room's middle
+          const text = norm(m.name + ' ' + (m.wo || '')), unter = gestellt.find((f) => !f.geraet && norm(f.name).length >= 4 && text.includes(norm(f.name)));
+          const [x, y] = unter ? [unter.x, unter.y] : mitte(r.umriss);
+          dinge.set(m.geraet, { m: { ...m, x, y, w: 0 }, r });
+        }
         if (hr.fotos && hr.fotos.length) rahmenBauen(gruppe, r, hr);
       });
       const imRaum = new Map();
       for (const d of he.geraete) {
-        const r = zuRaum.get(d.raum);
+        const ding = dinge.get(d.id), r = ding ? ding.r : zuRaum.get(d.raum);
         let p = d.plan_px && rahmen ? rahmen(d.plan_px) : null, geschaetzt1 = !p;
+        if (!p && ding) p = [ding.m.x, ding.m.y];
+        if (ding) { verbunden++; d.moebel = ding.m.name; Object.assign(d, formVon(ding.m, d), { w: ding.m.w || 0, breite: ding.m.b }); }
         if (!p && r) {
           const k = imRaum.get(r) || 0, [cx, cy] = mitte(r.umriss), a = k * 2.4;
           imRaum.set(r, k + 1);
@@ -167,7 +194,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
         geraetBauen(gruppe, e, r, { ...d, x: p[0], y: p[1], geschaetzt: geschaetzt1 });
       }
     }
-    erzaehle('geraete', { geraete: stand.geraete.size, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum });
+    erzaehle('geraete', { geraete: stand.geraete.size, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum, verbunden });
     if (stand.ohneRaum) satz(`${stand.ohneRaum} Geräte haben im Plan keinen Raum.`, 5000);
   }
 
@@ -180,6 +207,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
     gruppe.add(box);
     const sp = etikett(gruppe, m.name + (m.vermutet ? ' (vermutet)' : ''), m.x, m.y, r.boden + h + 0.3);
     sp.userData.ort = [m.x, m.y];
+    stand.orte[m.name] = [m.x, m.y];
     stand.moebel++;
   }
 
@@ -214,7 +242,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
   // a device as a recognisable thing: a lamp glows in its colour when on, a blind is open or shut,
   // a speaker shows that it plays
   function geraetBauen(gruppe, e, r, d) {
-    const boden = r ? r.boden : e.boden, g = new THREE.Group(), h = ARTEN_HOEHE[d.art] ?? 1.0;
+    const boden = r ? r.boden : e.boden, g = new THREE.Group(), decke = (r ? r.decke : e.oben) - boden;
+    let h = ARTEN_HOEHE[d.art] ?? 1.0;
     let wand = null;
     if (['rollo', 'fenster', 'heizung'].includes(d.art)) { // at the nearest wall, facing into the room
       let best = Infinity;
@@ -227,9 +256,36 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
       }
     }
     g.position.set(d.x, boden, -d.y);
+    if (d.form === 'tv' || d.form === 'leiste') g.rotation.y = d.w;
     const teil = (geo, farbe, y) => { const m = new THREE.Mesh(geo, material(farbe, d.geschaetzt)); m.position.y = y; g.add(m); return m; };
     const v = { g, d };
-    if (d.art === 'licht') {
+    const glimmen = (y, gross) => {
+      v.schein = new THREE.Sprite(new THREE.SpriteMaterial({ map: schein(), color: ton.an, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending }));
+      v.schein.scale.set(gross, gross, 1);
+      v.schein.position.y = y;
+      g.add(v.schein);
+    };
+    if (d.form === 'haenge') { // a cord from the ceiling, a shade, its light below
+      h = Math.max(1.0, decke - d.tief);
+      if (decke - h > 0.05) teil(new THREE.CylinderGeometry(0.008, 0.008, decke - h, 6), ton.dunkel, (decke + h) / 2);
+      v.kugel = teil(new THREE.CylinderGeometry(0.07, 0.24, 0.18, 20, 1, true), ton.aus, h);
+      v.kugel.material.side = THREE.DoubleSide;
+      glimmen(h - 0.12, 1.3);
+    } else if (d.form === 'leiste') {
+      h = Math.max(1.0, decke - 0.12);
+      v.kugel = teil(new THREE.BoxGeometry(Math.min(d.breite || 1.0, 2.5), 0.03, 0.04), ton.aus, h);
+      glimmen(h, 1.0);
+    } else if (d.form === 'tisch') { // on a small table
+      teil(new THREE.BoxGeometry(0.42, 0.5, 0.42), ton.holz, 0.25);
+      teil(new THREE.CylinderGeometry(0.015, 0.06, 0.3, 8), ton.dunkel, 0.65);
+      h = 0.9;
+      v.kugel = teil(new THREE.CylinderGeometry(0.08, 0.14, 0.16, 16), ton.aus, h);
+      glimmen(h, 0.8);
+    } else if (d.form === 'tv') { // flat on its wall, the screen lit while it plays
+      h = 1.05;
+      teil(new THREE.BoxGeometry(Math.min(d.breite || 1.2, 2.2), 0.7, 0.05), ton.dunkel, h);
+      v.kugel = teil(new THREE.BoxGeometry(Math.min(d.breite || 1.2, 2.2) - 0.06, 0.64, 0.052), ton.aus, h);
+    } else if (d.art === 'licht') {
       teil(new THREE.CylinderGeometry(0.02, 0.02, h - 0.15, 8), ton.dunkel, (h - 0.15) / 2);
       teil(new THREE.CylinderGeometry(0.14, 0.22, 0.04, 16), ton.dunkel, 0.02);
       v.kugel = teil(new THREE.SphereGeometry(0.16, 20, 14), ton.aus, h);
@@ -271,7 +327,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
       v.schein.material.color.copy(farbe);
     }
     if (v.panzer) { const zu = v.d.art === 'rollo' ? !an : false; v.panzer.scale.y = zu ? 1 : 0.15; v.panzer.position.y = (ARTEN_HOEHE[v.d.art] ?? 1.5) + (zu ? 0 : 0.51); }
-    const text = stand.laeuft.has(v.d.id) ? `${v.d.name}: schaltet …` : `${v.d.name}: ${v.d.zustand}${v.d.geschaetzt ? ' · Platz geschätzt' : ''}`;
+    const wer = v.d.moebel && norm(v.d.moebel) !== norm(v.d.name) ? `${v.d.name} (${v.d.moebel})` : v.d.name;
+    const text = stand.laeuft.has(v.d.id) ? `${v.d.name}: schaltet …` : `${wer}: ${v.d.zustand}${v.d.geschaetzt ? ' · Platz geschätzt' : ''}`;
     if (v.etikett.userData.text !== text) {
       const neu = schild(text, f);
       v.etikett.material.map.dispose();
@@ -381,8 +438,15 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaeh
 
   window.rundgangDinge = {
     get erreichbar() { return stand.erreichbar; },
-    get geraete() { return [...stand.geraete.values()].map((v) => ({ id: v.d.id, x: v.d.x, y: v.d.y, an: v.d.an, geschaetzt: v.d.geschaetzt, zustand: v.d.zustand })); },
+    get geraete() {
+      return [...stand.geraete.values()].map((v) => {
+        const p = new THREE.Vector3();
+        (v.kugel || v.g).getWorldPosition(p);
+        return { id: v.d.id, x: v.d.x, y: v.d.y, an: v.d.an, geschaetzt: v.d.geschaetzt, zustand: v.d.zustand, form: v.d.form || null, moebel: v.d.moebel || null, hoehe: p.y };
+      });
+    },
     get moebel() { return stand.moebel; },
+    get orte() { return stand.orte; },
     get fotos() { return stand.fotos; },
     get gezielt() { return gezielt; },
     schalten,

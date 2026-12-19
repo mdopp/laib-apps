@@ -171,7 +171,7 @@ async function geladen(page) {
 test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in their rooms', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
-  expect(g).toMatchObject({ geraete: 5, fotos: 1, ohneRaum: 0 });
+  expect(g).toMatchObject({ geraete: 6, fotos: 1, ohneRaum: 0 });
   expect(g.moebel).toBeGreaterThanOrEqual(4);
   // placed on Homes' plan, the plan picture laid on the house by haus.json's two points: exact
   const lampe = await geraet(page, 'light.stehlampe');
@@ -236,6 +236,36 @@ test('ablauf:A-31 looking at a lamp and tapping switches it; it glows; an error 
   await expect(page.locator('#hinweis')).toHaveText('Tore und Türen schaltest du in Homes, dort fragt es vorher nach.');
   expect(ereignisse('schaltfehler').at(-1)).toMatchObject({ id: 'cover.tor' });
   fehler = fehler.filter((f) => !/Failed to load resource: .* 403/.test(f)); // the refusal's answer, as Homes gave it
+});
+
+test('ablauf:A-33 a lamp Homes linked to the photos hangs over the table it names; a TV on its wall', async ({ page }, info) => {
+  await geladen(page);
+  const g = ereignisse('geraete').at(-1);
+  expect(g).toMatchObject({ geraete: 6, verbunden: 2 });
+  const orte = await page.evaluate(() => window.rundgangDinge.orte);
+  expect(orte['Esstisch']).toBeTruthy();
+  expect(orte['Hängeleuchte über dem Esstisch']).toBeUndefined(); // not a block of its own as well
+  expect(orte['Fernseher']).toBeUndefined();
+  const lampe = await geraet(page, 'light.kueche');
+  expect(lampe).toMatchObject({ form: 'haenge', moebel: 'Hängeleuchte über dem Esstisch', geschaetzt: true });
+  expect(lampe.x).toBeCloseTo(orte['Esstisch'][0], 2);
+  expect(lampe.y).toBeCloseTo(orte['Esstisch'][1], 2);
+  expect(lampe.hoehe).toBeGreaterThan(2.6 - 0.9); // the Erdgeschoss is 2.6 m high: the shade hangs 0.7 m under the ceiling
+  expect(lampe.hoehe).toBeLessThan(2.6 - 0.6);
+  const tv = await geraet(page, 'media_player.tv');
+  expect(tv.form).toBe('tv');
+  expect(tv.hoehe).toBeCloseTo(1.05, 2);
+  expect(Math.min(tv.y - 0.2, 3.95 - tv.y, tv.x - 0.2, 6.0 - tv.x)).toBeLessThan(0.2); // at a wall of the living room
+  // it glows while on, and a tap switches it as any lamp
+  const vorher = lampe.an;
+  await page.evaluate(() => window.rundgangDinge.schalten('light.kueche'));
+  await expect.poll(() => geraet(page, 'light.kueche').then((d) => d.an)).toBe(!vorher);
+  expect(ereignisse('geschaltet').at(-1)).toMatchObject({ id: 'light.kueche', an: !vorher });
+  if (vorher) await page.evaluate(() => window.rundgangDinge.schalten('light.kueche'));
+  await expect.poll(() => geraet(page, 'light.kueche').then((d) => d.an)).toBe(true);
+  await setze(page, { x: 1.6, y: 4.4, blick: 0, neigung: 0.35 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath('haengeleuchte.png') });
 });
 
 test('ablauf:A-32 without Homes the walk goes on and says so; back, the devices come back', async ({ page, request }) => {
