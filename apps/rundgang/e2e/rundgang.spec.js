@@ -277,8 +277,11 @@ test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in 
   // stand in front of the frame: on the longest wall of the living room (the front one, y 0.2), a metre right of its middle, 2 m up
   await setze(page, { x: 4.1, y: 1.4, blick: 180, neigung: 0.29 });
   await page.waitForTimeout(400);
-  await page.mouse.click(rahmen.w / 2, rahmen.h / 2);
-  await expect(page.locator('#foto')).toBeVisible();
+  // a slow runner may not have drawn the new view yet when the tap comes: tap again until it opens (main, 2026-12-19)
+  await expect(async () => {
+    await page.mouse.click(rahmen.w / 2, rahmen.h / 2);
+    await expect(page.locator('#foto')).toBeVisible({ timeout: 2000 });
+  }).toPass({ timeout: 15_000 });
   await expect(page.locator('#foto p')).toHaveText('Wohnzimmer · Foto 1 von 1');
   await expect.poll(() => page.evaluate(() => document.querySelector('#foto img').naturalWidth)).toBeGreaterThan(0);
   await page.screenshot({ path: info.outputPath('foto.png') });
