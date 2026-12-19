@@ -60,6 +60,7 @@
   #draufsicht [data-hinweis] { background: var(--warn-soft); border-radius: var(--radius-s); padding: var(--space-2); }
   #draufsicht .knoepfe { display: flex; gap: var(--space-2); justify-content: flex-end; }
   #draufsicht button[disabled] { opacity: .5; }
+  #draufsicht [data-glb] { margin-right: auto; }
   #fehler { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: var(--space-5); text-align: center; }
 </style>
 </head>
@@ -80,7 +81,7 @@
   <p data-hinweis hidden></p>
   <canvas aria-label="Das Geschoss von oben mit den Möbeln"></canvas>
   <p role="status" aria-live="polite"></p>
-  <div class="knoepfe"><button data-zurueck hidden>Zurücksetzen</button><button data-fertig>Fertig</button></div>
+  <div class="knoepfe"><button data-glb>Als 3D-Datei speichern</button><button data-zurueck hidden>Zurücksetzen</button><button data-fertig>Fertig</button></div>
 </div>
 <div id="fehler"><p></p></div>
 <script type="module" src="rundgang.js"></script>

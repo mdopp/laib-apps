@@ -229,7 +229,7 @@ async function geladen(page) {
 test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in their rooms', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
-  expect(g).toMatchObject({ geraete: 6, fotos: 1, ohneRaum: 0 });
+  expect(g).toMatchObject({ geraete: 8, fotos: 1, ohneRaum: 0 });
   expect(g.moebel).toBeGreaterThanOrEqual(4);
   // placed on Homes' plan, the plan picture laid on the house by haus.json's two points: exact
   const lampe = await geraet(page, 'light.stehlampe');
@@ -324,7 +324,7 @@ test('ablauf:A-31 looking at a lamp and tapping switches it; it glows; an error 
 test('ablauf:A-33 a lamp Homes linked to the photos hangs over the table it names; a TV on its wall', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
-  expect(g).toMatchObject({ geraete: 6, verbunden: 2 });
+  expect(g).toMatchObject({ geraete: 8, verbunden: 3 }); // the Bad's lamp hangs where the plan furnishes it
   const orte = await page.evaluate(() => window.rundgangDinge.orte);
   expect(orte['Esstisch']).toBeTruthy();
   expect(orte['Hängeleuchte über dem Esstisch']).toBeUndefined(); // not a block of its own as well
@@ -540,14 +540,110 @@ test('ablauf:A-38 ablauf:A-39 an admin drags the sofa and turns the cupboard on 
   sofa = (await page.evaluate(() => window.rundgangDinge.liste)).find((m) => m.name === 'Ecksofa');
   expect(sofa).toMatchObject({ vonHand: false, ausKarte: true });
   expect(sofa.x).toBeCloseTo(vorher.x, 1);
-  // the Keller lies on no map: the hint says what to do
+  // the 1 OG lies on no map: the hint says what to do; the Keller's things all come from the plan: no hint
   await page.locator('#draufsicht [data-fertig]').click();
   await expect(page.locator('#draufsicht')).toBeHidden();
-  await page.evaluate(() => window.rundgang.wechsle('keller'));
+  await page.evaluate(() => window.rundgang.wechsle('1_og'));
   await page.locator('#stellen').click();
   await expect(page.locator('#draufsicht [data-hinweis]')).toHaveText('Lege den Grundriss in der Hauskarte auf Roberts Karte, dann stehen die Möbel genauer.');
-  await page.screenshot({ path: info.outputPath('draufsicht-keller.png') });
+  await page.screenshot({ path: info.outputPath('draufsicht-1og.png') });
+  await page.locator('#draufsicht [data-fertig]').click();
+  await page.evaluate(() => window.rundgang.wechsle('keller'));
+  await page.locator('#stellen').click();
+  await expect(page.locator('#draufsicht h2')).toHaveText('Möbel stellen · Keller');
+  await expect(page.locator('#draufsicht [data-hinweis]')).toBeHidden();
   await page.locator('#draufsicht [data-fertig]').click();
   // reset the cupboard for the next run
   await page.evaluate(() => fetch('platz', { method: 'POST', body: JSON.stringify({ etage: 'erdgeschoss', raum: 'wohnzimmer', ding: 'Regal', zuruecksetzen: true }) }));
+});
+
+// ---- a room the plan furnishes (demo/haus.json: the Bad's and the Vorrat's einrichtung) ----
+const plan = require('../demo/haus.json');
+const einrichtung = (etage, raum) => plan.geschosse.find((g) => g.id === etage).raeume.find((r) => r.name === raum).einrichtung;
+
+test('ablauf:A-42 a room the plan furnishes shows exactly its things, in their places and colours; a lamp Homes linked takes its place', async ({ page }, info) => {
+  await geladen(page);
+  await page.waitForFunction(() => window.rundgangDinge.moebelListe.some((m) => m.raum === 'bad'), null, { timeout: 15_000 });
+  const liste = await page.evaluate(() => window.rundgangDinge.moebelListe);
+  const bad = liste.filter((m) => m.raum === 'bad'), soll = einrichtung('1_og', 'bad');
+  // the lamp over the Badewanne is the device light.bad: drawn once, as the device
+  expect(bad.length).toBe(soll.length - 1);
+  for (const s of soll.filter((x) => !(x.form === 'haenge' && x.x === 1.0))) {
+    const m = bad.find((b) => b.name === s.name && Math.abs(b.x - s.x) < 0.001 && Math.abs(b.y - s.y) < 0.001);
+    expect(m, s.name).toBeTruthy();
+    expect(m).toMatchObject({ form: s.form, wort: s.name, einrichtung: true, vermutet: false, farbe: s.farbe || null });
+    expect(m.w).toBeCloseTo(s.w, 3);
+    expect(m.ab).toBeCloseTo(s.ab_m || 0, 3);
+  }
+  expect(bad.map((m) => m.name)).not.toContain('Fernseher'); // what the models saw is not drawn here
+  expect(bad.filter((m) => m.form === 'bild').length).toBe(2); // two pictures: nothing left out
+  const lampe = await geraet(page, 'light.bad');
+  expect(lampe).toMatchObject({ form: 'haenge', moebel: 'Hängeleuchte', geschaetzt: false }); // its place is sure: drawn solid
+  expect(lampe.x).toBeCloseTo(1.0, 3);
+  expect(lampe.y).toBeCloseTo(4.5, 3);
+  expect(lampe.hoehe).toBeCloseTo(2.8 + 1.7 + 0.1, 2); // at its own height above the Bad's floor
+  const radio = await geraet(page, 'media_player.bad'); // its thing has no form in the einrichtung: on its own
+  expect(radio.moebel).toBeFalsy();
+  expect(liste.filter((m) => m.raum === 'vorrat').map((m) => m.name)).toEqual(['Vorratsregal', 'Gefriertruhe']); // a room Homes does not know
+  // the Waschtisch wears its own blue: look at it and read the pixel in the middle
+  await setze(page, { etage: '1_og', x: 1.9, y: 5.7, blick: 270, neigung: -0.25 });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: info.outputPath('bad-waschtisch.png') });
+  const px = await page.evaluate(() => {
+    const c = document.querySelector('#welt canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'), p = new Uint8Array(4);
+    gl.readPixels(Math.floor(c.width * 0.4), Math.floor(c.height * 0.3), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); // GL's y from below: the cupboard's front
+    return [...p];
+  });
+  expect(px[2], `blue over red at the Waschtisch: ${px}`).toBeGreaterThan(px[0] + 20);
+  await setze(page, { etage: '1_og', x: 2.5, y: 6.6, blick: 215, neigung: 0.1 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath('bad.png') });
+});
+
+test('ablauf:A-43 an admin saves the house as a 3D file; it opens and names its floors, rooms and things', async ({ page }, info) => {
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
+  await page.reload();
+  await geladen(page);
+  await page.waitForFunction(() => window.rundgangDinge.moebelListe.some((m) => m.raum === 'bad'), null, { timeout: 15_000 });
+  await page.locator('#stellen').click();
+  const knopf = page.locator('#draufsicht [data-glb]');
+  await expect(knopf).toHaveText('Als 3D-Datei speichern');
+  const [download] = await Promise.all([page.waitForEvent('download'), knopf.click()]);
+  expect(download.suggestedFilename()).toMatch(/^haus-\d{4}-\d{2}-\d{2}\.glb$/);
+  await expect(page.locator('#draufsicht [role=status]')).toContainText('Gespeichert: haus-');
+  await expect(knopf).toHaveText('Als 3D-Datei speichern');
+  const pfad = info.outputPath(download.suggestedFilename());
+  await download.saveAs(pfad);
+  const b = require('fs').readFileSync(pfad);
+  expect(b.readUInt32LE(0)).toBe(0x46546c67); // 'glTF'
+  expect(b.readUInt32LE(4)).toBe(2);
+  expect(b.readUInt32LE(8)).toBe(b.length);
+  const jsonLaenge = b.readUInt32LE(12);
+  expect(b.readUInt32LE(16)).toBe(0x4e4f534a); // 'JSON'
+  const gltf = JSON.parse(b.subarray(20, 20 + jsonLaenge).toString('utf8'));
+  expect(b.readUInt32LE(20 + jsonLaenge + 4)).toBe(0x004e4942); // 'BIN'
+  const namen = gltf.nodes.map((n) => n.name);
+  for (const n of ['Haus', 'Keller', 'Erdgeschoss', '1 OG', 'Raum Bad', 'Raum Wohnzimmer', 'Wände', 'Treppen', 'Waschtisch', 'Badewanne', 'Vorratsregal', 'Ecksofa']) expect(namen, n).toContain(n);
+  const wasch = gltf.nodes.find((n) => n.name === 'Waschtisch');
+  expect(wasch.extras).toMatchObject({ etage: '1_og', raum: 'bad', bereich: 'bad', form: 'schrank', einrichtung: true });
+  expect(wasch.translation[0]).toBeCloseTo(0.47, 2); // plan x
+  expect(wasch.translation[2]).toBeCloseTo(-5.7, 2); // −plan y
+  const farbe = (h) => ((h / 255 + 0.055) / 1.055) ** 2.4; // sRGB to linear, as glTF keeps colours
+  const farben = wasch.children.map((i) => gltf.materials[gltf.meshes[gltf.nodes[i].mesh].primitives[0].material].pbrMetallicRoughness.baseColorFactor);
+  expect(farben.some((c) => [0x3a, 0x5a, 0x8a].every((h, k) => Math.abs(c[k] - farbe(h)) < 0.01)), JSON.stringify(farben)).toBe(true); // its body #3a5a8a
+  expect(gltf.nodes.find((n) => n.extras && n.extras.geraet === 'light.bad')).toMatchObject({ name: 'Hängeleuchte' });
+  const ex = ereignisse('export').at(-1);
+  expect(ex.dinge).toBeGreaterThan(15);
+  expect(ex.waende).toBeGreaterThan(20);
+  // the Khronos validator reads it as a valid glTF 2.0 file
+  const bericht = await require('gltf-validator').validateBytes(new Uint8Array(b));
+  expect(bericht.issues.numErrors, JSON.stringify(bericht.issues.messages.slice(0, 5))).toBe(0);
+  await page.screenshot({ path: info.outputPath('export.png') });
+});
+
+test('ablauf:A-43 a family member has no top view, so no 3D file', async ({ page }) => {
+  await geladen(page);
+  await page.waitForTimeout(700);
+  await expect(page.locator('#stellen')).toBeHidden();
+  await expect(page.locator('#draufsicht [data-glb]')).toBeHidden();
 });

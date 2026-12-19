@@ -74,6 +74,7 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 	if err != nil {
 		log.Printf("rundgang: %s: %v (no admin's place applied)", p.eigen.pfad, err)
 	}
+	einrichtungErgaenzen(plan.Geschosse, a)
 	etagen, _ := a["etagen"].([]any)
 	var alle []stelle
 	karten := map[string]*kartenStand{}
@@ -192,6 +193,9 @@ func zeile(v any) {
 
 func raumStellen(g planGeschoss, hr homesRaum, k *karte, eigen map[string]eigenPlatz) []moebel {
 	teile := raeumeVon(g, hr.ID, hr.Name)
+	if mitEinrichtung(teile) {
+		return einrichten(g.ID+"/"+hr.ID, hr, teile, eigen)
+	}
 	if len(teile) == 0 || len(hr.Moebel) == 0 && k == nil {
 		return []moebel{}
 	}

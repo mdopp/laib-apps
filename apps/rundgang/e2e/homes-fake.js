@@ -20,6 +20,8 @@ function anfang() {
     'media_player.radio': { id: 'media_player.radio', name: 'Radio', art: 'lautsprecher', raum: 'kueche', an: false, schaltbar: true, geschaetzt: true },
     'media_player.tv': { id: 'media_player.tv', name: 'Fernseher', art: 'lautsprecher', raum: 'wohnzimmer', an: true, schaltbar: true, geschaetzt: true, moebel: 'Fernseher' },
     'cover.wohnzimmer': { id: 'cover.wohnzimmer', name: 'Rollo', art: 'rollo', raum: 'wohnzimmer', an: true, schaltbar: true, plan_px: [150, 690] },
+    'light.bad': { id: 'light.bad', name: 'Badlicht', art: 'licht', raum: 'bad', an: false, schaltbar: true, geschaetzt: true, moebel: 'Deckenleuchte über der Badewanne' },
+    'media_player.bad': { id: 'media_player.bad', name: 'Badradio', art: 'lautsprecher', raum: 'bad', an: false, schaltbar: true, geschaetzt: true },
     'cover.tor': { id: 'cover.tor', name: 'Kellertor', art: 'rollo', raum: 'kellerflur', an: false, schaltbar: true, geschaetzt: true },
   };
 }
@@ -46,9 +48,13 @@ function haus() {
         { name: 'Stühle', art: 'stuhl', breite_m: 0.45, tiefe_m: 0.45, hoehe_m: 0.9, wo: 'um den Tisch herum' },
         { name: 'Hängeleuchte über dem Esstisch', art: 'lampe', breite_m: 0.4, tiefe_m: 0.4, hoehe_m: 1.6, geraet: 'light.kueche' }]), // Homes linked it (erkennen.Verbinden)
     ] },
-    { id: '1_og', name: '1 OG', geraete: [], raeume: [ // no map here: the rules place, a group stands as often as its name says
+    { id: '1_og', name: '1 OG', geraete: alle.filter((d) => d.raum === 'bad'), raeume: [ // no map here: the rules place, a group stands as often as its name says
       raum('schlafen', 'Schlafen', [], [{ name: 'Esszimmertisch', art: 'tisch', breite_m: 1.4, tiefe_m: 0.8, hoehe_m: 0.75, wo: 'Mitte' },
         { name: 'Esszimmerstühle (4 Stück)', art: 'ding', breite_m: 0.45, tiefe_m: 0.45, hoehe_m: 0.9, wo: 'um den Esszimmertisch herum' }]),
+      // the plan furnishes the Bad (demo/haus.json einrichtung): what the models saw is not drawn, its links are attached
+      raum('bad', 'Bad', [], [{ name: 'Deckenleuchte über der Badewanne', art: 'lampe', breite_m: 0.3, tiefe_m: 0.3, hoehe_m: 0.3, geraet: 'light.bad' },
+        { name: 'Radio', art: 'ding', breite_m: 0.2, tiefe_m: 0.1, hoehe_m: 0.15, geraet: 'media_player.bad' },
+        { name: 'Fernseher', art: 'fernseher', breite_m: 1.0, tiefe_m: 0.1, hoehe_m: 0.6, wo: 'an der Wand' }]),
     ] },
   ] };
 }

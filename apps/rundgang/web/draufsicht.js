@@ -210,7 +210,8 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
     erzaehle('draufsicht', { offen: auf, etage: ich.e.id });
     if (!auf) return;
     titel.textContent = `Möbel stellen · ${ich.e.name}`;
-    const g = dinge.kartenGrund[ich.e.id];
+    const hier = dinge.liste.filter((m) => m.etage === ich.e.id); // a floor the plan furnishes needs no map
+    const g = hier.length && hier.every((m) => m.einrichtung) ? '' : dinge.kartenGrund[ich.e.id];
     hinweis.textContent = HINWEIS[g] || '';
     hinweis.hidden = !HINWEIS[g];
     waehle(null);

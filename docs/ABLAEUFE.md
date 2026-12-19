@@ -253,3 +253,17 @@ Wenn nur ein Modell einen Fernseher, einen Bildschirm, ein Bild oder Dekoration 
 Dann zeichnet der Rundgang es nicht, und das Protokoll sagt warum,
 Und vermutet ein Modell ein zweites Ding derselben Art im Raum (einen zweiten Schrank, einen zweiten Fernseher), steht nur das sichere da,
 Und was der Besitzer in Homes bestätigt hat, steht immer da.
+
+### A-42 Ein Raum, den der Hausplan einrichtet, zeigt genau das
+Wenn ein Raum im Hausplan seine Einrichtung hat (jedes Möbel mit Name, Form, Platz, Drehung, Maßen und Farbe, von Hand nach den Fotos),
+Dann steht genau das da: jedes Möbel an seinem Platz, in seiner Form und Farbe, mit seinem Namen, nichts weggelassen, nichts von den Regeln oder Roberts Karte dazu, nichts von dem, was die Modelle auf den Fotos gesehen haben,
+Und eine Lampe, die Homes mit einem Gerät verbunden hat, ist die Lampe der Einrichtung, die ihr Name meint („über der Badewanne“), sie leuchtet und schaltet dort; was keinen Partner findet, sagt das Protokoll,
+Und was ein Admin von Hand gestellt hat, steht, wo er es hingestellt hat,
+Und ein Raum, den Homes nicht kennt (ein Keller ohne Geräte), wird trotzdem eingerichtet gezeigt.
+
+### A-43 Das Haus als 3D-Datei
+Wenn ein Admin in „Möbel stellen“ „Als 3D-Datei speichern“ tippt,
+Dann steht sofort „Speichert …“ auf dem Knopf, und danach lädt der Browser haus-<Datum>.glb herunter und sagt, wie groß sie ist (oder in einfachen Worten, warum nicht),
+Und die Datei ist glTF 2.0: Wände mit Öffnungen, Böden, Decken, Treppen, jedes Möbel in seiner Form und Farbe, je Geschoss, Raum und Ding ein Knoten mit deutschem Namen, in Metern, dazu Raum, Bereich und Gerät,
+Und sie öffnet sich in Blender und jedem glTF-Betrachter,
+Und wer kein Admin ist, sieht den Knopf nicht.

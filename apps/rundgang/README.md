@@ -53,6 +53,20 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   Kept in `RUNDGANG_PLATZ` (`/data/platz.json` beside the plan) by floor, room and the thing's name, so a new recognition
   that names it the same keeps it; applied first: an admin's place, then Robert's map, then the rules. A blob under an
   admin's thing is his. A thing placed several times (chairs) or nobody named is not dragged.
+- `einrichtung.go`: a room the plan furnishes (owner 2026-12-19: the recognised furniture was „massiv falsch und falsch
+  positioniert“; with his yes the rooms were furnished by hand from his photos). A plan room with `einrichtung` draws
+  exactly that: each thing where it is written, in its `form` and `farbe`, named as written; no rules, no Robert, no
+  `auswahl`, none of Homes' recognised things. A recognised thing Homes linked to a device (`geraet`) gives its device to
+  the einrichtung's thing of the same form (a lamp to any lamp), the one its words name („über der Badewanne“) or else
+  the first; one with none is said in the log. An admin's own place still beats it for a name written once. A furnished
+  room Homes does not know (the cellar, where Homes has no devices) is added to its answer, its floor too. One line
+  `[rundgang] {"ereignis":"einrichtung","raum","dinge","quelle","von_hand","verbunden","nicht_verbunden","ausserhalb",
+  "homes_dinge_nicht_gezeichnet"}` per room. Rooms without `einrichtung` are placed as before.
+- `web/export.js`: „Als 3D-Datei speichern“ in an admin's top view: the house as glTF 2.0 binary, `haus-<datum>.glb`
+  (see „The 3D file“ below). Built in the page from the very scene it shows (three.js' GLTFExporter, in
+  `web/three.min.js`): the shapes exist only as page script (`web/formen.js`), so a file built on the server would be a
+  second copy of them that drifts; and it costs the server nothing. One line `[rundgang] {"ereignis":"export","datei",
+  "bytes","etagen","raeume","dinge","geraete","waende","netze"}`.
 - `auswahl.go`: before placing, what is drawn and as what. A thing only one model guessed (`vermutet`) of a kind
   a model easily sees where there is none (a TV, a monitor, a picture, decoration) is left out, and so is a
   guessed second thing of a kind the room already has (a second cupboard); what the owner confirmed in Homes or
@@ -129,6 +143,22 @@ Two fields only for Homes' things (`web/dinge.js`), both optional:
   letters only one of HA's rooms has). A device or furniture of a room not matched is not drawn; the page
   says how many devices have no room.
 
+A room's own furniture, optional (`einrichtung.go`):
+
+```
+"raeume": [{"name": "essen", …,
+  "einrichtung": [{"name": "Esstisch", "form": "tisch", "x": 1.75, "y": 6.75, "w": 1.5708,
+                   "breite_m": 1.8, "tiefe_m": 0.9, "hoehe_m": 0.76, "ab_m"?: 0, "farbe"?: "#a0673a"}],
+  "einrichtung_quelle"?: "aus den Raumfotos eingerichtet (…)"}]
+```
+
+- `x`, `y`: the middle of its footprint in the plan's metres; `w` (radians): its width runs along `(cos w, sin w)`, its
+  front faces `(-sin w, cos w)` (a chair to its table, a picture into the room); `ab_m`: its lower edge above the room's
+  floor (a picture, a wall cupboard, a pendant); `farbe`: its body's colour, over its kind's.
+- `form`: `tisch`, `stuhl`, `sofa`, `sessel`, `couchtisch`, `schreibtisch`, `bett`, `schrank`, `regal`, `geraet`, `heizung`,
+  `bild`, `spiegel`, `teppich`, `haenge`, `stehlampe`, `pflanze`, `tv`, `kamin`, `ding`; none: by its name.
+- An open plan's parts (`bereich` shared) are one room: the einrichtung of all its parts is drawn.
+
 Optional, for the look:
 
 - `tueren[].art: "schiebetuer"`: no swing; `fluegel_pos` is the middle of the leaf that slides open (the
@@ -143,3 +173,21 @@ Optional, for the look:
 
 Metres; x along the front, y from the front to the back; heights absolute (`boden_m`,
 `decke_abs_m`), a slope's heights above its room's floor. Other fields are read past.
+
+`haus.json` is the source of truth, and the exchange format of the future Hausmodell service (Homes ADR 0008): what is
+changed is changed there. The 3D file below is made from it, for other tools, never read back.
+
+## The 3D file (`haus-<datum>.glb`)
+
+glTF 2.0, binary (one file: JSON chunk and buffer). Opens in Blender (File → Import → glTF 2.0), online viewers, Windows'
+3D Viewer, and imports into most 3D and CAD tools.
+
+- Metres, Y up: the plan's `x` is x, its `y` is −z, heights are y (absolute, as `boden_m`).
+- Nodes, named in German: `Haus` → one per floor (`Keller`, `Erdgeschoss`, …; extras `etage`, `boden_m`) → `Raum <name>`
+  (its `Boden`, `Decke` and its things; extras `etage`, `raum`, `bereich` (Home Assistant's area), `begehbar`), `Wände`
+  (each `Wand <id>` or `Glas <id>` piece, the openings left out, the doors' leaves), `Treppen`, and `Geräte ohne Raum`.
+- A thing is one node at its place, turned as it stands, its shape's pieces inside; extras `etage`, `raum`, `bereich`
+  (Homes' room, HA's area id), `form`, `geraet` (HA's entity id, where Homes linked it), `einrichtung` (from the plan).
+  A device is a node named after its thing, else itself, with `geraet` and `art`.
+- Materials: flat colours (`baseColorFactor`, linear), glass transparent; no textures (the walls' stone or brick
+  patterns are the page's look, not data). Not in it: the garden, the sky, shadows, labels, the photo frames.
