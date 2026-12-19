@@ -45,7 +45,7 @@ func demoRaum(t *testing.T, id string) *raum {
 func stellen1(t *testing.T, raumID string, ms []moebel) ([]moebel, []eintrag, *raum) {
 	t.Helper()
 	r := demoRaum(t, raumID)
-	out, log := r.stellen(raumID, ms)
+	out, log := r.stellen(raumID, ms, nil)
 	pruefeFrei(t, r, out)
 	return out, log, r
 }
@@ -221,20 +221,20 @@ func TestPlatzerSetzen(t *testing.T) {
 		{"name":"Pflanze","art":"pflanze","breite_m":0.5,"tiefe_m":0.5,"hoehe_m":1.2,"wo":"links im Bild"}]},
 		{"id":"garage","name":"Garage","moebel":[{"name":"Regal","art":"regal","breite_m":1,"tiefe_m":0.4,"hoehe_m":2}]}]}]}`)
 	p := &platzer{haus: "demo/haus.json"}
-	b := p.setzen(antwort)
+	b := p.setzen(antwort, nil)
 	if !strings.Contains(string(b), `"regel":"in einer Ecke"`) || !strings.Contains(string(b), `"id":"garage","moebel":[]`) {
 		t.Fatalf("placed in its room, nothing in a room not on the plan: %s", b)
 	}
 	vorher := p.fertig
-	p.setzen(antwort)
+	p.setzen(antwort, nil)
 	if fmt.Sprint(p.fertig) != fmt.Sprint(vorher) || len(p.fertig) != 1 {
 		t.Errorf("computed again without a change")
 	}
 	anders := []byte(strings.Replace(string(antwort), `"name":"Pflanze","art":"pflanze"`, `"name":"Tisch","art":"tisch"`, 1))
-	if b := p.setzen(anders); !strings.Contains(string(b), `"regel":"Mitte"`) {
+	if b := p.setzen(anders, nil); !strings.Contains(string(b), `"regel":"Mitte"`) {
 		t.Errorf("a change is placed anew: %s", b)
 	}
-	if b := (&platzer{haus: "fehlt.json"}).setzen(antwort); string(b) != string(antwort) {
+	if b := (&platzer{haus: "fehlt.json"}).setzen(antwort, nil); string(b) != string(antwort) {
 		t.Errorf("without a plan Homes' answer passes as it came")
 	}
 }

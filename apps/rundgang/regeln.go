@@ -22,6 +22,17 @@ type moebel struct {
 	W        float64 `json:"w"`
 	Ab       float64 `json:"ab_m"` // its lower edge above the floor: a picture on the wall, a lamp under the ceiling
 	Regel    string  `json:"regel"`
+	AusKarte bool    `json:"aus_karte,omitempty"` // its footprint is Robert's (flecken.go)
+	VonHand  bool    `json:"von_hand,omitempty"`  // an admin put it there (eigen.go)
+	Umriss   []pt    `json:"umriss,omitempty"`    // an L's outline from the map, metres
+}
+
+// fest is a place decided before the rules: an admin's, or a footprint on Robert's map
+type fest struct {
+	r                 rechteck
+	regel             string
+	umriss            []pt
+	ausKarte, vonHand bool
 }
 
 // woSatz: the models' words for where, read as a relation and what it is to (fenster, tuer, kamin, steinwand,
@@ -207,10 +218,17 @@ type auftrag struct {
 	ab      float64
 }
 
-// stellen places one room's things
-func (r *raum) stellen(name string, ms []moebel) ([]moebel, []eintrag) {
+// stellen places one room's things; what fest names stands where it says, before the rules place the rest
+func (r *raum) stellen(name string, ms []moebel, fs map[int]fest) ([]moebel, []eintrag) {
 	r.alle = ms
 	as, log := r.auftraege(name, ms)
+	as = slices.DeleteFunc(as, func(a *auftrag) bool {
+		f, da := fs[a.i]
+		if da {
+			log = append(log, r.festStellen(name, a, f))
+		}
+		return da
+	})
 	slices.SortStableFunc(as, func(a, b *auftrag) int {
 		if s := a.stufe() - b.stufe(); s != 0 {
 			return s
@@ -241,6 +259,28 @@ func (r *raum) stellen(name string, ms []moebel) ([]moebel, []eintrag) {
 		out = append(out, m)
 	}
 	return out, log
+}
+
+// festStellen: a thing where an admin or Robert's map put it, its back to the wall it stands at (so a picture can
+// hang over it)
+func (r *raum) festStellen(name string, a *auftrag, f fest) eintrag {
+	g := gestellt{m: a.m, i: a.i, r: f.r, k: -1, ab: r.hoehe(a), h: a.h, art: a.art}
+	g.m.Regel, g.m.AusKarte, g.m.VonHand, g.m.Umriss = f.regel, f.ausKarte, f.vonHand, f.umriss
+	u, n := f.r.achsen()
+	for i, k := range r.kanten {
+		d := (f.r.c[0]-k.a[0])*k.n[0] + (f.r.c[1]-k.a[1])*k.n[1]
+		if math.Abs(u[0]*k.u[0]+u[1]*k.u[1]) > 0.996 && math.Abs(d-f.r.t/2) < 0.2 {
+			g.k, g.s, g.n = i, (f.r.c[0]-k.a[0])*k.u[0]+(f.r.c[1]-k.a[1])*k.u[1], k.n
+		}
+	}
+	if g.k < 0 {
+		g.n = n
+		if dist(add(f.r.c, n, 0.5), r.mitte()) > dist(add(f.r.c, n, -0.5), r.mitte()) {
+			g.n = pt{-n[0], -n[1]}
+		}
+	}
+	r.gestellt = append(r.gestellt, g)
+	return eintrag{Raum: name, Ding: a.m.Name, Regel: f.regel, X: math.Round(f.r.c[0]*100) / 100, Y: math.Round(f.r.c[1]*100) / 100}
 }
 
 // auftraege: what is to be placed, with its words read and the things it names; what the plan draws is left out

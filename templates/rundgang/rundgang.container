@@ -5,9 +5,11 @@ Description=rundgang (a Werkstatt app): walk through the house in first person, 
 Image=${IMAGE}
 PublishPort=127.0.0.1:18640:8080
 Environment=PROXY_SECRET=${PROXY_SECRET}
-# the house's plan; read only, the app writes nothing
+# the house's plan (read only by the app) and, beside it, the furniture an admin placed by hand (platz.json, the
+# only file the app writes)
 Environment=RUNDGANG_HAUS=/data/haus.json
-Volume=${DATA_DIR}/rundgang:/data:ro,z
+Environment=RUNDGANG_PLATZ=/data/platz.json
+Volume=${DATA_DIR}/rundgang:/data:z
 # Homes' own port (never through Caddy) and the Rundgang's key there: devices, furniture, photos, switching
 Environment=HOMES_URL=${HOMES_URL}
 Environment=HOMES_TOKEN=${HOMES_TOKEN}

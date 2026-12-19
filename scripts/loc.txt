@@ -16,4 +16,10 @@
 #   swings and the walk between the doors on a grid kept free); the pass with the household model was measured
 #   no better and left out (owner 2026-12-19: „Die Platzierung im Raum ist noch sehr schlecht“; the cap: „Ja,
 #   anheben“ to what it needs + 1)
-4779 apps
+# 5,886: the Rundgang's furniture from Robert's map and an admin's hand, about 1,100 lines (karte.go: the robot's map
+#   Homes keeps, deebot-client's SVG read, metres to its pixels through the plan's grundriss and Homes' alignment;
+#   flecken.go: per room the blobs where the robot never gets, the wall's band, legs, L, long, rectangle, matched to the
+#   recognised things by kind, size and the rules' guess, „Unbekanntes Möbelstück“; eigen.go: an admin's places, kept in
+#   platz.json, applied first; platzer.go: the order admin > map > rules) (owner 2026-12-19, his yes to „Real footprints
+#   from Robert's map“ and „Admins drag furniture“; the cap: „Ja, anheben“ to what it needs + 1)
+5886 apps

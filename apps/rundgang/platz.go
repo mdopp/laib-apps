@@ -22,9 +22,10 @@ import (
 type pt = [2]float64
 
 type planGeschoss struct {
-	ID     string  `json:"id"`
-	Hoehe  float64 `json:"hoehe_m"`
-	Waende []struct {
+	ID        string           `json:"id"`
+	Grundriss *grundrissPunkte `json:"grundriss"`
+	Hoehe     float64          `json:"hoehe_m"`
+	Waende    []struct {
 		ID    string  `json:"id"`
 		A     pt      `json:"a"`
 		B     pt      `json:"b"`

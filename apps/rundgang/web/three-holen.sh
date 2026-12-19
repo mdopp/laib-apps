@@ -11,7 +11,7 @@ trap 'rm -rf "$tmp"' EXIT
 (cd "$tmp" && npm init -y >/dev/null && npm install --silent --no-audit --no-fund "three@$THREE" "esbuild@$ESBUILD")
 cat >"$tmp/eingang.js" <<'JS'
 export { Scene, PerspectiveCamera, WebGLRenderer, Color, HemisphereLight, DirectionalLight, Group, Mesh,
-  BoxGeometry, ShapeGeometry, Shape, MeshLambertMaterial, MeshBasicMaterial, Sprite, SpriteMaterial,
+  BoxGeometry, ShapeGeometry, ExtrudeGeometry, Shape, MeshLambertMaterial, MeshBasicMaterial, Sprite, SpriteMaterial,
   CanvasTexture, DoubleSide, SRGBColorSpace, NeutralToneMapping, Vector2, EdgesGeometry, LineSegments,
   LineBasicMaterial, Raycaster, Vector3, CylinderGeometry, SphereGeometry, TorusGeometry, PlaneGeometry, TextureLoader,
   AdditiveBlending } from 'three';

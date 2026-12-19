@@ -352,3 +352,118 @@ test('ablauf:A-32 without Homes the walk goes on and says so; back, the devices 
   expect(ereignisse('homes').at(-1)).toMatchObject({ erreichbar: true });
   fehler = fehler.filter((f) => !/Failed to load resource: .* 503/.test(f)); // Homes away, on purpose
 });
+
+test('ablauf:A-36 ablauf:A-37 where Robert never gets stands the furniture, an L sofa as an L, a block nobody named neutral', async ({ page }, info) => {
+  await geladen(page);
+  const g = ereignisse('geraete').at(-1);
+  expect(g.ausKarte).toBeGreaterThanOrEqual(5); // sofa, cupboard, coffee table, dining table, the unknown block
+  const liste = await page.evaluate(() => window.rundgangDinge.liste);
+  const sofa = liste.find((m) => m.name === 'Ecksofa');
+  expect(sofa).toMatchObject({ ausKarte: true });
+  expect(sofa.umriss).toHaveLength(6);
+  expect(sofa.x).toBeCloseTo(1.2, 1);
+  expect(sofa.y).toBeCloseTo(2.3, 1);
+  const unbekannt = liste.filter((m) => m.name === 'Unbekanntes Möbelstück');
+  expect(unbekannt).toHaveLength(1);
+  expect(unbekannt[0].ziehbar).toBe(false);
+  expect(liste.find((m) => m.name === 'Esstisch')).toMatchObject({ ausKarte: true });
+  await setze(page, { x: 3.4, y: 1.0, blick: 300, neigung: -0.35 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath('wohnzimmer-aus-karte.png') });
+});
+
+test('ablauf:A-39 only an admin sees „Möbel stellen“ and may save a place', async ({ page }) => {
+  await geladen(page);
+  await page.waitForTimeout(700);
+  await expect(page.locator('#stellen')).toBeHidden();
+  expect(await page.evaluate(() => window.rundgangDinge.darfStellen)).toBe(false);
+  const r = await page.evaluate(async () => {
+    const a = await fetch('platz', { method: 'POST', body: JSON.stringify({ etage: 'erdgeschoss', raum: 'wohnzimmer', ding: 'Ecksofa', x: 3, y: 2, w: 0 }) });
+    return { code: a.status, satz: (await a.json()).satz };
+  });
+  expect(r).toEqual({ code: 403, satz: 'Möbel verschieben dürfen nur Admins.' });
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 403/.test(f)); // the refusal, on purpose
+});
+
+test('ablauf:A-38 ablauf:A-39 an admin drags the sofa and turns the cupboard on the phone; it stays; „Zurücksetzen“ gives it back', async ({ page }, info) => {
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
+  await page.reload();
+  await geladen(page);
+  await expect(page.locator('#stellen')).toBeVisible({ timeout: 5000 });
+  await page.locator('#stellen').click();
+  await expect(page.locator('#draufsicht')).toBeVisible();
+  await expect(page.locator('#draufsicht h2')).toHaveText('Möbel stellen · Erdgeschoss');
+  await expect(page.locator('#draufsicht [data-hinweis]')).toBeHidden(); // the Erdgeschoss lies on Robert's map
+  const wo = (name) => page.evaluate((n) => window.rundgangDraufsicht.bildschirm(n), name);
+  const vorher = (await page.evaluate(() => window.rundgangDraufsicht.liste)).find((m) => m.name === 'Ecksofa');
+  // drag the sofa a metre to the right, with a finger's small steps
+  const s = await wo('Ecksofa');
+  await page.mouse.move(s.mitte.x, s.mitte.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(s.mitte.x + (s.mPx * i) / 10, s.mitte.y);
+  await page.screenshot({ path: info.outputPath('draufsicht-ziehen.png') });
+  await page.mouse.up();
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Speichert …', { timeout: 2000 }).catch(() => {}); // may be over already
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Gespeichert', { timeout: 10_000 });
+  expect(ereignisse('stellen').at(-1)).toMatchObject({ ding: 'Ecksofa' });
+  expect(ereignisse('gespeichert').at(-1)).toMatchObject({ ding: 'Ecksofa' });
+  let sofa = (await page.evaluate(() => window.rundgangDinge.liste)).find((m) => m.name === 'Ecksofa');
+  expect(sofa.vonHand).toBe(true);
+  expect(sofa.x).toBeCloseTo(vorher.x + 1, 1);
+  await expect(page.locator('#draufsicht [data-zurueck]')).toBeVisible();
+  // turn the cupboard a quarter at its handle
+  const regalVorher = (await page.evaluate(() => window.rundgangDraufsicht.liste)).find((m) => m.name === 'Regal');
+  let r = await wo('Regal');
+  await page.mouse.click(r.mitte.x, r.mitte.y);
+  await expect(page.locator('#draufsicht [role=status]')).toContainText('Regal: ziehen');
+  r = await wo('Regal');
+  const rad = Math.hypot(r.griff.x - r.mitte.x, r.griff.y - r.mitte.y);
+  await page.mouse.move(r.griff.x, r.griff.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 8; i++) {
+    const a = Math.atan2(r.griff.y - r.mitte.y, r.griff.x - r.mitte.x) - (i / 8) * (Math.PI / 2);
+    await page.mouse.move(r.mitte.x + Math.cos(a) * rad, r.mitte.y + Math.sin(a) * rad);
+  }
+  await page.mouse.up();
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Gespeichert', { timeout: 10_000 });
+  const regal = (await page.evaluate(() => window.rundgangDinge.liste)).find((m) => m.name === 'Regal');
+  expect(regal.vonHand).toBe(true);
+  expect(Math.abs(Math.cos(regal.w - regalVorher.w))).toBeLessThan(0.2); // a quarter turned
+  await page.screenshot({ path: info.outputPath('draufsicht-gestellt.png') });
+  // a save that fails says why, in words
+  await page.route('**/platz', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ satz: 'Der Platz ließ sich nicht speichern: der Rundgang darf auf der Box noch nichts ablegen. Sag es dem, der die Box betreut.' }) }));
+  r = await wo('Regal');
+  await page.mouse.move(r.mitte.x, r.mitte.y);
+  await page.mouse.down();
+  await page.mouse.move(r.mitte.x - r.mPx * 0.3, r.mitte.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.locator('#draufsicht [role=status]')).toContainText('ließ sich nicht speichern', { timeout: 10_000 });
+  await expect(page.locator('#draufsicht [role=status]')).toHaveAttribute('data-art', 'fehler');
+  await page.unroute('**/platz');
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 503/.test(f)); // the failure, on purpose
+  // it stays: after a reload the sofa is where the admin put it, in the walk too
+  await page.reload();
+  await geladen(page);
+  await expect.poll(async () => (await page.evaluate(() => window.rundgangDinge.liste)).find((m) => m.name === 'Ecksofa')?.vonHand).toBe(true);
+  sofa = (await page.evaluate(() => window.rundgangDinge.liste)).find((m) => m.name === 'Ecksofa');
+  expect(sofa.x).toBeCloseTo(vorher.x + 1, 1);
+  // „Zurücksetzen“: back to Robert's map
+  await page.locator('#stellen').click();
+  const s2 = await wo('Ecksofa');
+  await page.mouse.click(s2.mitte.x, s2.mitte.y);
+  await page.locator('#draufsicht [data-zurueck]').click();
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Zurückgesetzt', { timeout: 10_000 });
+  sofa = (await page.evaluate(() => window.rundgangDinge.liste)).find((m) => m.name === 'Ecksofa');
+  expect(sofa).toMatchObject({ vonHand: false, ausKarte: true });
+  expect(sofa.x).toBeCloseTo(vorher.x, 1);
+  // the Keller lies on no map: the hint says what to do
+  await page.locator('#draufsicht [data-fertig]').click();
+  await expect(page.locator('#draufsicht')).toBeHidden();
+  await page.evaluate(() => window.rundgang.wechsle('keller'));
+  await page.locator('#stellen').click();
+  await expect(page.locator('#draufsicht [data-hinweis]')).toHaveText('Lege den Grundriss in der Hauskarte auf Roberts Karte, dann stehen die Möbel genauer.');
+  await page.screenshot({ path: info.outputPath('draufsicht-keller.png') });
+  await page.locator('#draufsicht [data-fertig]').click();
+  // reset the cupboard for the next run
+  await page.evaluate(() => fetch('platz', { method: 'POST', body: JSON.stringify({ etage: 'erdgeschoss', raum: 'wohnzimmer', ding: 'Regal', zuruecksetzen: true }) }));
+});
