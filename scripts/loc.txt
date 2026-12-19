@@ -33,4 +33,10 @@
 #   know added); the glTF file is page script, not counted (owner 2026-12-19: the recognised furniture „massiv falsch
 #   und falsch positioniert“, his yes to furnishing the rooms from his photos and to growing the Rundgang; the cap:
 #   what it needs + 1)
-6179 apps
+# 6,932: Robert's map laid on the house directly, about 750 lines (roboterkarte.go: haus.json's or roboterkarte.json's
+#   three tie points, the floor's map from Homes by its id, a map drawn anew not used and said, the admin's layer and its
+#   picture; ausrichten.go: the search for turn, mirror, scale and shift that lays Robert's floor into the rooms, its
+#   picture, „Übernehmen“; karte.go's metres → pixels as one affine map; platzer.go: the plan rooms Homes does not know
+#   get the blobs) (owner 2026-12-19: the plan photo of a double house is hard to align, „leg die Karte selbst aufs
+#   Haus“, his yes to growing the Rundgang; the cap: what it needs + 1)
+6932 apps

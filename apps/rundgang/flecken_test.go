@@ -215,7 +215,7 @@ func TestOhneKarteWieVorher(t *testing.T) {
 		{"kaputt", "demo/haus.json", `,"karte":` + string(hk), []byte("<svg/>"), "lesen", false},
 		{"Karte", "demo/haus.json", `,"karte":` + string(hk), svg, "", true},
 	} {
-		p := &platzer{haus: c.haus, karteHole: func(string) ([]byte, string, error) { return c.bild, "image/svg+xml", nil }}
+		p := &platzer{haus: c.haus, karteHole: func(string, string, string) ([]byte, string, error) { return c.bild, "image/svg+xml", nil }}
 		var out struct {
 			Etagen []struct {
 				KarteGrund string `json:"karte_grund"`

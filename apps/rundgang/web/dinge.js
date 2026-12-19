@@ -135,7 +135,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     return p;
   }
   const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {},
-    liste: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, ausKarte: 0 };
+    liste: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, robertsKarte: {}, ausKarte: 0 };
   const getroffen = []; // meshes a tap can hit: device and photo frames
   let gruppen = new Map(), bekannt = '';
 
@@ -187,6 +187,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     stand.gezeichnet = [];
     stand.darfStellen = !!antwort.darf_stellen;
     stand.kartenGrund = {};
+    stand.robertsKarte = {};
     let geschaetzt = 0, verbunden = 0;
     const regeln = {};
     for (const e of haus.etagen) {
@@ -197,6 +198,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       gruppen.set(e.id, gruppe);
       const rahmen = rahmenVon(e.roh.grundriss);
       stand.kartenGrund[e.id] = he.karte_grund || '';
+      stand.robertsKarte[e.id] = he.roberts_karte || null; // an admin's layer: the picture and its pixels → metres
       const vergeben = new Set(), zuRaum = new Map(), dinge = new Map(); // a device's id → the thing it is, placed
       const da = new Set(he.geraete.map((d) => d.id));
       e.raeume.forEach((r, i) => {
@@ -557,6 +559,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     get liste() { return stand.liste; },
     get darfStellen() { return stand.darfStellen; },
     get kartenGrund() { return stand.kartenGrund; },
+    get robertsKarte() { return stand.robertsKarte; },
     holen: neuHolen,
     get gezielt() { return gezielt; },
     // the labels to be seen now (one at most), and their words

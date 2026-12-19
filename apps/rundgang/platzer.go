@@ -3,6 +3,7 @@ package main
 import (
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"math"
@@ -21,8 +22,9 @@ import (
 // nearer; a big one nobody named is „Unbekanntes Möbelstück“), then the rules for the rest (platz.go, regeln.go).
 type platzer struct {
 	haus      string
+	ueber     string // roboterkarte.json: an admin's „Übernehmen“ over the plan's roboterkarte (ausrichten.go)
 	eigen     *eigene
-	karteHole func(etage string) ([]byte, string, error) // the floor's map picture from Homes; nil: none
+	karteHole func(etage, sauger, karte string) ([]byte, string, error) // a floor's map picture from Homes; nil: none
 	mu        sync.Mutex
 	fertig    map[string]platzErgebnis // change → result
 	karten    map[string]kartenStand   // floor → its map, read, by its time
@@ -59,51 +61,108 @@ const (
 	grundLesen      = "lesen"      // the map did not read
 )
 
-// setzen puts the places into Homes' answer (and each floor's `karte_grund`, and extra on top); anything it cannot
-// read stays as it came
+// setzen puts the places into Homes' answer (and each floor's `karte_grund`, for an admin its layer
+// `roberts_karte`, and extra on top); anything it cannot read stays as it came
 func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
-	hb, err := hausLesen(p.haus)
-	var plan struct {
-		Geschosse []planGeschoss `json:"geschosse"`
-	}
+	geschosse, hb, err := p.plan()
 	var a map[string]any
-	if err != nil || json.Unmarshal(hb, &plan) != nil || json.Unmarshal(antwort, &a) != nil {
+	if err != nil || json.Unmarshal(antwort, &a) != nil {
 		return antwort
 	}
 	eigen, err := p.eigen.lesen()
 	if err != nil {
 		log.Printf("rundgang: %s: %v (no admin's place applied)", p.eigen.pfad, err)
 	}
-	einrichtungErgaenzen(plan.Geschosse, a)
-	etagen, _ := a["etagen"].([]any)
-	var alle []stelle
 	karten := map[string]*kartenStand{}
+	for _, eg := range paare(geschosse, a) {
+		karten[eg.g.ID] = p.karteVon(eg.em, eg.g)
+	}
+	einrichtungErgaenzen(geschosse, a, func(id string) bool { return karten[id] != nil && karten[id].k != nil })
+	var alle []stelle
 	h := sha256.New()
 	h.Write(hb)
 	fmt.Fprintf(h, "%v\n", eigen)
+	for _, eg := range paare(geschosse, a) {
+		ks := karten[eg.g.ID]
+		if ks == nil {
+			ks = &kartenStand{} // a floor einrichtungErgaenzen added: Homes has no map for it
+			karten[eg.g.ID] = ks
+		}
+		fmt.Fprintf(h, "%s karte %s %v\n", eg.g.ID, ks.stand, ks.err)
+		rs, _ := eg.em["raeume"].([]any)
+		for _, x := range rs {
+			rm, _ := x.(map[string]any)
+			var hr homesRaum
+			if b, _ := json.Marshal(rm); json.Unmarshal(b, &hr) == nil {
+				alle = append(alle, stelle{eg.g, rm, hr, eg.g.ID + "/" + hr.ID})
+				fmt.Fprintf(h, "%s %v\n", eg.g.ID, hr)
+			}
+		}
+		eg.em["karte_grund"] = ks.grund()
+		if extra["darf_stellen"] == true {
+			eg.em["roberts_karte"] = ks.ebene(eg.g.ID)
+		}
+	}
+	p.stellenAlle(fmt.Sprintf("%x", h.Sum(nil)), alle, karten, eigen)
+	for k, v := range extra {
+		a[k] = v
+	}
+	b, err := json.Marshal(a)
+	if err != nil {
+		return antwort
+	}
+	return b
+}
+
+// plan: the plan's floors, each with roboterkarte.json's map over its own; the bytes both are made of
+func (p *platzer) plan() ([]planGeschoss, []byte, error) {
+	hb, err := hausLesen(p.haus)
+	var plan struct {
+		Geschosse []planGeschoss `json:"geschosse"`
+	}
+	if err == nil {
+		err = json.Unmarshal(hb, &plan)
+	}
+	if err != nil {
+		return nil, nil, err
+	}
+	ueber, ub, uerr := roboterkartenLesen(p.ueber)
+	if uerr != nil {
+		log.Printf("rundgang: %s: %v (the plan's own roboterkarte applies)", p.ueber, uerr)
+	}
+	for i, g := range plan.Geschosse {
+		if rk := ueber[g.ID]; rk != nil {
+			plan.Geschosse[i].Roboter = rk
+		}
+	}
+	return plan.Geschosse, append(hb, ub...), nil
+}
+
+// etagenPaar: one of Homes' floors and the plan's floor it is
+type etagenPaar struct {
+	em map[string]any
+	g  planGeschoss
+}
+
+// paare: Homes' floors, each with the plan's floor of its id or name
+func paare(geschosse []planGeschoss, a map[string]any) []etagenPaar {
+	etagen, _ := a["etagen"].([]any)
+	var out []etagenPaar
 	for _, e := range etagen {
 		em, _ := e.(map[string]any)
 		id, _ := em["id"].(string)
 		name, _ := em["name"].(string)
-		for _, g := range plan.Geschosse {
-			if g.ID != id && strings.ReplaceAll(norm(g.ID), " ", "") != strings.ReplaceAll(norm(name), " ", "") {
-				continue
+		for _, g := range geschosse {
+			if g.ID == id || strings.ReplaceAll(norm(g.ID), " ", "") == strings.ReplaceAll(norm(name), " ", "") {
+				out = append(out, etagenPaar{em, g})
 			}
-			karten[g.ID] = p.karteVon(id, em, g)
-			fmt.Fprintf(h, "%s karte %s %v\n", g.ID, karten[g.ID].stand, karten[g.ID].err)
-			rs, _ := em["raeume"].([]any)
-			for _, x := range rs {
-				rm, _ := x.(map[string]any)
-				var hr homesRaum
-				if b, _ := json.Marshal(rm); json.Unmarshal(b, &hr) == nil {
-					alle = append(alle, stelle{g, rm, hr, g.ID + "/" + hr.ID})
-					fmt.Fprintf(h, "%s %v\n", g.ID, hr)
-				}
-			}
-			em["karte_grund"] = karten[g.ID].grund()
 		}
 	}
-	schluessel := fmt.Sprintf("%x", h.Sum(nil))
+	return out
+}
+
+// stellenAlle places every room's things once per change (schluessel) and puts them into the answer
+func (p *platzer) stellenAlle(schluessel string, alle []stelle, karten map[string]*kartenStand, eigen map[string]map[string]eigenPlatz) {
 	p.mu.Lock()
 	fertig, ok := p.fertig[schluessel]
 	p.mu.Unlock()
@@ -126,20 +185,16 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 			s.roh["moebel"] = ms
 		}
 	}
-	for k, v := range extra {
-		a[k] = v
-	}
-	b, err := json.Marshal(a)
-	if err != nil {
-		return antwort
-	}
-	return b
 }
 
 func (ks *kartenStand) grund() string {
 	switch {
 	case ks.k != nil:
 		return ""
+	case errors.Is(ks.err, errNeuGezeichnet):
+		return grundNeu
+	case errors.Is(ks.err, errKarteFehlt):
+		return grundFehlt
 	case ks.err == nil:
 		return grundAusrichten
 	case ks.err == errKeinGrundriss:
@@ -148,30 +203,91 @@ func (ks *kartenStand) grund() string {
 	return grundLesen
 }
 
-// karteVon is floor id's map, read once per its time (Homes' `karte.stand`); none where Homes has none
-func (p *platzer) karteVon(id string, em map[string]any, g planGeschoss) *kartenStand {
-	var hk homesKarte
-	if b, _ := json.Marshal(em["karte"]); em["karte"] == nil || json.Unmarshal(b, &hk) != nil || p.karteHole == nil {
+// karteVon is floor g's map: laid by its roboterkarte where it has one, else through Homes' alignment of the plan
+// photo; read once per its time; none where Homes has none
+func (p *platzer) karteVon(em map[string]any, g planGeschoss) *kartenStand {
+	if p.karteHole == nil {
 		return &kartenStand{}
 	}
-	p.mu.Lock()
-	ks, da := p.karten[id]
-	p.mu.Unlock()
-	if da && ks.stand == hk.Stand {
-		return &ks
+	if g.Roboter != nil {
+		return p.karteNachPlan(em, g)
 	}
-	ks = kartenStand{stand: hk.Stand}
+	var hk homesKarte
+	if b, _ := json.Marshal(em["karte"]); em["karte"] == nil || json.Unmarshal(b, &hk) != nil {
+		return &kartenStand{}
+	}
 	breite := 0.0
 	if gp, _ := em["grundriss_px"].([]any); len(gp) == 2 {
 		breite, _ = gp[0].(float64)
 	}
-	if g.Grundriss == nil {
-		ks.err = errKeinGrundriss
-	} else if bild, typ, err := p.karteHole(id); err != nil {
-		ks.err = fmt.Errorf("Homes gab die Karte nicht: %w", err)
-		return &ks // asked again next time
-	} else {
-		ks.k, ks.err = karteLesen(bild, typ, hk, g.Grundriss, breite)
+	return p.gelesen(g.ID, "ausrichtung "+hk.Stand, func() (*karte, error) {
+		if g.Grundriss == nil {
+			return nil, errKeinGrundriss
+		}
+		bild, typ, err := p.karteHole(g.ID, "", "")
+		if err != nil {
+			return nil, fmt.Errorf("Homes gab die Karte nicht: %w", err)
+		}
+		k, err := karteLesen(bild, typ, hk, g.Grundriss, breite)
+		if k != nil {
+			k.stand = hk.Stand
+		}
+		return k, err
+	})
+}
+
+// karteNachPlan: the floor's map as its roboterkarte names it, when Homes serves that one (another id of the same
+// robot on the floor: drawn anew)
+func (p *platzer) karteNachPlan(em map[string]any, g planGeschoss) *kartenStand {
+	rk := g.Roboter
+	var hbs []homesBild
+	if b, _ := json.Marshal(em["roboterkarten"]); json.Unmarshal(b, &hbs) != nil {
+		hbs = nil
+	}
+	var hb *homesBild
+	andere := false
+	for i := range hbs {
+		if rk.ist(hbs[i]) {
+			hb = &hbs[i]
+		}
+		andere = andere || hbs[i].Sauger == rk.Sauger
+	}
+	switch {
+	case hb == nil && andere:
+		return &kartenStand{err: fmt.Errorf("%w (%s nennt die Karte %s nicht mehr)", errNeuGezeichnet, rk.Sauger, rk.Karte)}
+	case hb == nil:
+		return &kartenStand{err: errKarteFehlt}
+	}
+	fit, _ := json.Marshal(rk)
+	return p.gelesen(g.ID, "passpunkte "+hb.Karte+" "+hb.Stand+" "+string(fit), func() (*karte, error) {
+		bild, typ, err := p.karteHole(g.ID, hb.Sauger, hb.Karte)
+		if err != nil {
+			return nil, fmt.Errorf("Homes gab die Karte nicht: %w", err)
+		}
+		k, err := karteNachPasspunkten(bild, typ, rk)
+		if k != nil {
+			k.stand = hb.Stand
+			t, d := bewerten(k, g)
+			zeile(map[string]any{"ereignis": "karte", "etage": g.ID, "quelle": k.quelle, "karte": hb.Karte, "stand": hb.Stand,
+				"treffer": rund(t), "abdeckung": rund(d), "m_pro_px": rund(k.pixelM)})
+		}
+		return k, err
+	})
+}
+
+// gelesen: floor id's map read by lesen, once per schluessel (the picture's time and how it is laid); a picture
+// Homes did not give is asked for again next time
+func (p *platzer) gelesen(id, schluessel string, lesen func() (*karte, error)) *kartenStand {
+	p.mu.Lock()
+	ks, da := p.karten[id]
+	p.mu.Unlock()
+	if da && ks.stand == schluessel {
+		return &ks
+	}
+	ks = kartenStand{stand: schluessel}
+	ks.k, ks.err = lesen()
+	if ks.err != nil && strings.HasPrefix(ks.err.Error(), "Homes gab") {
+		return &ks
 	}
 	p.mu.Lock()
 	if p.karten == nil {

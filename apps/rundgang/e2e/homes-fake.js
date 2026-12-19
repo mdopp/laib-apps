@@ -9,6 +9,8 @@ const path = require('path');
 const KARTE = fs.readFileSync(path.join(__dirname, 'karte-erdgeschoss.svg'));
 // Homes' alignment of the Erdgeschoss' plan (800 × 800 px) on that map (160 × 150 px, turned a quarter)
 const AUSRICHTUNG = { typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z', s: 1.0, w: Math.PI / 2, x: 150 / 160, y: 0, seite: 150 / 160 };
+// the same map as one of the floor's maps Homes keeps (for the top view's „Vorschlag suchen“)
+const ROBOTERKARTE = { sauger: 'vacuum.robert', karte: '4547', name: 'EG', typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z', bild_px: [160, 150] };
 
 const port = Number(process.env.PORT || 18642), token = process.env.TOKEN || 'e2e-homes';
 const JPEG = Buffer.from('/9j/2wCEAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk8BDg4OExETJhUVJk81LTVPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT//AABEIABgAIAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/ALipUipUipUqpWjmY05kSpUqpUipUipWbmd1OZGqVIqULUi1m2ePTbFVKkVKFqRazbO6m2f/2Q==', 'base64');
@@ -33,7 +35,7 @@ function haus() {
   const raum = (id, name, fotos, moebel) => ({ id, name, fotos, moebel });
   return { stand: new Date().toISOString(), etagen: [
     { id: 'keller', name: 'Keller', geraete: alle.filter((d) => d.raum === 'kellerflur'), raeume: [raum('kellerflur', 'Kellerflur', [], [])] },
-    { id: 'erdgeschoss', name: 'Erdgeschoss', grundriss_px: [800, 800], karte: AUSRICHTUNG, geraete: alle.filter((d) => ['wohnzimmer', 'kueche'].includes(d.raum)), raeume: [
+    { id: 'erdgeschoss', name: 'Erdgeschoss', grundriss_px: [800, 800], karte: AUSRICHTUNG, roboterkarten: [ROBOTERKARTE], geraete: alle.filter((d) => ['wohnzimmer', 'kueche'].includes(d.raum)), raeume: [
       raum('wohnzimmer', 'Wohnzimmer', ['20261219-120000-abcdef'], [
         { name: 'Ecksofa', art: 'sofa', breite_m: 2.4, tiefe_m: 1.8, hoehe_m: 0.85, wo: 'hinten an der Wand' },
         { name: 'Couchtisch', art: 'tisch', breite_m: 1.0, tiefe_m: 0.6, hoehe_m: 0.45, wo: 'vor dem Sofa' },
