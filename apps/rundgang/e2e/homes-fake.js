@@ -39,12 +39,17 @@ function haus() {
         { name: 'Regal', art: 'regal', breite_m: 0.9, tiefe_m: 0.35, hoehe_m: 1.8, vermutet: true, wo: 'rechts im Hintergrund' },
         { name: 'Bild', art: 'ding', breite_m: 0.8, tiefe_m: 0.03, hoehe_m: 0.6, wo: 'über dem Sofa' },
         { name: 'Fernseher', art: 'fernseher', breite_m: 1.2, tiefe_m: 0.1, hoehe_m: 0.7, geraet: 'media_player.tv' },
+        { name: 'TV/Media-Unit', art: 'ding', breite_m: 1.2, tiefe_m: 0.5, hoehe_m: 1.5, vermutet: true, wo: 'rechts an der Wand' }, // one model's guess
+        { name: 'Wanddekoration', art: 'ding', breite_m: 0.5, tiefe_m: 0.5, hoehe_m: 0.5, vermutet: true, wo: 'über dem Sofa' },
       ]),
       raum('kueche', 'Küche', [], [{ name: 'Esstisch', art: 'tisch', breite_m: 1.4, tiefe_m: 0.8, hoehe_m: 0.75 },
         { name: 'Stühle', art: 'stuhl', breite_m: 0.45, tiefe_m: 0.45, hoehe_m: 0.9, wo: 'um den Tisch herum' },
         { name: 'Hängeleuchte über dem Esstisch', art: 'lampe', breite_m: 0.4, tiefe_m: 0.4, hoehe_m: 1.6, geraet: 'light.kueche' }]), // Homes linked it (erkennen.Verbinden)
     ] },
-    { id: '1_og', name: '1 OG', geraete: [], raeume: [] },
+    { id: '1_og', name: '1 OG', geraete: [], raeume: [ // no map here: the rules place, a group stands as often as its name says
+      raum('schlafen', 'Schlafen', [], [{ name: 'Esszimmertisch', art: 'tisch', breite_m: 1.4, tiefe_m: 0.8, hoehe_m: 0.75, wo: 'Mitte' },
+        { name: 'Esszimmerstühle (4 Stück)', art: 'ding', breite_m: 0.45, tiefe_m: 0.45, hoehe_m: 0.9, wo: 'um den Esszimmertisch herum' }]),
+    ] },
   ] };
 }
 

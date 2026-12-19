@@ -25,6 +25,8 @@ type moebel struct {
 	AusKarte bool    `json:"aus_karte,omitempty"` // its footprint is Robert's (flecken.go)
 	VonHand  bool    `json:"von_hand,omitempty"`  // an admin put it there (eigen.go)
 	Umriss   []pt    `json:"umriss,omitempty"`    // an L's outline from the map, metres
+	Form     string  `json:"form,omitempty"`      // the shape the page builds (auswahl.go)
+	Anzahl   int     `json:"anzahl,omitempty"`    // how many its name says, 0 for none
 }
 
 // fest is a place decided before the rules: an admin's, or a footprint on Robert's map
@@ -255,6 +257,9 @@ func (r *raum) stellen(name string, ms []moebel, fs map[int]fest) ([]moebel, []e
 	var out []moebel
 	for _, g := range r.gestellt {
 		m := g.m
+		if !g.m.VonHand && !g.m.AusKarte && g.n[1]*math.Cos(g.r.w)-g.n[0]*math.Sin(g.r.w) < 0 { // its front, (-sin w, cos w), where it faces; an admin's or the map's w as it is
+			g.r.w += math.Pi
+		}
 		m.X, m.Y, m.W, m.Breite, m.Tiefe, m.Hoehe, m.Ab = rund(g.r.c[0]), rund(g.r.c[1]), rund(g.r.w), rund(g.r.b), rund(g.r.t), rund(g.h), rund(g.ab)
 		out = append(out, m)
 	}
@@ -752,10 +757,16 @@ func (r *raum) relativ(a *auftrag, rel string, refs []int) []gestellt {
 func (r *raum) umHerum(a *auftrag, g *gestellt) []gestellt {
 	u := pt{math.Cos(g.r.w), math.Sin(g.r.w)}
 	n := pt{-u[1], u[0]}
-	k := int(clamp(math.Floor(g.r.b/0.65), 1, 4))
+	k, soll := int(clamp(math.Floor(g.r.b/0.65), 1, 4)), a.m.Anzahl
+	if soll > 0 {
+		k = min(k, (soll+1)/2)
+	}
 	var gs []gestellt
 	for _, seite := range []float64{1, -1} {
 		for i := range k {
+			if soll > 0 && len(gs) == soll {
+				break
+			}
 			c := add(add(g.r.c, u, (float64(i)+0.5)*g.r.b/float64(k)-g.r.b/2), n, seite*(g.r.t/2+a.t/2+0.02))
 			x := rechteck{c: c, w: g.r.w, b: a.b, t: a.t}
 			if r.frei(x, 0, a.h, a.art) {
