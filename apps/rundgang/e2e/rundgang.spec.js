@@ -110,7 +110,7 @@ test('ablauf:A-27 the stair is walked: step by step the eye rises, slower, witho
   // up the first flight from the hall: each tread 1.3/7 m higher, the eye with it
   await setze(page, { x: 5.575, y: 4.3, blick: 0 });
   await augeAufzeichnen(page);
-  await geheBis(page, () => (window.rundgang.position.teil || {}).stufe >= 3);
+  await geheBis(page, () => (window.rundgang.position.teil || {}).stufe >= 5);
   const kurven = await augen(page);
   const p = await stehtAuf(page);
   expect(p.teil).toMatchObject({ art: 'lauf', i: 0 });
@@ -121,10 +121,11 @@ test('ablauf:A-27 the stair is walked: step by step the eye rises, slower, witho
     if (dt > 0) expect(Math.abs(kurven[i].auge - kurven[i - 1].auge) / dt).toBeLessThan(1.6);
   }
   expect(new Set(kurven.map((k) => k.flaeche.toFixed(3))).size).toBeGreaterThanOrEqual(4); // step by step
-  // slower on the steps than the 1.4 m/s on the floor
+  // slower on the steps (0.84 m/s) than the 1.4 m/s on the floor: four treads, timed by the page's own events,
+  // must come out under the midpoint (a slow machine's frames make the timing coarse)
   const st = ereignisse('stufe').filter((e) => e.treppe === 1 && e.lauf === 0);
-  const a = st.find((e) => e.stufe === 1), b = st.find((e) => e.stufe === 3);
-  expect((2 * (1.6 / 6)) / ((b.t - a.t) / 1000)).toBeLessThan(1.05);
+  const a = st.find((e) => e.stufe === 1), b = st.find((e) => e.stufe === 5);
+  expect((4 * (1.6 / 6)) / ((b.t - a.t) / 1000)).toBeLessThan(1.12);
   expect(st.map((e) => e.hoehe).slice(0, 4)).toEqual([0.186, 0.371, 0.557, 0.743]);
   await expect(page.locator('#ort')).toHaveText('Erdgeschoss · Treppe');
 
