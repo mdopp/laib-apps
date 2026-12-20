@@ -408,7 +408,7 @@ async function geladen(page) {
 test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in their rooms', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
-  expect(g).toMatchObject({ geraete: 12, fotos: 1, ohneRaum: 0 });
+  expect(g).toMatchObject({ geraete: 19, fotos: 1, ohneRaum: 0 });
   expect(g.moebel).toBeGreaterThanOrEqual(4);
   // placed on Homes' plan, the plan picture laid on the house by haus.json's two points: exact
   const lampe = await geraet(page, 'light.stehlampe');
@@ -506,7 +506,7 @@ test('ablauf:A-31 looking at a lamp and tapping switches it; it glows; an error 
 test('ablauf:A-33 a lamp Homes linked to the photos hangs over the table it names; a TV on its wall', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
-  expect(g).toMatchObject({ geraete: 12, verbunden: 3 }); // the Bad's lamp hangs where the plan furnishes it
+  expect(g).toMatchObject({ geraete: 19, verbunden: 9 }); // the Bad's lamp hangs where the plan furnishes it
   const orte = await page.evaluate(() => window.rundgangDinge.orte);
   expect(orte['Esstisch']).toBeTruthy();
   expect(orte['Hängeleuchte über dem Esstisch']).toBeUndefined(); // not a block of its own as well
@@ -748,9 +748,12 @@ test('ablauf:A-42 a room the plan furnishes shows exactly its things, in their p
   await page.waitForFunction(() => window.rundgangDinge.moebelListe.some((m) => m.raum === 'bad'), null, { timeout: 15_000 });
   const liste = await page.evaluate(() => window.rundgangDinge.moebelListe);
   const bad = liste.filter((m) => m.raum === 'bad'), soll = einrichtung('1_og', 'bad');
-  // the lamp over the Badewanne is the device light.bad: drawn once, as the device
-  expect(bad.length).toBe(soll.length - 1);
-  for (const s of soll.filter((x) => !(x.form === 'haenge' && x.x === 1.0))) {
+  // the lamp over the Badewanne is the device light.bad, the things the plan names a device for are theirs: drawn once,
+  // as the device (A-55)
+  const geraete = soll.filter((x) => x.geraet || (x.form === 'haenge' && x.x === 1.0));
+  expect(geraete).toHaveLength(8);
+  expect(bad.length).toBe(soll.length - geraete.length);
+  for (const s of soll.filter((x) => !geraete.includes(x))) {
     const m = bad.find((b) => b.name === s.name && Math.abs(b.x - s.x) < 0.001 && Math.abs(b.y - s.y) < 0.001);
     expect(m, s.name).toBeTruthy();
     expect(m).toMatchObject({ form: s.form, wort: s.name, einrichtung: true, vermutet: false, farbe: s.farbe || null });
@@ -766,7 +769,7 @@ test('ablauf:A-42 a room the plan furnishes shows exactly its things, in their p
   expect(lampe.hoehe).toBeCloseTo(2.8 + 1.7 + 0.1, 2); // at its own height above the Bad's floor
   const radio = await geraet(page, 'media_player.bad'); // its thing has no form in the einrichtung: on its own
   expect(radio.moebel).toBeFalsy();
-  expect(liste.filter((m) => m.raum === 'vorrat').map((m) => m.name)).toEqual(['Vorratsregal', 'Gefriertruhe']); // a room Homes does not know
+  expect(liste.filter((m) => m.raum === 'vorrat').map((m) => m.name)).toEqual(['Vorratsregal', 'Gefriertruhe', 'Waschmaschine']); // a room Homes does not know
   // the Waschtisch wears its own blue: look at it and read the pixel in the middle
   await setze(page, { etage: '1_og', x: 1.9, y: 5.7, blick: 270, neigung: -0.25 });
   await page.waitForTimeout(800);
@@ -936,7 +939,7 @@ test('ablauf:A-51 an admin finds the TV and a lamp in the list, taps one, it is 
   const sicht = () => page.evaluate(() => ({ symbole: window.rundgangDraufsicht.symbole, etiketten: window.rundgangDraufsicht.etiketten, geraete: window.rundgangDraufsicht.geraete }));
   let s = await sicht();
   // every device of the Erdgeschoss has its symbol (the four without a place in the Wohnzimmer too), none on another
-  expect(s.symbole.map((x) => x.id).sort()).toEqual(['cover.wohnzimmer', 'light.kueche', 'light.leselampe', 'light.regal', 'light.stehlampe', 'light.wandlicht',
+  expect(s.symbole.map((x) => x.id).sort()).toEqual(['cover.kuechenjalousie', 'cover.wohnzimmer', 'light.kueche', 'light.leselampe', 'light.regal', 'light.stehlampe', 'light.wandlicht',
     'media_player.radio', 'media_player.soundbar', 'media_player.tv']);
   for (const [i, a] of s.symbole.entries()) for (const b of s.symbole.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.id} ${b.id}`).toBeGreaterThanOrEqual(2 * a.r);
   // the labels: some, none over another, none over a symbol but its own
@@ -949,7 +952,7 @@ test('ablauf:A-51 an admin finds the TV and a lamp in the list, taps one, it is 
   // the list: by room, „noch ohne Platz“ said
   await page.locator('#draufsicht [data-geraete]').click();
   await expect(page.locator('#draufsicht [data-geraete-feld]')).toBeVisible();
-  await expect(page.locator('#draufsicht [data-geraete-liste] p')).toHaveText('9 Geräte, 5 noch ohne Platz');
+  await expect(page.locator('#draufsicht [data-geraete-liste] p')).toHaveText('10 Geräte, 5 noch ohne Platz');
   await expect(page.locator('#draufsicht [data-geraete-liste] h3')).toHaveText(['Küche', 'Wohnzimmer']);
   // „TV“: the players, the TV first; no lamp
   await page.locator('#draufsicht [data-suche]').fill('TV');
@@ -1023,4 +1026,88 @@ test('ablauf:A-52 the stove is a slim stove with its fire and its flue, found in
   await setze(page, { x: ofen.x + 0.9, y: ofen.y + 1.5, blick: (Math.atan2(-0.9, -1.5) * 180) / Math.PI, neigung: -0.12 });
   await page.waitForTimeout(800);
   await page.screenshot({ path: info.outputPath('kaminofen.png') });
+});
+
+// ---- the plan's things that are devices (owner 2026-12-20: „auf den Fotos siehst du doch auch Lampen und Spots“) ----
+test('ablauf:A-55 spots in the ceiling, a pendant, a floor uplighter, a strip and a washing machine of the plan are their devices; a sensor says what it sees', async ({ page }, info) => {
+  await geladen(page);
+  await page.waitForFunction(() => window.rundgangDinge.geraete.some((d) => d.id === 'light.badspots'), null, { timeout: 15_000 });
+  const alle = async () => Object.fromEntries((await page.evaluate(() => window.rundgangDinge.geraete)).map((d) => [d.id, d]));
+  let g = await alle();
+  // three spots on one dimmer: one device, three lit things, flush in the Bad's ceiling (4.9 m), each a cone of light
+  expect(g['light.badspots']).toMatchObject({ form: 'spot', teile: 3, kegel: true, an: true, geschaetzt: false });
+  expect(g['light.badspots'].hoehe).toBeCloseTo(4.9 - 0.008, 2);
+  expect(g['light.badspots'].lichter).toEqual(['#ffd6aa', '#ffd6aa', '#ffd6aa']); // its live colour on each
+  // the pendant the plan names for its own lamp hangs where the plan says, the uplighter washes its wall in its colour
+  expect(g['light.bad_haenge']).toMatchObject({ form: 'haenge', moebel: 'Hängeleuchte', teile: 1 });
+  expect([g['light.bad_haenge'].x, g['light.bad_haenge'].y]).toEqual([1.5, 6.0]);
+  expect(g['light.fluter']).toMatchObject({ form: 'fluter', wand: true, lichter: ['#783cff'] });
+  expect(g['light.fluter'].hoehe).toBeLessThan(2.8 + 0.5); // on the floor, not a standing lamp
+  // a strip on a plug: at its height under the mirror's top; a washing machine on a plug: drawn as itself, its light on it
+  expect(g['switch.spiegelleuchte']).toMatchObject({ form: 'leiste' });
+  expect(g['switch.spiegelleuchte'].hoehe).toBeCloseTo(2.8 + 2.05, 1);
+  expect(g['switch.waschmaschine']).toMatchObject({ form: 'anzeige', an: true });
+  const liste = await page.evaluate(() => window.rundgangDinge.moebelListe);
+  expect(liste.find((m) => m.name === 'Waschmaschine')).toMatchObject({ form: 'geraet', geraet: 'switch.waschmaschine' });
+  expect(liste.filter((m) => m.name === 'Deckenspot').map((m) => m.form)).toEqual(['spot']); // the one on no device: just a spot
+  // a tap switches the group: every spot goes dark together; the washing machine's plug goes off
+  await page.evaluate(() => window.rundgangDinge.schalten('light.badspots'));
+  await expect.poll(async () => (await alle())['light.badspots'].an).toBe(false);
+  g = await alle();
+  expect(new Set(g['light.badspots'].lichter).size).toBe(1);
+  expect(g['light.badspots'].lichter[0]).not.toBe('#ffd6aa');
+  await page.evaluate(() => window.rundgangDinge.schalten('switch.waschmaschine'));
+  await expect.poll(async () => (await alle())['switch.waschmaschine'].an).toBe(false);
+  // the sensor: small on its wall, a tap says what it sees and what it measures, never „schaltet“; its reading is no device
+  expect(g['binary_sensor.bad_bewegung']).toMatchObject({ form: 'sensor' });
+  expect(g['sensor.bad_temperatur']).toBeUndefined();
+  await page.evaluate(() => window.rundgangDinge.schalten('binary_sensor.bad_bewegung'));
+  await expect(page.locator('#hinweis span')).toHaveText('Bewegungsmelder Bad: Bewegung · 18,5 °C');
+  // look at the Bad: the spots, the uplighter's purple wall
+  await setze(page, { etage: '1_og', x: 1.2, y: 4.6, blick: 70, neigung: 0.15 });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: info.outputPath('bad-spots-fluter.png') });
+  // the top view: the spots as rings, the sensor as a dot, the devices' symbols at their things, none on another
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
+  await page.reload();
+  await geladen(page);
+  await page.evaluate(() => window.rundgang.wechsle('1_og'));
+  await page.locator('#stellen').click();
+  await page.waitForTimeout(700);
+  const s = await page.evaluate(() => window.rundgangDraufsicht.symbole);
+  expect(s.map((x) => x.id)).toEqual(expect.arrayContaining(['light.badspots', 'light.fluter', 'switch.spiegelleuchte', 'binary_sensor.bad_bewegung']));
+  for (const [i, a] of s.entries()) for (const b of s.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.id} ${b.id}`).toBeGreaterThanOrEqual(2 * a.r);
+  const spots = (await page.evaluate(() => window.rundgangDraufsicht.geraete)).find((d) => d.id === 'light.badspots');
+  expect(spots).toMatchObject({ amDing: true, ziehbar: false, x: 2.3, y: 4.6 });
+  await page.screenshot({ path: info.outputPath('bad-draufsicht.png') });
+});
+
+test('ablauf:A-56 a blind with no place stands over its room\'s window, shut or open as it is; a tap opens it', async ({ page }, info) => {
+  const wahl = await page.evaluate(async () => {
+    const { fensterWahl } = await import('./dinge.js');
+    const ks = [{ raum: 'wohnen', flaeche: 4 }, { raum: 'essen', flaeche: 1 }, { raum: 'küche', flaeche: 1.2 }];
+    return [fensterWahl('Esszimmerjalousien', ks), fensterWahl('Wohnzimmerjalousien', ks), fensterWahl('Küchenjalousien', ks), fensterWahl('Jalousie', ks),
+      fensterWahl('Jalousie', ks, new Set([0])), fensterWahl('Jalousie', [])];
+  });
+  expect(wahl).toEqual([1, 0, 2, 0, 2, -1]); // the name's side, else the biggest, a taken one last, none: none
+  await geladen(page);
+  const rollo = async () => (await page.evaluate(() => window.rundgangDinge.geraete)).find((d) => d.id === 'cover.kuechenjalousie');
+  await expect.poll(async () => (await rollo())?.fenster).toBe(true);
+  let r = await rollo();
+  // the Küche's biggest opening, its sliding glass door on the wall „hinten“ (x 1.5, y 7.1, 1.6 wide, 2.1 high), bigger than
+  // its window: on its inner face, shut
+  expect(r.x).toBeCloseTo(1.5, 2);
+  expect(r.y).toBeGreaterThan(6.85); expect(r.y).toBeLessThan(7.1);
+  expect(r).toMatchObject({ an: false, behang: 2.1 });
+  await setze(page, { x: 1.5, y: 4.6, blick: 0, neigung: 0 });
+  await page.waitForTimeout(700);
+  await page.screenshot({ path: info.outputPath('kueche-jalousie-zu.png') });
+  await page.evaluate(() => window.rundgangDinge.schalten('cover.kuechenjalousie'));
+  await expect.poll(async () => (await rollo()).an).toBe(true);
+  r = await rollo();
+  expect(r.behang).toBeCloseTo(0.1, 2); // drawn up into its box
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: info.outputPath('kueche-jalousie-offen.png') });
+  const liste = await page.evaluate(() => window.rundgangDinge.geraeteListe);
+  expect(liste.find((d) => d.id === 'cover.kuechenjalousie')).toMatchObject({ ohnePlatz: false, fenster: true });
 });

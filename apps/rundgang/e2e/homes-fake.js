@@ -28,11 +28,22 @@ function anfang() {
     'cover.wohnzimmer': { id: 'cover.wohnzimmer', name: 'Rollo', art: 'rollo', raum: 'wohnzimmer', an: true, schaltbar: true, plan_px: [150, 690] },
     'light.bad': { id: 'light.bad', name: 'Badlicht', art: 'licht', raum: 'bad', an: false, schaltbar: true, geschaetzt: true, moebel: 'Deckenleuchte über der Badewanne' },
     'media_player.bad': { id: 'media_player.bad', name: 'Badradio', art: 'lautsprecher', raum: 'bad', an: false, schaltbar: true, geschaetzt: true },
+    // things of the plan that are devices (demo/haus.json einrichtung `geraet`): a pendant, three spots on one dimmer, a
+    // colour uplighter, a mirror strip on a plug, a washing machine on a plug; a blind with no place of its own
+    'light.bad_haenge': { id: 'light.bad_haenge', name: 'Hängeleuchte am Fenster', art: 'licht', raum: 'bad', an: false, schaltbar: true },
+    'light.badspots': { id: 'light.badspots', name: 'Badspots', art: 'licht', raum: 'bad', an: true, farbe: [255, 214, 170], schaltbar: true },
+    'light.fluter': { id: 'light.fluter', name: 'Fluter', art: 'licht', raum: 'bad', an: true, farbe: [120, 60, 255], schaltbar: true },
+    'switch.spiegelleuchte': { id: 'switch.spiegelleuchte', name: 'Spiegelleuchte', art: 'schalter', raum: 'bad', an: false, schaltbar: true },
+    'switch.waschmaschine': { id: 'switch.waschmaschine', name: 'Waschmaschine', art: 'schalter', raum: 'kellerflur', an: true, schaltbar: true },
+    'cover.kuechenjalousie': { id: 'cover.kuechenjalousie', name: 'Küchenjalousie', art: 'rollo', raum: 'kueche', an: false, schaltbar: true },
+    // a motion sensor the plan names; its temperature, as a Homes that sends readings would (a sensor's `anzeige`)
+    'binary_sensor.bad_bewegung': { id: 'binary_sensor.bad_bewegung', name: 'Bewegungsmelder Bad', art: 'fenster', raum: 'bad', an: true, schaltbar: false, zustand: 'Bewegung' },
+    'sensor.bad_temperatur': { id: 'sensor.bad_temperatur', name: 'Temperatur Bad', art: 'sensor', raum: 'bad', an: false, schaltbar: false, zustand: '18,5 °C' },
     'cover.tor': { id: 'cover.tor', name: 'Kellertor', art: 'rollo', raum: 'kellerflur', an: false, schaltbar: true, geschaetzt: true },
   };
 }
 let geraete = anfang(), weg = false;
-const zustand = (d) => ({ ...d, zustand: d.art === 'rollo' ? (d.an ? 'offen' : 'zu') : d.art === 'lautsprecher' ? (d.an ? 'spielt' : 'Pause') : d.an ? 'an' : 'aus', geschaetzt: !d.plan_px });
+const zustand = (d) => ({ ...d, zustand: d.zustand ? d.zustand : d.art === 'rollo' ? (d.an ? 'offen' : 'zu') : d.art === 'lautsprecher' ? (d.an ? 'spielt' : 'Pause') : d.an ? 'an' : 'aus', geschaetzt: !d.plan_px });
 
 function haus() {
   const alle = Object.values(geraete).map(zustand);

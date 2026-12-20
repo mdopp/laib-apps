@@ -9,26 +9,27 @@ import (
 
 // moebel is a thing of a room as Homes sends it (homes internal/erkennen.Moebel), and where it stands once placed
 type moebel struct {
-	Name     string  `json:"name"`
-	Art      string  `json:"art"`
-	Breite   float64 `json:"breite_m"`
-	Tiefe    float64 `json:"tiefe_m"`
-	Hoehe    float64 `json:"hoehe_m"`
-	Vermutet bool    `json:"vermutet,omitempty"`
-	Wo       string  `json:"wo,omitempty"`
-	Geraet   string  `json:"geraet,omitempty"`
-	X        float64 `json:"x"`
-	Y        float64 `json:"y"`
-	W        float64 `json:"w"`
-	Ab       float64 `json:"ab_m"` // its lower edge above the floor: a picture on the wall, a lamp under the ceiling
-	Regel    string  `json:"regel"`
-	AusKarte bool    `json:"aus_karte,omitempty"` // its footprint is Robert's (flecken.go)
-	VonHand  bool    `json:"von_hand,omitempty"`  // an admin put it there (eigen.go)
-	Umriss   []pt    `json:"umriss,omitempty"`    // an L's outline from the map, metres
-	Form     string  `json:"form,omitempty"`      // the shape the page builds (auswahl.go)
-	Anzahl   int     `json:"anzahl,omitempty"`    // how many its name says, 0 for none
-	Farbe    string  `json:"farbe,omitempty"`     // its own colour (haus.json einrichtung), over its kind's
-	Einricht bool    `json:"einrichtung,omitempty"`
+	Name     string   `json:"name"`
+	Art      string   `json:"art"`
+	Breite   float64  `json:"breite_m"`
+	Tiefe    float64  `json:"tiefe_m"`
+	Hoehe    float64  `json:"hoehe_m"`
+	Vermutet bool     `json:"vermutet,omitempty"`
+	Wo       string   `json:"wo,omitempty"`
+	Geraet   string   `json:"geraet,omitempty"`
+	X        float64  `json:"x"`
+	Y        float64  `json:"y"`
+	W        float64  `json:"w"`
+	Ab       float64  `json:"ab_m"` // its lower edge above the floor: a picture on the wall, a lamp under the ceiling
+	Regel    string   `json:"regel"`
+	AusKarte bool     `json:"aus_karte,omitempty"` // its footprint is Robert's (flecken.go)
+	VonHand  bool     `json:"von_hand,omitempty"`  // an admin put it there (eigen.go)
+	Umriss   []pt     `json:"umriss,omitempty"`    // an L's outline from the map, metres
+	Form     string   `json:"form,omitempty"`      // the shape the page builds (auswahl.go)
+	Anzahl   int      `json:"anzahl,omitempty"`    // how many its name says, 0 for none
+	Farbe    string   `json:"farbe,omitempty"`     // its own colour (haus.json einrichtung), over its kind's
+	Einricht bool     `json:"einrichtung,omitempty"`
+	Anzeige  []string `json:"anzeige,omitempty"` // a sensor's readings (HA entity ids) said on a tap (einrichtung)
 }
 
 // fest is a place decided before the rules: an admin's, or a footprint on Robert's map
