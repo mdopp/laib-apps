@@ -223,7 +223,8 @@ Und Wände, Boden und Decke tragen die Farben und das Muster (Stein, Holz, Flies
 Wenn der Grundriss eines Geschosses in der Hauskarte auf Roberts Karte liegt und der Hausplan weiß, wo dieser Grundriss liegt,
 Dann findet der Rundgang auf Roberts Karte, wo er in einem Raum nie hinkommt: ein L, ein langes Stück an der Wand, ein Rechteck, eine Wolke aus Tisch- und Stuhlbeinen,
 Und ein schmaler Streifen an der Wand ist die Wand, ein einzelner Fleck ist Rauschen, und ein Raum, in dem er kaum war, bleibt bei den Regeln,
-Und eine Karte, die der Sauger seitdem neu gezeichnet hat, wird nicht benutzt.
+Und eine Karte, die der Sauger seitdem neu gezeichnet hat, wird nicht benutzt,
+Und hat Homes den Grundriss gespiegelt aufgelegt, ist auch der Weg zu Roberts Karte gespiegelt.
 
 ### A-37 Ein Möbel nimmt seinen Umriss aus Roberts Karte
 Wenn ein Fleck auf Roberts Karte zu einem erkannten Ding passt (das Sofa zum L, der Schrank zum langen Stück an der Wand, der Esstisch zu den Beinen),

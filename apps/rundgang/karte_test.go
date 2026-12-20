@@ -208,6 +208,26 @@ func TestKarteLesen(t *testing.T) {
 	}
 }
 
+// Ablauf A-36: Homes' plan laid on turned over (spiegel): the way from the plan's metres to Robert's pixels turns over too, the
+// same size; the plan's top edge (y 0 in its pixels) stays where it was, the rest goes to the other side of it.
+func TestKarteLesenGespiegelt(t *testing.T) {
+	g := demoGeschoss(t, "erdgeschoss")
+	svg := demoKarteMalen(t, false)
+	gerade, err := karteLesen(svg, "image/svg+xml", demoAusrichtung, g.Grundriss, 800)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hk := demoAusrichtung
+	hk.Spiegel = true
+	um, err := karteLesen(svg, "image/svg+xml", hk, g.Grundriss, 800)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if gerade.zuPx.det() <= 0 == (um.zuPx.det() <= 0) || math.Abs(um.pixelM-gerade.pixelM) > 1e-9 {
+		t.Errorf("det %v and %v, pixel %v and %v", gerade.zuPx.det(), um.zuPx.det(), gerade.pixelM, um.pixelM)
+	}
+}
+
 func pngAus(t *testing.T, svg []byte) []byte {
 	t.Helper()
 	m := imageRE.FindSubmatch(svg)
