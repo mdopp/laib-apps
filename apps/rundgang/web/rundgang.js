@@ -183,10 +183,14 @@ function lesen(plan) {
     return e;
   });
   const etage = (id) => etagen.find((e) => e.id === id);
+  for (const e of etagen) e.waende = (e.roh.waende || []).map((w) => wand(e, w));
+  // the stairs, each once, with its flights and landings (treppen.js); a floor knows those it is joined by
+  const frei = (F, q) => bodenBei(F, q) != null && !F.waende.some((w) => abstandZurStrecke(q, w.a, w.b) < w.d / 2 + 0.15);
+  const treppen = treppenLesen(plan, etage, frei);
+  const podeste = treppen.flatMap((S) => S.podeste);
   for (const e of etagen) {
-    e.waende = (e.roh.waende || []).map((w) => wand(e, w));
-    for (const t of e.roh.tueren || []) oeffnung(e, t, true);
-    for (const f of e.roh.fenster || []) oeffnung(e, f, false);
+    for (const t of e.roh.tueren || []) oeffnung(e, t, true, podeste);
+    for (const f of e.roh.fenster || []) oeffnung(e, f, false, podeste);
   }
   // a wall reaches down to the lowest floor beside it (a half floor's walls to its floor), not the floor's lowest
   for (const e of etagen) {
@@ -200,9 +204,6 @@ function lesen(plan) {
   for (const e of etagen) for (const w of e.waende) w.eigen = w.lo < e.boden - 0.01 && !etagen.some((e2) => e2 !== e && e2.waende.some((v) => nebenher(w, v)));
   tuerenDurchreichen(etagen);
   for (const e of etagen) for (const w of e.waende) w.stuecke = stuecke(w, e);
-  // the stairs, each once, with its flights and landings (treppen.js); a floor knows those it is joined by
-  const frei = (F, q) => bodenBei(F, q) != null && !F.waende.some((w) => abstandZurStrecke(q, w.a, w.b) < w.d / 2 + 0.15);
-  const treppen = treppenLesen(plan, etage, frei);
   for (const e of etagen) {
     e.treppen = treppen.filter((S) => S.L === e || S.U === e).map((S) => ({ umriss: S.umriss, ziel: (S.L === e ? S.U : S.L).id, S }));
   }
@@ -268,14 +269,19 @@ function deckeBei(r, [x, y]) {
   return Math.min(r.decke, ...deckenStuecke(r).filter((st) => innen([x, y], st.umriss)).map((st) => st.hoehe(y)));
 }
 
-// a door or a window, cut into its wall; its sill and lintel from the higher floor on either side
-function oeffnung(e, o, tuer) {
+// a door or a window, cut into its wall; its sill and lintel from the higher floor on either side, where one stands
+// there: a stair's landing (a door off it into a half floor, owner 2026-12-20: „Türen sind in den Zwischenetagen
+// falsch“), else the room's own floor
+function oeffnung(e, o, tuer, podeste = []) {
   const kandidaten = e.waende.filter((w) => w.id === o.an_wand);
   if (!kandidaten.length || !o.pos) return;
   const w = kandidaten.reduce((a, b) => (abstandZurStrecke(o.pos, a.a, a.b) <= abstandZurStrecke(o.pos, b.a, b.b) ? a : b));
   const s = (o.pos[0] - w.a[0]) * w.u[0] + (o.pos[1] - w.a[1]) * w.u[1];
   const halb = (o.breite_m ?? 0.9) / 2, weg = w.d / 2 + 0.15;
-  const seiten = [1, -1].map((k) => bodenBei(e, [o.pos[0] + k * weg * w.n[0], o.pos[1] + k * weg * w.n[1]])).filter((b) => b != null);
+  const seiten = [1, -1].map((k) => {
+    const p = [o.pos[0] + k * weg * w.n[0], o.pos[1] + k * weg * w.n[1]], pd = podeste.find((x) => innen(p, x.umriss));
+    return pd ? pd.hoehe : bodenBei(e, p);
+  }).filter((b) => b != null);
   const basis = seiten.length ? Math.max(...seiten) : e.boden;
   const unten = tuer ? basis : basis + (o.bruestung_m ?? 0.9);
   const auf = { s0: s - halb, s1: s + halb, unten, oben: Math.min(w.hi, unten + (o.hoehe_m ?? (tuer ? 2.0 : 1.2))), tuer };
@@ -289,26 +295,43 @@ function oeffnung(e, o, tuer) {
 }
 
 // the solid parts of a wall along its length: between the openings full height, at an opening below and above it;
-// a sliding door's fixed half and a glass wall are glass, a wall around a room in the open a railing
-function stuecke(w, e) {
-  const ab = [...w.oeffnungen].sort((a, b) => a.s0 - b.s0);
+// a sliding door's fixed half and a glass wall are glass, a wall around a room in the open a railing. Openings may
+// overlap along the wall (a half floor's door over a cellar door, the same wall written in two floors): along each
+// stretch the wall is solid only where none of the openings over it is (owner 2026-12-20: „Hier ist eine Tür halb
+// zur Wand geworden“)
+export function stuecke(w, e) {
+  const auf = w.oeffnungen.map((o) => ({ ...o, s0: Math.max(0, o.s0), s1: Math.min(w.l, o.s1) })).filter((o) => o.s1 > o.s0);
+  const marken = [...new Set([0, w.l, ...auf.flatMap((o) => [o.s0, o.s1])])].sort((a, b) => a - b);
   const aus = [];
-  let s = 0;
-  for (const o of ab) {
-    const s0 = Math.max(0, o.s0), s1 = Math.min(w.l, o.s1);
-    if (s1 <= s0) continue;
-    if (s0 > s) aus.push({ s0: s, s1: s0, unten: w.lo, oben: w.hi, fest: true });
-    if (o.unten > w.lo + 0.01) aus.push({ s0, s1, unten: w.lo, oben: o.unten, fest: !o.tuer || !!o.kopie });
-    if (o.oben < w.hi - 0.01) aus.push({ s0, s1, unten: o.oben, oben: w.hi, fest: false });
-    if (!o.tuer) aus.push({ s0, s1, unten: o.unten, oben: o.oben, glas: true, fest: true });
-    if (o.schiebe) {
-      const [f0, f1] = o.schiebe;
-      aus.push({ s0: f0, s1: f1, unten: o.unten, oben: o.oben, glas: true, fest: true });
-      aus.push({ s0: f0, s1: f1, unten: o.unten, oben: o.oben, glas: true, fest: false, versatz: 0.05 }); // the open leaf
+  let vorher = null; // the last stretch's pieces, to join a stretch to it when it is the same
+  for (let i = 0; i + 1 < marken.length; i++) {
+    const s0 = marken[i], s1 = marken[i + 1], m = (s0 + s1) / 2;
+    if (s1 - s0 < 1e-6) continue;
+    const hier = auf.filter((o) => o.s0 <= m && m <= o.s1).sort((a, b) => a.unten - b.unten);
+    const tuer = hier.some((o) => o.tuer && !o.kopie);
+    const teile = [];
+    let z = w.lo;
+    for (const o of hier) {
+      if (o.unten > z + 0.01) teile.push({ unten: z, oben: o.unten, fest: !teile.length && !tuer });
+      if (!o.tuer) teile.push({ unten: Math.max(z, o.unten), oben: o.oben, glas: true, fest: true });
+      z = Math.max(z, o.oben);
     }
-    s = Math.max(s, s1);
+    if (z < w.hi - 0.01) teile.push({ unten: z, oben: w.hi, fest: !hier.length });
+    const form = JSON.stringify(teile);
+    if (vorher && vorher.form === form && Math.abs(vorher.s1 - s0) < 1e-9) {
+      for (const st of vorher.stuecke) st.s1 = s1;
+      vorher.s1 = s1;
+      continue;
+    }
+    const stuecke = teile.map((t) => ({ s0, s1, ...t }));
+    aus.push(...stuecke);
+    vorher = { form, s1, stuecke };
   }
-  if (s < w.l) aus.push({ s0: s, s1: w.l, unten: w.lo, oben: w.hi, fest: true });
+  for (const o of auf.filter((x) => x.schiebe)) {
+    const [f0, f1] = o.schiebe;
+    aus.push({ s0: f0, s1: f1, unten: o.unten, oben: o.oben, glas: true, fest: true });
+    aus.push({ s0: f0, s1: f1, unten: o.unten, oben: o.oben, glas: true, fest: false, versatz: 0.05 }); // the open leaf
+  }
   return aus.flatMap((st) => (st.glas ? [st] : glasUndBruestung(w, e, st)));
 }
 
@@ -684,6 +707,41 @@ function beschneiden(THREE, e) {
   });
 }
 
+// each door of the plan, walked through: rays across its opening (between its jambs, from just over its sill to just
+// under its lintel) against everything built of the house, every floor, as cut to its band; what one of them hits
+// stands in the door (owner 2026-12-20: „Hier ist eine Tür halb zur Wand geworden“)
+function tuerenPruefen(haus) {
+  const strahl = new THREE.Raycaster(), alles = [];
+  for (const e of haus.etagen) {
+    e.gruppe.updateMatrixWorld(true);
+    e.gruppe.traverse((o) => { if (o.isMesh && o.userData.gltf && ['wand', 'treppe', 'boden', 'decke'].includes(o.userData.gltf.teil)) alles.push({ o, e }); });
+  }
+  const sichtbar = (o, p) => { const ms = Array.isArray(o.material) ? o.material : [o.material]; return ms.some((m) => !(m.clippingPlanes || []).some((c) => c.distanceToPoint(p) < -0.001)); };
+  const aus = [];
+  for (const e of haus.etagen) {
+    for (const w of e.waende) {
+      for (const o of w.oeffnungen.filter((x) => x.tuer && !x.kopie)) {
+        const im = new Map(), [d0, d1] = o.schiebe ? (o.schiebe[0] > o.s0 + 0.01 ? [o.s0, o.schiebe[0]] : [o.schiebe[1], o.s1]) : [o.s0, o.s1];
+        for (const a of [0.15, 0.5, 0.85]) {
+          for (const b of [0.1, 0.5, 0.9]) {
+            const s = d0 + (d1 - d0) * a, z = o.unten + 0.05 + (o.oben - o.unten - 0.1) * b, weg = w.d / 2 + 0.3;
+            const p = [w.a[0] + w.u[0] * s + w.n[0] * weg, w.a[1] + w.u[1] * s + w.n[1] * weg];
+            strahl.set(new THREE.Vector3(p[0], z, -p[1]), new THREE.Vector3(-w.n[0], 0, w.n[1]));
+            strahl.far = 2 * weg;
+            for (const t of strahl.intersectObjects(alles.map((x) => x.o), false)) {
+              if (!sichtbar(t.object, t.point)) continue;
+              const x = alles.find((q) => q.o === t.object), g = t.object.userData.gltf;
+              im.set(`${x.e.id}/${g.teil}/${g.wand || g.ziel || g.raum}`, true);
+            }
+          }
+        }
+        aus.push({ etage: e.id, wand: w.id, s: +((o.s0 + o.s1) / 2).toFixed(2), unten: +o.unten.toFixed(2), oben: +o.oben.toFixed(2), frei: !im.size, im_weg: [...im.keys()] });
+      }
+    }
+  }
+  return aus;
+}
+
 // the bands: each floor from its own height to the next one's; a few millimetres over for walls and ceilings
 function baenderSetzen(haus) {
   const reihe = [...haus.etagen].sort((a, b) => a.boden - b.boden);
@@ -731,6 +789,21 @@ function wandBei(e, p, z) {
     if (w.stuecke.some((st) => !st.glas && st.s0 - 0.01 <= s && s <= st.s1 + 0.01 && st.unten <= z && z <= st.oben)) return true;
   }
   return false;
+}
+
+// can one see from p to q at height z on floor e? No solid wall piece between them (glass is seen through); the last
+// 12 cm before q are q's own (a picture on its wall)
+export function sichtFrei(e, p, q, z) {
+  const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  for (let t = 0; t < l - 0.12; t += 0.04) {
+    const x = p[0] + ((q[0] - p[0]) * t) / l, y = p[1] + ((q[1] - p[1]) * t) / l;
+    for (const w of e.waende) {
+      const s = (x - w.a[0]) * w.u[0] + (y - w.a[1]) * w.u[1], d = Math.abs((x - w.a[0]) * w.n[0] + (y - w.a[1]) * w.n[1]);
+      if (s < 0 || s > w.l || d > w.d / 2) continue;
+      if (w.stuecke.some((st) => !st.glas && st.s0 <= s && s <= st.s1 && st.unten <= z && z <= st.oben)) return false;
+    }
+  }
+  return true;
 }
 
 // a room's dark corners: along the floor and the ceiling where a wall is, and up its inner corners
@@ -901,7 +974,8 @@ async function los() {
   const [sx, sy] = startPunkt(erd);
   Object.assign(ich, { x: sx, y: sy, blick: weitesterBlick(erd, haus, [sx, sy]) });
   // what is in the house: Homes' devices, furniture and photos (dinge.js)
-  const dinge = dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaehle, innen, mitte, abstand: abstandZurStrecke });
+  const dinge = dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaehle, innen, mitte, abstand: abstandZurStrecke,
+    sicht: (q) => sichtFrei(ich.e, [ich.x, ich.y], q, ich.boden + AUGE) });
   // an admin's top view: drag and turn the furniture (draufsicht.js)
   draufsichtStarten({ haus, ich, dinge: window.rundgangDinge, erzaehle, innen });
   // an admin's „Als 3D-Datei speichern“: the same scene as a glTF file (export.js)
@@ -1204,6 +1278,7 @@ async function los() {
     // the stairs: where their flights come from (the plan, or derived from the outline), what was drawn of them
     treppen: haus.treppen.map((S) => ({ von: S.L.id, nach: S.U.id, quelle: S.quelle, laeufe: S.laeufe.length, podeste: S.podeste.length,
       stufen: S.laeufe.reduce((n, lf) => n + lf.n, 0), gelaender: S.gelaender.length })), treppenteile: treppenZahl });
+  for (const t of tuerenPruefen(haus)) erzaehle('tuer', t);
   setTimeout(() => hilfe.classList.add('weg'), 7000);
   const draufsichtFeld = document.getElementById('draufsicht');
   renderer.setAnimationLoop(schritt);

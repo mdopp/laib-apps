@@ -191,6 +191,64 @@ test('ablauf:A-46 the landing leads into the half floor, and back down to the ha
   expect(ereignisse('treppe').map((e) => e.teil)).toContain('podest');
 });
 
+test('ablauf:A-53 every door of the house is open from its sill to its lintel, on every floor; a door off a landing starts at the landing', async ({ page }, info) => {
+  // the page walks each door itself: rays across its opening against everything built, every floor as cut to its band
+  // (RUNDGANG_HAUS=<another plan> runs this against that house)
+  await page.waitForTimeout(300);
+  const tueren = ereignisse('tuer');
+  expect(tueren.length).toBeGreaterThan(5);
+  expect(tueren.filter((t) => !t.frei), 'doors something stands in').toEqual([]);
+  if (!process.env.RUNDGANG_HAUS) {
+    const atelier = tueren.find((t) => t.etage === '1_og' && t.wand === 'hinten_flur' && t.unten < 2);
+    expect(atelier.unten).toBeCloseTo(1.3, 1); // the landing's height, ±2 cm
+    expect(Math.abs(atelier.unten - 1.3)).toBeLessThanOrEqual(0.02);
+    await setze(page, { x: 5.05, y: 6.5, blick: 0, boden: 1.3 });
+    await page.waitForTimeout(400);
+    await page.screenshot({ path: info.outputPath('tuer-atelier.png') });
+    await geheBis(page, () => window.rundgang.raum === 'atelier'); // and one walks through it
+  }
+});
+
+test('ablauf:A-53 openings that overlap along a wall (a half floor\'s door over a cellar door) leave both open', async ({ page }) => {
+  // the wall's solid pieces, for a made-up wall 4 m long from -2.4 to 2.8: a cellar door, a door from a half floor
+  // above it, overlapping along the wall, and a window beside them
+  const r = await page.evaluate(async () => {
+    const { stuecke } = await import('./rundgang.js');
+    const w = { id: 't', a: [0, 0], b: [4, 0], l: 4, u: [1, 0], n: [0, 1], d: 0.24, lo: -2.4, hi: 2.8, oeffnungen: [
+      { s0: 0.5, s1: 1.4, unten: -2.4, oben: -0.4, tuer: true },
+      { s0: 0.9, s1: 1.8, unten: 1.6, oben: 2.8, tuer: true, kopie: true },
+      { s0: 2.6, s1: 3.6, unten: -1.4, oben: -0.4, tuer: false }] };
+    return stuecke(w, { raeume: [] });
+  });
+  const offen = [[0.5, 1.4, -2.4, -0.4], [0.9, 1.8, 1.6, 2.8]];
+  for (const [s0, s1, u, o] of offen) {
+    const im = r.filter((st) => !st.glas && st.s0 < s1 - 0.001 && st.s1 > s0 + 0.001 && st.unten < o - 0.001 && st.oben > u + 0.001);
+    expect(im, `solid in the door ${s0}–${s1}`).toEqual([]);
+  }
+  // everything else is wall: at 0.2 (no opening) full height, between the doors' heights at 1.2, the window glass
+  const fest = (s, z) => r.some((st) => !st.glas && st.s0 <= s && s <= st.s1 && st.unten <= z && z <= st.oben);
+  expect([fest(0.2, -1), fest(0.2, 2), fest(1.2, 0.5), fest(3, -2), fest(3, 0)]).toEqual([true, true, true, true, true]);
+  expect(r.some((st) => st.glas && st.s0 <= 3 && 3 <= st.s1 && st.unten <= -1 && -1 <= st.oben)).toBe(true);
+});
+
+test('ablauf:A-54 a thing behind a wall is not named; seen from its own room it is', async ({ page }) => {
+  await page.waitForFunction(() => window.rundgangDinge && window.rundgangDinge.moebelListe.some((m) => m.name === 'Stühle'), null, { timeout: 15_000 });
+  const stuhl = (await page.evaluate(() => window.rundgangDinge.moebelListe)).find((m) => m.name === 'Stühle' && m.raum === 'küche');
+  const sieht = async () => {
+    const gesehen = new Set();
+    for (let i = 0; i < 10; i++) { (await page.evaluate(() => window.rundgangDinge.etiketten)).forEach((t) => gesehen.add(t)); await page.waitForTimeout(50); }
+    return [...gesehen];
+  };
+  // from the living room, a metre away, looking straight at it through the wall
+  await setze(page, { x: stuhl.x, y: 3.3, etage: 'erdgeschoss', blick: 0 });
+  await page.waitForTimeout(300);
+  expect(await sieht()).not.toContain('Stuhl');
+  // from the kitchen, as near, it is named
+  await setze(page, { x: stuhl.x, y: stuhl.y + 1.0, etage: 'erdgeschoss', blick: 180 });
+  await page.waitForTimeout(300);
+  expect(await sieht()).toContain('Stuhl');
+});
+
 test('ablauf:A-27 on the phone the thumb walks down the cellar stair round its winder; the view turns with it', async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   const vp = page.viewportSize();

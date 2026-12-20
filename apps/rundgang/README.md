@@ -145,7 +145,7 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   (the thing's `geraet`) takes that thing's shape and place: a pendant hangs from the ceiling over the table its
   name names, a strip lamp runs under the ceiling, a TV hangs on its wall and lights up while it plays. Look at a device and tap „<Name> schalten“, or
   tap the device itself: „schaltet …“ at once, then its new state or Homes' sentence. It asks Homes every 4 s.
-  The thing you look at is named in one small line on the page beside it (`#schild`, at most 70 % of the screen,
+  A thing behind a solid wall is not named (glass is seen through). The thing you look at is named in one small line on the page beside it (`#schild`, at most 70 % of the screen,
   „vermutet“ small and muted after the name), not in the picture. Hints stand at the top under the room's name
   and close with their ×; „N Geräte haben im Plan keinen Raum“ only for an admin (`darf_stellen` in the answer).
 - `web/rundgang.js`: the walk (three.js, embedded: `web/three.min.js`, made by `web/three-holen.sh`;
@@ -171,6 +171,11 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   floor, and a wall of it no other floor has, whole), the floors cut where a stair comes up and the ceilings where one
   goes up, so from the stair one sees the floor above and below; the topmost stairwell is closed above. A door of one
   floor in a wall another floor writes beside it opens that wall too. The floor buttons switch at once.
+  A door's opening is cut from its sill (the higher of what one stands on either side: a room's own floor or a stair's
+  landing) to its lintel; where openings overlap along a wall (a half floor's door over a cellar door, the same wall
+  written in two floors) the wall is solid only where none of them is (owner 2026-12-20: „Hier ist eine Tür halb zur Wand
+  geworden“). At start the page walks every door itself, rays across its opening against everything built, every floor
+  as cut to its band: one `tuer` line each (`etage`, `wand`, `s`, `unten`, `oben`, `frei`, `im_weg`).
 - It tells what it does: `console.debug('[rundgang]', {t, ereignis, …})` for `start`, `raum`,
   `etage` (`grund`: `treppe` when walked, `knopf`, `start`, `setze`), `stufe` (`treppe`, `lauf`, `stufe`, `hoehe`, `etage`: each
   tread stepped on), `treppe` (onto a landing, or off the stair: `teil`, `podest`, `hoehe`, `zu`), `wand` (also `geländer` and
