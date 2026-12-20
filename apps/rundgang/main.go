@@ -22,6 +22,9 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/mdopp/laib-apps/apps/rundgang/erkennen"
+	"github.com/mdopp/laib-apps/apps/rundgang/ki"
 )
 
 const proxyHeader = "X-Rundgang-Proxy" // the header laib renders for the route's proxySecret
@@ -96,6 +99,11 @@ func handler(secret, hausPfad string, hs homes) http.Handler {
 		mux.HandleFunc("GET /ausrichten/{etage}", nur(a.vorschlagen))
 		mux.HandleFunc("POST /ausrichten/{etage}", nur(a.uebernehmen))
 	}
+	if e := hs.erk; e != nil {
+		mux.HandleFunc("GET /intern/erkennen", e.intern(e.sicht))
+		mux.HandleFunc("POST /intern/erkennen/start", e.intern(e.starten))
+		mux.HandleFunc("POST /intern/erkennen/wort", e.intern(e.wort))
+	}
 	mux.HandleFunc("POST /platz", nur(func(w http.ResponseWriter, r *http.Request) {
 		if eigen == nil || eigen.pfad == "" {
 			satzAntwort(w, http.StatusServiceUnavailable, "Hier lässt sich nichts verschieben.")
@@ -152,5 +160,13 @@ func main() {
 		ueber = filepath.Join(filepath.Dir(pfad), "roboterkarte.json")
 	}
 	hs.platz = &platzer{haus: pfad, ueber: ueber, eigen: &eigene{pfad: platzPfad}, karteHole: hs.karte}
+	if pfad != "" { // the recognition's results beside the plan; the model proxy is laib's builtins
+		hs.erk = &erkennung{p: erkennen.Open(filepath.Dir(pfad), ki.Neu(os.Getenv("MODEL_URL"), os.Getenv("MODEL_LEASE"), os.Getenv("MODEL_KEY"))),
+			hs: hs, takt: time.Minute, frisch: 10 * time.Second}
+		if hs.erk.p.KI == nil {
+			log.Printf("rundgang: no model proxy (MODEL_URL, MODEL_KEY): furniture is not recognised, what is kept is shown")
+		}
+		go hs.erk.schleife()
+	}
 	log.Fatal(http.ListenAndServe(addr, handler(os.Getenv("PROXY_SECRET"), pfad, hs)))
 }

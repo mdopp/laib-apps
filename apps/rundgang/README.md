@@ -9,10 +9,36 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   Everything but `/healthz` answers only through the box's login (the proxy secret).
 - `homes.go`: what is in the house comes from Homes, service to service (`HOMES_URL`, Homes' own port on the
   box, never through Caddy; `HOMES_TOKEN`, the bearer the box generates for the Rundgang alone): `GET
-  geraete.json` (Homes' `/intern/rundgang.json`: per floor the devices, live, the rooms' furniture from Homes'
-  furniture probe and their photos' ids), `POST schalten {geraet}` (switched by Homes for the person the box's
+  geraete.json` (Homes' `/intern/rundgang.json`: per floor the devices, live, and the rooms' photos' ids; the furniture
+  is the Rundgang's own, `erkennung.go`), `POST schalten {geraet}` (switched by Homes for the person the box's
   login named, `Remote-User`; never a person the page names) and `GET foto/<room>/<id>` (`?klein=1`). Homes
   away, its key wrong or no `HOMES_URL`: 503 „Geräte gerade nicht erreichbar“, and the walk goes on.
+- `erkennung.go`, `erkennen/`, `ki/`: „Möbel erkennen“ (Homes ADR 0008 step 3, moved here from Homes on 2026-12-20;
+  owner 2026-12-19: Inkling 2 Mini + Qwen 3.6). Homes asks on `/intern/erkennen` with the same key (`HOMES_TOKEN`, the
+  two share it; refused with the proxy header or `X-Forwarded-For`, so never through Caddy): `POST start {raum,
+  fotos}` (Homes' photo ids, at most six; 409 while one runs, 503 without a model proxy) fetches each photo from Homes
+  at 1024 pixels (`/intern/rundgang/foto/<room>/<id>.jpg?px=1024`) and runs in the background; `GET` is what Homes'
+  room sheet shows: the run's step (`stand`: the model, i of n, loading, „noch einmal“, „startet noch“, merging), the
+  minutes a model has (`zeit_min`), and per room each model's line, the one list (sure, vermutet, the other names, the
+  owner's word) and the device links (`verbindungen`: linked, asked with its choices, not switchable, the German article
+  for the sentence); `POST wort {raum, name, tun, …}` keeps the owner's word: `urteil` (ja, nein), `dazu`, `umbenennen`
+  (`neu`; owner 2026-12-20: the kitchen's „Schreibtisch“ is the „Esstisch“; "" gives the models' name back),
+  `verbinden` (`geraet`: an entity id, `keine`, "" matched again), `ausblenden`. Pulled rather than pushed: the Rundgang
+  reads the photos this way already, Homes' button answers at once, and Homes needs no address for the photos.
+  `erkennen/` is the run as it was in Homes: each model in turn through laib-lease's proxy (`ki/`: `MODEL_URL`,
+  `MODEL_LEASE`, `MODEL_KEY`, laib's builtins), the lease taken as holder `rundgang` for Inkling and given back on every
+  path, the household model (the catalogue's `household`) asked without it; a broken answer asked once more, stricter;
+  a model that did not load asked again after 20 s and 40 s; the two lists merged by like names, then by the household
+  model's groups (held strictly); the owner's word on a thing's name kept over every run; the device links per room and
+  kind (the owner's word, then names that agree, then one to one, else a question). Kept in `erkennen.json` beside the
+  plan. The devices a thing may be come from Homes' answer (cached 10 s): a lamp, a switch whose name says Licht, Lampe
+  or Leuchte, a blind (`tor` never), a player. Homes' old `erkennen.json` comes over once (`GET
+  /intern/rundgang/erkennen-alt.json`: a room the Rundgang does not have is taken whole, then `DELETE` and Homes
+  deletes its copy; 410: none there), at start, every minute and before each of Homes' questions until it did; until
+  then (a Homes from before, 404) the furniture Homes sends goes on as it came. After it, `geraete.json` carries per
+  room the Rundgang's things (`erkennen.MoebelVon`: sure, vermutet, „stimmt nicht“ left out; kind and size by the name
+  or the model's „B×T×H“), each with the device it is, and on that device the thing's name. Log lines `rundgang:
+  erkennen …`: each model's things, error, reason, tries and seconds, each merged thing with its stage, the lease.
 - `platz.go`, `regeln.go`, `platzer.go`: where each thing of the photos stands, computed on the server when Homes' answer
   or the plan changes (cached by both; not per frame). The model's words (`wo`: „unter dem Fenster“, „neben dem
   Kamin“, „vor dem Sofa“, „um den Tisch herum“) are read as a relation (unter, über, vor, hinter, neben, an,
@@ -92,8 +118,8 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   guessed second thing of a kind the room already has (a second cupboard); what the owner confirmed in Homes or
   two models named, or an admin placed, always stays. Each kept thing gets its `form` (stuhl, tisch, sofa, schrank, regal, pflanze, …)
   and `anzahl` when its name says how many („Stühle (4 Stück)“): that many chairs stand round the table. Each
-  thing left out is a `platz` line with `weg` and its reason. Homes sends its owner's yes and no, no rename: a
-  thing he would call otherwise keeps the models' name.
+  thing left out is a `platz` line with `weg` and its reason. The owner's yes and no and his own name for a thing
+  come with it (`erkennung.go`).
 - `web/formen.js`: each `form` as a few primitives a person recognises at a glance, proportions from the norms
   (a seat at 46 cm under a table top at 75 cm, a backrest under a metre; a sofa's cushions, back and arms, an L
   when it is deeper than 1.3 m; a cupboard's doors and handles, a shelf's boards and books, a plant's pot and

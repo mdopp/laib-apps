@@ -183,7 +183,7 @@ Wenn jemand die Seite oder den Hausplan ohne die Anmeldung der Box abruft,
 Dann bekommt er nichts davon zu sehen.
 
 ### A-30 Im Rundgang stehen die echten Möbel und Geräte
-Wenn Homes zu einem Raum Möbel kennt (aus der Möbel-Probe) und Geräte mit Raum,
+Wenn der Rundgang zu einem Raum Möbel von den Fotos kennt (aus „Möbel erkennen“) und Homes Geräte mit Raum,
 Dann stehen sie als einfache Blöcke und Lampen, Rollos und Lautsprecher in ihrem Raum,
 Und was nur vermutet oder dessen Platz nur geschätzt ist, ist heller gezeichnet und sagt es beim Näherkommen,
 Und was man ansieht, nennt eine kleine Zeile daneben, nie breiter als der größte Teil des Bildschirms, „vermutet“ klein und grau dahinter,
@@ -201,7 +201,7 @@ Dann kann man trotzdem durchs Haus gehen, und oben unter dem Raumnamen steht „
 Und sobald Homes wieder antwortet, sind die Geräte wieder da.
 
 ### A-33 Eine erkannte Lampe ist das echte Gerät
-Wenn Homes eine Lampe von den Fotos (zum Beispiel „Hängeleuchte über dem Esstisch“) mit einem echten Gerät verbunden hat,
+Wenn eine Lampe von den Fotos (zum Beispiel „Hängeleuchte über dem Esstisch“) mit einem echten Gerät verbunden ist,
 Dann hängt dieses Gerät im Rundgang als diese Lampe von der Decke über dem Esstisch, und die Lampe steht nicht noch einmal als Block da,
 Und sie leuchtet, wenn das Gerät an ist, und ein Tippen schaltet sie wie jede andere Lampe,
 Und ein Fernseher hängt an seiner Wand und leuchtet, während er spielt.
@@ -294,3 +294,21 @@ Und zurück aufs Podest und die Treppe hinunter ist er wieder im Erdgeschoss.
 Wenn im Hausplan eine Treppe nur ihren Umriss und ihre Stufen hat,
 Dann macht der Rundgang daraus selbst einen geraden Lauf oder zwei Läufe mit einem Podest dazwischen, unten dort, wo man herankommt,
 Und man geht sie genauso hoch und runter.
+
+### A-48 Möbel erkennen läuft im Rundgang
+Wenn ein Admin in Homes im Blatt eines Raums mit Fotos „Möbel erkennen“ tippt,
+Dann holt der Rundgang die neuesten Fotos des Raums aus Homes (höchstens sechs, 1024 Pixel) und zeigt sie nacheinander Inkling 2 Mini und Qwen 3.6, nur über das Sprachmodell der Box,
+Und Homes liest währenddessen, welches Modell gerade lädt oder schaut, und danach je Modell seine Zeile, eine Liste (was beide sahen sicher, was eines sah vermutet) und welches Ding welches Gerät ist,
+Und läuft schon eine Erkennung, startet keine zweite; ohne Sprachmodell auf der Box startet keine, und was schon erkannt ist, bleibt zu sehen,
+Und nur Homes fragt dort, mit seinem Schlüssel, nie über die Anmeldung der Box.
+
+### A-49 Der Besitzer sagt, was stimmt, und wie es heißt
+Wenn der Besitzer in Homes zu einem erkannten Ding „stimmt“, „stimmt nicht“, einen neuen Namen („Esstisch“ statt „Schreibtisch“), ein Gerät oder „Ausblenden“ sagt oder ein fehlendes Ding ergänzt,
+Dann behält der Rundgang sein Wort am Ding, auch über die nächste Erkennung, und der neue Name steht in der Liste, der Name der Modelle daneben,
+Und der Rundgang zeichnet das Ding unter dem neuen Namen und als das, was der Name sagt (ein Esstisch ist ein Tisch),
+Und ein leerer Name gibt den Namen der Modelle zurück.
+
+### A-50 Was Homes erkannt hatte, kommt einmal mit
+Wenn Homes nach dem Umzug die alten Ergebnisse von „Möbel erkennen“ noch hat,
+Dann holt der Rundgang sie einmal, nimmt jeden Raum, den er noch nicht hat, mit dem Wort des Besitzers, und Homes löscht danach seine Kopie,
+Und ein zweites Mal ändert nichts; bis dahin (ein Homes von vorher) stehen im Rundgang die Möbel, die Homes schickt.
