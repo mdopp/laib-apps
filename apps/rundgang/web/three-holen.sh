@@ -14,7 +14,7 @@ export { Scene, PerspectiveCamera, WebGLRenderer, Color, HemisphereLight, Direct
   BoxGeometry, ShapeGeometry, ExtrudeGeometry, Shape, MeshLambertMaterial, MeshBasicMaterial, Sprite, SpriteMaterial,
   CanvasTexture, DoubleSide, SRGBColorSpace, NeutralToneMapping, Vector2, EdgesGeometry, LineSegments,
   LineBasicMaterial, Raycaster, Vector3, CylinderGeometry, SphereGeometry, TorusGeometry, PlaneGeometry, TextureLoader,
-  AdditiveBlending, Matrix4, MeshStandardMaterial } from 'three';
+  AdditiveBlending, Matrix4, MeshStandardMaterial, BufferGeometry, Float32BufferAttribute, Plane, FrontSide, BackSide } from 'three';
 export { GLTFExporter } from 'three/addons/exporters/GLTFExporter.js';
 JS
 "$tmp/node_modules/.bin/esbuild" "$tmp/eingang.js" --bundle --format=esm --minify --legal-comments=inline \

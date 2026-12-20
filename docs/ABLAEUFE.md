@@ -163,10 +163,13 @@ Wenn jemand auf eine Wand zugeht,
 Dann bleibt er vor ihr stehen,
 Und durch eine Tür kommt er in den nächsten Raum, dessen Name oben erscheint.
 
-### A-27 Die Treppe führt ins andere Geschoss
-Wenn jemand auf eine Treppe tritt, die nur in ein Geschoss führt,
-Dann ist er dort, und der Knopf des Geschosses leuchtet,
-Und führt die Treppe hoch und runter, fragt sie mit zwei Knöpfen „Hoch“ und „Runter“,
+### A-27 Die Treppe geht man hoch und runter
+Wenn jemand auf die Treppe zugeht und weitergeht (Daumen nach vorn oder W),
+Dann steigt er Stufe für Stufe, das Auge hebt sich mit jeder Stufe ohne Sprung, und auf den Stufen geht er langsamer,
+Und um eine gewendelte Ecke führt ihn die Treppe herum, der Blick dreht mit,
+Und an der offenen Seite hält ihn das Geländer, er fällt nicht vom Lauf,
+Und oben ist er im anderen Geschoss: oben steht „1 OG · …“, die kleine Karte zeigt dieses Geschoss, sein Knopf leuchtet,
+Und durch das Treppenloch sieht er das Geschoss darüber und darunter,
 Und ein Raum mit eigenem Boden (ein halbes Geschoss) liegt auf seiner Höhe,
 Und die Knöpfe Keller, Erdgeschoss, 1 OG wechseln das Geschoss sofort.
 
@@ -281,3 +284,13 @@ Dann steht sofort „Sucht …“ auf dem Knopf, und nach ein paar Sekunden lieg
 Und gesucht wird Drehung, Spiegelung, Maßstab (4,5 bis 5,5 cm je Pixel) und Lage; liegt die Karte schon, bleibt der Vorschlag so gespiegelt wie sie,
 Und „Übernehmen“ speichert ihn neben dem Hausplan (roboterkarte.json, vor dem Feld im Plan), die Möbel stehen danach so; „Verwerfen“ lässt alles, wie es war,
 Und geht es nicht, steht in einfachen Worten, warum; wer kein Admin ist, darf weder suchen noch übernehmen.
+
+### A-46 Vom Podest ins halbe Geschoss
+Wenn die Treppe ein Podest hat, von dem eine Tür in einen Raum auf halber Höhe geht,
+Dann geht er vom Podest durch die Tür hinein, und oben steht dieser Raum mit seinem Geschoss,
+Und zurück aufs Podest und die Treppe hinunter ist er wieder im Erdgeschoss.
+
+### A-47 Eine Treppe, von der der Plan nur den Umriss kennt
+Wenn im Hausplan eine Treppe nur ihren Umriss und ihre Stufen hat,
+Dann macht der Rundgang daraus selbst einen geraden Lauf oder zwei Läufe mit einem Podest dazwischen, unten dort, wo man herankommt,
+Und man geht sie genauso hoch und runter.

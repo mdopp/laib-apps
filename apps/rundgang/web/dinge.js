@@ -499,7 +499,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   function treffer(ndc) {
     strahl.setFromCamera(ndc, kamera);
     strahl.far = 6;
-    const sichtbar = getroffen.filter((o) => { let p = o; while (p) { if (p.visible === false) return false; p = p.parent; } return true; });
+    // only the floor you are on: every floor is drawn (in its band), but you reach into your own
+    const sichtbar = getroffen.filter((o) => { let p = o, hier = false; while (p) { if (p.visible === false) return false; if (p === ich.e.gruppe) hier = true; p = p.parent; } return hier; });
     const t = strahl.intersectObjects(sichtbar, false)[0];
     return t ? t.object : null;
   }
@@ -616,7 +617,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     const vorn = Math.atan2(-blick.z, blick.x);
     let bestes = null, wert = Infinity;
     for (const g of gruppen.values()) {
-      if (!g.visible || (g.parent && !g.parent.visible)) continue; // only the floor you are on
+      if (!g.visible || g.parent !== ich.e.gruppe) continue; // only the floor you are on
       for (const sp of g.children) {
         if (!sp.userData.etikett || (sp.userData.text ?? sp.userData.wort) === '') continue;
         const [x, y] = sp.userData.ort || [sp.position.x, -sp.position.z], dd = Math.hypot(x - ich.x, y - ich.y);

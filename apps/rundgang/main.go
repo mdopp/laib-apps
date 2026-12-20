@@ -26,7 +26,7 @@ import (
 
 const proxyHeader = "X-Rundgang-Proxy" // the header laib renders for the route's proxySecret
 
-//go:embed web/index.html web/rundgang.js web/dinge.js web/draufsicht.js web/formen.js web/export.js web/three.min.js web/gestaltung.css
+//go:embed web/index.html web/rundgang.js web/dinge.js web/draufsicht.js web/formen.js web/export.js web/treppen.js web/three.min.js web/gestaltung.css
 var web embed.FS
 
 // errKeinHaus: the plan is not there yet (the page says so in German)
@@ -103,7 +103,7 @@ func handler(secret, hausPfad string, hs homes) http.Handler {
 		}
 		eigen.platzSetzen(w, r)
 	}))
-	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "draufsicht.js": "text/javascript", "formen.js": "text/javascript", "export.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
+	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "draufsicht.js": "text/javascript", "formen.js": "text/javascript", "export.js": "text/javascript", "treppen.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
 		mux.HandleFunc("GET /"+name, nur(func(w http.ResponseWriter, r *http.Request) { datei(w, name, typ) }))
 	}
 	return mux

@@ -79,6 +79,9 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   room Homes does not know (the cellar, where Homes has no devices) is added to its answer, its floor too. One line
   `[rundgang] {"ereignis":"einrichtung","raum","dinge","quelle","von_hand","verbunden","nicht_verbunden","ausserhalb",
   "homes_dinge_nicht_gezeichnet"}` per room. Rooms without `einrichtung` are placed as before.
+- `web/treppen.js`: the stairs as flights and landings: what one stands on at a point (`stehen`), the railings (what is
+  drawn is what stops you), the treads, risers, stringers, handrails, newels and landings drawn, the flights derived
+  from an outline (see „The plan's shape“). Page script, like the shapes.
 - `web/export.js`: „Als 3D-Datei speichern“ in an admin's top view: the house as glTF 2.0 binary, `haus-<datum>.glb`
   (see „The 3D file“ below). Built in the page from the very scene it shows (three.js' GLTFExporter, in
   `web/three.min.js`): the shapes exist only as page script (`web/formen.js`), so a file built on the server would be a
@@ -118,11 +121,27 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   room's `farben`, with a hint of stone, brick, wood or tiles; a door with a `farbe` has its leaf, standing open
   from its `angel` towards `oeffnet_nach`; where a wall meets the floor, the ceiling or
   another wall it is a little darker, fading into the room.
-  Stepping onto a stair (`treppen[].umriss`) takes you to its other floor; where two stairs overlap
-  it asks „Hoch“ or „Runter“. The floor buttons switch at once.
+  The stairs are walked (`web/treppen.js`, owner 2026-12-20: „Können wir die Treppen begehbar machen?“): tread by tread
+  the eye rises (smoothly, at most 1.5 m/s, settling within 2 cm of the tread plus 1.65 m), one walks slower on the steps
+  (0.84 m/s), a push roughly up or down a flight goes along it and round a winder the view turns with it, so the thumb
+  only pushes forward. What stands on the stair stops you: an open side has its handrail and balusters, a landing's open
+  edge and the hole in the floor above their railing a metre high, and a step down of more than 30 cm with no railing is
+  an edge you do not walk off. Under a stair lower than 2 m one does not walk. Halfway up (or on a landing that says
+  `zu`) you are on the other floor: the chip („1 OG · Treppe“, „1 OG · Podest“), the small map and the floor's button
+  follow; a landing's door leads into a half floor's room. All floors are drawn at once, each in its band of heights (from
+  its floor to the next one's, the floors' own floors just under it, walls and ceilings just over it; a half floor's own
+  floor, and a wall of it no other floor has, whole), the floors cut where a stair comes up and the ceilings where one
+  goes up, so from the stair one sees the floor above and below; the topmost stairwell is closed above. A door of one
+  floor in a wall another floor writes beside it opens that wall too. The floor buttons switch at once.
 - It tells what it does: `console.debug('[rundgang]', {t, ereignis, …})` for `start`, `raum`,
-  `etage`, `treppe`, `wand`, `fehler`, `geraete`, `homes`, `schalten`, `geschaltet`, `schaltfehler`, `foto`, and a `stand` line every second; `window.rundgang`
-  (`position`, `etage`, `raum`, `lauf` in metres, `setze({x, y, etage, blick, boden})`) for tests; `start` counts
+  `etage` (`grund`: `treppe` when walked, `knopf`, `start`, `setze`), `stufe` (`treppe`, `lauf`, `stufe`, `hoehe`, `etage`: each
+  tread stepped on), `treppe` (onto a landing, or off the stair: `teil`, `podest`, `hoehe`, `zu`), `wand` (also `geländer` and
+  `kante`), `fehler`, `geraete`, `homes`, `schalten`, `geschaltet`, `schaltfehler`, `foto`, and a `stand` line every second;
+  `window.rundgang` (`position` with `flaeche`, what you stand on, and `teil`, the stair's part; `etage`, `raum`, `lauf` in
+  metres, `treppen`, each stair's flights and landings as the walk has them, `sichtbar`, `setze({x, y, etage, blick,
+  boden})`, `boden` choosing the tread or landing nearest that height) for tests; `start` names each stair (`von`, `nach`,
+  `quelle`: `plan` or `umriss`, flights, landings, steps, railing pieces) and counts what was drawn of them
+  (`treppenteile`); `start` counts
   the railings' handrails (`handlauf`) and the dark corners (`schatten`); `window.rundgangDinge.moebelListe` is
   each thing drawn (`name`, `wort` its label, `form`, `raum`, `sitz` and `oben` in metres above its floor).
 - `demo/haus.json`: a made-up small house in the plan's shape, for the tests; `e2e/homes-fake.js` a made-up
@@ -143,11 +162,29 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   "tueren":  [{"an_wand": "vorn", "pos": [x, y], "breite_m": 0.9, "hoehe_m": 2.0, "oeffnet_nach"?: [dx, dy],
                "art"?: "schiebetuer", "fluegel_pos"?: [x, y], "angel"?: [x, y], "farbe"?: "#…"}],
   "fenster": [{"an_wand": "vorn", "pos": [x, y], "breite_m": 1.2, "bruestung_m": 0.9, "hoehe_m": 1.2}],
-  "treppen": [{"umriss": [[x, y], …], "von": "erdgeschoss", "nach": "1_og"}],
+  "treppen": [{"umriss": [[x, y], …], "von": "erdgeschoss", "nach": "1_og", "stufen"?: 15, "farbe"?: "#…",
+               "laeufe"?: [{"linie": [[x, y], [x, y], …], "stufen": 9, "breite_m": 0.9, "von_m"?: 0, "bis_m"?: 1.65}],
+               "podeste"?: [{"umriss": [[x, y], …], "hoehe_m": 1.65, "zu"?: "1_og/kind"}]}],
   "raeume":  [{"name": "wohnzimmer", "umriss": [[x, y], …], "boden_m"?: 2.8, "decke_abs_m"?: 4.9,
                "begehbar"?: false, "aussen"?: true, "farben"?: {…}, "dachschraege"?: [{"von_y", "hoehe_bei_von_y_m", "bis_y",
                "hoehe_bei_bis_y_m", "gilt_fuer_x_bis"?}]}]}]}
 ```
+
+A stair (`treppen`), written in each floor it joins (once is enough; the one with `laeufe` counts):
+
+- `laeufe`, in walking order upwards: each flight's `linie`, its walking line through its middle from its first riser to
+  its last (`von`, `nach` for a straight one); a bend in the line is a quarter turn of winders, their treads fanning from
+  the turn's inner corner (`breite_m` the flight's width, the turn's square). `stufen` risers share the rise evenly
+  between where the flight starts and where it arrives: the first from the lower floor's `boden_m`, the last to the upper
+  floor's, the others from and to the landings between them (or `von_m`, `bis_m`).
+- `podeste[i]` lies between `laeufe[i]` and `laeufe[i + 1]`: its outline and absolute height; `zu`: `"<floor>/<room>"`,
+  the floor whose rooms its doors open to (a half floor's room off the landing); without it, the floor nearer in height.
+- Without `laeufe` (the fields before them: `umriss`, `stufen`, …) the Rundgang derives them from the outline: one straight
+  flight along its long side if the treads come to 20 cm or more, else two side by side with a landing across the far
+  end at half height; the foot where the lower floor is walkable just outside, the top where the upper floor is. `start`
+  says `quelle: umriss`.
+- `farbe`: the treads' colour (wood by default); risers and stringers white, handrails wood. `steigung_m`, `auftritt_m`,
+  `hinweis`: read past.
 
 Two fields only for Homes' things (`web/dinge.js`), both optional:
 
