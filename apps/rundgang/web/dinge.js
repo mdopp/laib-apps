@@ -98,7 +98,7 @@ export function rahmenVon(g) {
   };
 }
 
-export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, innen, mitte, abstand }) {
+export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, innen, mitte, abstand, sicht = () => true }) {
   const ziel = document.getElementById('ziel'), hinweis = document.getElementById('hinweis'), fotoEl = document.getElementById('foto');
   const hinweisText = hinweis.querySelector('span'), schildEl = document.getElementById('schild');
   let weggetippt = ''; // the sentence the person closed: not shown again while it is the same
@@ -530,7 +530,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     // only the floor you are on: every floor is drawn (in its band), but you reach into your own
     const sichtbar = getroffen.filter((o) => { let p = o, hier = false; while (p) { if (p.visible === false) return false; if (p === ich.e.gruppe) hier = true; p = p.parent; } return hier; });
     const t = strahl.intersectObjects(sichtbar, false)[0];
-    return t ? t.object : null;
+    // the ray passes walls (it is cast against the devices and frames only): one behind a wall is not hit
+    return t && sicht([t.point.x, -t.point.z]) ? t.object : null;
   }
   function zielen(neu) {
     const o = treffer(mittig), id = o && o.userData.geraet;
@@ -639,7 +640,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   }
 
   // each frame: labels near you, the device you look at
-  // one label at a time: of those near, the one nearest to where you look; the device you aim at first
+  // one label at a time: of those near and not behind a wall, the one nearest to where you look; the device you aim at
+  // first
   const blick = new THREE.Vector3();
   let gezeigt = null;
   return function schritt() {
@@ -653,7 +655,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
         const [x, y] = sp.userData.ort || [sp.position.x, -sp.position.z], dd = Math.hypot(x - ich.x, y - ich.y);
         const w = Math.abs(Math.atan2(Math.sin(Math.atan2(y - ich.y, x - ich.x) - vorn), Math.cos(Math.atan2(y - ich.y, x - ich.x) - vorn)));
         const v = gezielt && stand.geraete.get(gezielt);
-        const s = v && v.etikett === sp ? -1 : dd > NAH || (w > BLICK && dd > 0.6) ? Infinity : w + dd * 0.05;
+        // a thing behind a wall is not named (owner 2026-12-20: „SENEC Speicher“ on the cellar's corridor wall)
+        const s = v && v.etikett === sp ? -1 : dd > NAH || (w > BLICK && dd > 0.6) || !sicht([x, y]) ? Infinity : w + dd * 0.05;
         if (s < wert) { bestes = sp; wert = s; }
       }
     }

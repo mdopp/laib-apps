@@ -327,3 +327,14 @@ Wenn im Raum ein Kaminofen steht (die Form `kamin`, schmal und niedriger als die
 Dann steht der Ofen als schlanke dunkle Säule da, vorn ein Fenster, hinter dem das Feuer glüht, oben das Rohr, das nach hinten in die Wand geht,
 Und der Fernseher ist ein flacher Bildschirm auf seinem Fuß auf der Kiste, der leuchtet, während er spielt,
 Und beide stehen in „Möbel stellen“ mit ihrem Namen, und die Suche findet sie.
+
+### A-53 Jede Tür ist offen, auf jedem Geschoss und vom Podest aus
+Wenn jemand vor einer Tür steht, auch vor einer Tür vom Podest einer Treppe oder neben dem Kamin,
+Dann ist die Öffnung frei von ihrer Schwelle bis zu ihrem Sturz, und keine Wand eines anderen Geschosses steht halb davor,
+Und eine Tür vom Podest in ein halbes Geschoss beginnt auf der Höhe des Podests, man geht hindurch,
+Und die Seite prüft beim Start jede Tür selbst und schreibt ins Protokoll, ob sie frei ist und was sonst darin steht.
+
+### A-54 Was hinter einer Wand steht, wird nicht genannt
+Wenn jemand im Flur steht und hinter der Wand ein Möbel oder Gerät eines anderen Raums nah ist,
+Dann steht sein Name nicht auf der Wand,
+Und sieht er es durch eine Tür oder im selben Raum, wird es genannt wie bisher.
