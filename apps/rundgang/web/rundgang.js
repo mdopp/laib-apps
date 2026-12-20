@@ -1113,7 +1113,8 @@ async function los() {
       sp.material.opacity = 0.9 * Math.max(0, Math.min(1, (d - 1.5) / 1.5));
     });
     dinge();
-    renderer.render(szene, kamera);
+    // the admin's top view covers the screen: the floors behind it are not drawn (a phone's battery; a slow GPU)
+    if (draufsichtFeld.hidden) renderer.render(szene, kamera);
     karte();
     bilder++;
     if (jetzt - sek >= 1000) {
@@ -1204,6 +1205,7 @@ async function los() {
     treppen: haus.treppen.map((S) => ({ von: S.L.id, nach: S.U.id, quelle: S.quelle, laeufe: S.laeufe.length, podeste: S.podeste.length,
       stufen: S.laeufe.reduce((n, lf) => n + lf.n, 0), gelaender: S.gelaender.length })), treppenteile: treppenZahl });
   setTimeout(() => hilfe.classList.add('weg'), 7000);
+  const draufsichtFeld = document.getElementById('draufsicht');
   renderer.setAnimationLoop(schritt);
 }
 
