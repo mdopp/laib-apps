@@ -66,13 +66,13 @@ func TestEinrichtungGenau(t *testing.T) {
 		}
 	}
 	bad := raeume["1_og/bad"]
-	if len(soll) != 9 || len(bad) != len(soll) {
+	if len(soll) != 16 || len(bad) != len(soll) {
 		t.Fatalf("the Bad: %d things drawn, %d written", len(bad), len(soll))
 	}
 	for i, m := range bad {
 		s := soll[i]
 		if m.Name != s.Name || m.X != s.X || m.Y != s.Y || m.W != s.W || m.Breite != s.Breite || m.Tiefe != s.Tiefe || m.Hoehe != s.Hoehe || m.Ab != s.Ab ||
-			m.Form != s.Form || m.Farbe != s.Farbe || !m.Einricht || m.Vermutet || m.Regel != "aus der Einrichtung" {
+			m.Form != s.Form || m.Farbe != s.Farbe || !m.Einricht || m.Vermutet || m.Regel != "aus der Einrichtung" || s.Geraet != "" && m.Geraet != s.Geraet {
 			t.Errorf("not as written: %+v, written %+v", m, s)
 		}
 	}
@@ -82,13 +82,18 @@ func TestEinrichtungGenau(t *testing.T) {
 	if len(finde(bad, "Bild Strand")) != 1 || len(finde(bad, "Bild Leuchtturm")) != 1 || len(finde(bad, "Fernseher")) != 0 || len(finde(bad, "Radio")) != 0 {
 		t.Errorf("two pictures stay (no auswahl), Homes' TV and radio are not drawn: %+v", bad)
 	}
+	// the plan's own device of a thing stays (owner 2026-12-20: the pendant is light.dimmer_2_3, three spots one dimmer);
+	// Homes' link takes a lamp the plan left free
 	for _, l := range finde(bad, "Hängeleuchte") {
-		if over := l.X == 1.0 && l.Y == 4.5; over != (l.Geraet == "light.bad") {
-			t.Errorf("the lamp over the Badewanne takes light.bad, the other none: %+v", l)
+		if want := map[bool]string{true: "light.bad", false: "light.bad_haenge"}[l.X == 1.0 && l.Y == 4.5]; l.Geraet != want {
+			t.Errorf("the lamp over the Badewanne takes light.bad, the other keeps its own: %+v", l)
 		}
 	}
+	if spots := finde(bad, "Deckenspot"); len(spots) != 4 || spots[0].Geraet != "light.badspots" || spots[2].Geraet != "light.badspots" || spots[3].Geraet != "" {
+		t.Errorf("three spots on one device, one on none: %+v", spots)
+	}
 	vorrat := raeume["keller/vorrat"]
-	if len(vorrat) != 2 || vorrat[0].Name != "Vorratsregal" || vorrat[0].Farbe != "#9aa0a6" {
+	if len(vorrat) != 3 || vorrat[2].Geraet != "switch.waschmaschine" || vorrat[0].Name != "Vorratsregal" || vorrat[0].Farbe != "#9aa0a6" {
 		t.Errorf("a room Homes does not know is added with its einrichtung: %+v", raeume)
 	}
 	if s := raeume["1_og/schlafen"]; len(s) != 1 || s[0].Einricht || s[0].Regel != "Mitte" {
@@ -104,7 +109,7 @@ func TestEinrichtungGenau(t *testing.T) {
 		}
 	}
 	b := zeilen["1_og/bad"]
-	if b == nil || b["dinge"] != 9.0 || !strings.Contains(sprint(b["verbunden"]), "light.bad") || !strings.Contains(sprint(b["nicht_verbunden"]), "media_player.bad") ||
+	if b == nil || b["dinge"] != 16.0 || !strings.Contains(sprint(b["verbunden"]), "light.bad") || !strings.Contains(sprint(b["nicht_verbunden"]), "media_player.bad") ||
 		b["homes_dinge_nicht_gezeichnet"] != 2.0 || b["quelle"] != "ausgedacht, für die Tests" || zeilen["keller/vorrat"] == nil || len(zeilen) != 2 {
 		t.Errorf("one einrichtung line per room: %v", zeilen)
 	}
@@ -136,7 +141,7 @@ func TestEinrichtungAdmin(t *testing.T) {
 func TestEinrichtungNeueEtage(t *testing.T) {
 	ohneKeller := strings.Replace(einrichtungAntwort, `{"id":"keller","name":"Keller","geraete":[],"raeume":[{"id":"kellerflur","name":"Kellerflur","moebel":[]}]},`, "", 1)
 	raeume, _ := einrichtungSetzen(t, ohneKeller, nil)
-	if len(raeume["keller/vorrat"]) != 2 || len(raeume["1_og/bad"]) != 9 {
+	if len(raeume["keller/vorrat"]) != 3 || len(raeume["1_og/bad"]) != 16 {
 		t.Errorf("the cellar added: %v", raeume)
 	}
 }

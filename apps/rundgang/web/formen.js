@@ -248,11 +248,30 @@ const BAU = {
     return { oben: decke };
   },
   stehlampe({ h, zyl }) {
+    if (h < 0.6) { // a floor uplighter: a small can, its light up the wall
+      const H = zw(h, 0.12, 0.6);
+      zyl(0.07, 0.09, H, 0, H / 2, 0, 'dunkel', 16);
+      zyl(0.065, 0.065, 0.01, 0, H + 0.004, 0, 'schirm', 16);
+      return { oben: H };
+    }
     const H = zw(h, 1.2, 1.8);
     zyl(0.14, 0.16, 0.025, 0, 0.0125, 0, 'dunkel', 20);
     zyl(0.012, 0.012, H - 0.25, 0, (H - 0.25) / 2, 0, 'metall', 8);
     zyl(0.13, 0.2, 0.26, 0, H - 0.13, 0, 'schirm', 20, true);
     return { oben: H };
+  },
+  // a spot flush in the ceiling (its ab ignored, owner 2026-12-20: „auf den Fotos siehst du doch auch Lampen und Spots“),
+  // or a strip where it is much longer than deep (under a cupboard, a bar of spots): at its ab, its light side down
+  spot({ b, t, box, zyl, mehr }) {
+    if (b > 3 * t) { box(b, 0.02, Math.max(0.02, t), 0, 0.01, 0, 'metall'); box(b - 0.02, 0.004, Math.max(0.012, t - 0.01), 0, -0.001, 0, 'schirm'); return { oben: 0.02 }; }
+    const y = (mehr.decke ?? 2.5) - 0.004, r = Math.max(0.03, b / 2);
+    zyl(r + 0.012, r + 0.012, 0.004, 0, y + 0.001, 0, 'metall', 20);
+    zyl(r, r, 0.006, 0, y - 0.003, 0, 'schirm', 20);
+    return { oben: y };
+  },
+  sensor({ box }) { // a small multisensor box on a wall or a cupboard, at its ab
+    box(0.07, 0.07, 0.035, 0, 0.035, 0, 'lack');
+    return { oben: 0.07 };
   },
   ding({ b, t, h, box, g }) {
     g.userData.kante(box(b, h, t, 0, h / 2, 0, 'ding'));
@@ -279,7 +298,7 @@ const FARBROLLEN = {
   sofa: { stoff: 0, stoffHell: 0.06, dunkel: -0.08 }, sessel: { stoff: 0, stoffHell: 0.06, dunkel: -0.08 }, bett: { holz: 0, stoff: 0.05 },
   schrank: { schrank: 0, fuge: -0.15 }, regal: { holz: 0, holzDunkel: -0.1 }, geraet: { metall: 0 }, kamin: { stein: 0, steinHell: 0.1, dunkel: 0 },
   heizung: { lack: 0 }, spiegel: { holzDunkel: 0 }, bild: { leinwand: 0 }, teppich: { teppich: 0, teppichRand: -0.06 },
-  pflanze: { topf: 0 }, haenge: { schirm: 0, metall: 0 }, stehlampe: { schirm: 0 }, ding: { ding: 0 },
+  pflanze: { topf: 0 }, haenge: { schirm: 0, metall: 0 }, stehlampe: { schirm: 0, dunkel: 0 }, spot: { metall: 0 }, ding: { ding: 0 },
 };
 export function farbeFuer(form, rolle) {
   const r = FARBROLLEN[form] || FARBROLLEN.ding;

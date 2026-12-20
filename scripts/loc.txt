@@ -50,4 +50,8 @@
 #   under its room and entity id put into geraete.json, before Homes' Hauskarte place, Homes ADR 0008); the devices'
 #   list, search, symbols and labels are page script, not counted (owner 2026-12-20: „man findet nicht immer die Geräte,
 #   die man sucht. TV? Lampen überlagern sich“; the coordinator: Rundgang growth approved by the owner, need + 1)
-9202 apps
+# 9,204: a thing of the plan names its device and a sensor its readings, 2 lines (regeln.go moebel.Anzeige;
+#   einrichtung.go keeps the plan's own geraet over Homes' link); spots, uplighters, strips, sensors and blinds at their
+#   windows are page script, not counted (owner 2026-12-20: „auf den Fotos siehst du doch auch Lampen und Spots“;
+#   Rundgang growth approved by the owner, need + 1)
+9204 apps

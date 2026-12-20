@@ -7,7 +7,8 @@ package main
 // Robert, no auswahl, and none of Homes' recognised things. Two things still apply: an admin's own place (eigen.go)
 // for a thing of that name, and Homes' device links: a recognised thing Homes linked to a device (`geraet`) gives
 // that device to the einrichtung's thing of the same form, the one its words name („über dem Esstisch“) or else the
-// first. A room of the plan with einrichtung that Homes does not know (a cellar Homes has no devices in) is added to
+// first; a thing the plan itself gives a `geraet` (an HA entity id: the pendant is light.dimmer_2_3, several spots one
+// dimmer, owner 2026-12-20) is that device, and Homes' link of the same device is not attached again. A room of the plan with einrichtung that Homes does not know (a cellar Homes has no devices in) is added to
 // Homes' answer, so it is drawn too. One '[rundgang] {"ereignis":"einrichtung"}' line per room.
 
 import (
@@ -92,7 +93,7 @@ func einrichten(ort string, hr homesRaum, teile []planRaum, eigen map[string]eig
 			if strings.TrimSpace(m.Name) == "" {
 				continue
 			}
-			m.Einricht, m.Regel, m.Vermutet, m.AusKarte, m.Umriss, m.Geraet = true, "aus der Einrichtung", false, false, nil, ""
+			m.Einricht, m.Regel, m.Vermutet, m.AusKarte, m.Umriss = true, "aus der Einrichtung", false, false, nil // its own geraet stays
 			m.Form = cmp.Or(m.Form, formVon(m.Name))
 			m.Breite, m.Tiefe, m.Hoehe = math.Max(m.Breite, 0.02), math.Max(m.Tiefe, 0.01), math.Max(m.Hoehe, 0.01)
 			if e, da := eigen[m.Name]; da && namen[m.Name] == 1 {
@@ -122,8 +123,8 @@ var lichtFormen = []string{"haenge", "stehlampe"}
 // its words name, else the first free one; it says which went where and which found none
 func anhaengen(ms []moebel, homesDinge []moebel) (verbunden, ohne []string) {
 	for _, h := range homesDinge {
-		if h.Geraet == "" {
-			continue
+		if h.Geraet == "" || slices.ContainsFunc(ms, func(m moebel) bool { return m.Geraet == h.Geraet }) {
+			continue // the plan names that device's piece itself
 		}
 		f := formVon(h.Name)
 		passt := func(m moebel) bool {

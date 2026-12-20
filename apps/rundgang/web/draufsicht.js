@@ -128,7 +128,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
   const liste = () => dinge.liste.filter((m) => m.etage === ich.e.id).map((m) => ({ ...m, ...(lokal.get(schluessel(m)) || {}) }));
   // the floor's devices, each as a thing of the top view (key g:<id>, dragged like one, saved under its id)
   const geraete = () => (dinge.geraeteListe || []).filter((d) => d.etage === ich.e.id)
-    .map((d) => ({ ...d, geraet: true, ding: d.id, ziehbar: true, k: 'g:' + d.id, w: 0, ...(lokal.get('g:' + d.id) || {}) }));
+    .map((d) => ({ ...d, geraet: true, ding: d.id, ziehbar: !d.amDing, k: 'g:' + d.id, w: 0, ...(lokal.get('g:' + d.id) || {}) }));
   const sage = (text, art = '') => { status.textContent = text; status.dataset.art = art; };
 
   // ---- the picture: metres ↔ the canvas ----
@@ -182,6 +182,17 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
     const ms = liste().sort((a, b) => b.b * b.t - a.b * a.t); // the small ones on top
     for (const m of ms) {
       const sel = gewaehlt && schluessel(m) === gewaehlt;
+      if (m.form === 'sensor') { // a sensor: a dot
+        const [x, y] = px([m.x, m.y]);
+        cx.beginPath(); cx.arc(x, y, 4 * dpr, 0, 2 * Math.PI); cx.fillStyle = sel ? tok('--accent') : tok('--muted'); cx.fill();
+        continue;
+      }
+      if (m.form === 'spot' && m.b <= 3 * m.t) { // a spot in the ceiling: a small ring, not a box
+        const [x, y] = px([m.x, m.y]);
+        cx.beginPath(); cx.arc(x, y, Math.max(4 * dpr, (m.b / 2) * s), 0, 2 * Math.PI);
+        cx.lineWidth = (sel ? 3 : 1.5) * dpr; cx.strokeStyle = sel ? tok('--accent') : tok('--muted'); cx.stroke();
+        continue;
+      }
       pfad(ecken(m));
       cx.fillStyle = sel ? tok('--accent-soft') : m.ziehbar ? tok('--panel') : tok('--line');
       cx.fill();
@@ -364,7 +375,9 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
   const symbolBei = (sx, sy) => { // a device's symbol under the finger (a little bigger than drawn: a thumb)
     const x = (sx - mass.rect.left) * mass.dpr, y = (sy - mass.rect.top) * mass.dpr;
     const s = symbole.filter((q) => Math.hypot(q.x - x, q.y - y) < (SYMBOL + 4) * mass.dpr).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
-    return s ? geraete().find((d) => d.k === s.d.k) : null;
+    const d = s && geraete().find((x) => x.k === s.d.k);
+    const ding = d && d.amDing && liste().find((m) => m.name === d.moebel && m.mitGeraet === d.id && m.ziehbar);
+    return ding || d || null;
   };
   const getroffen = (p) => liste().filter((m) => innen(p, ecken(m))).sort((a, b) => a.b * a.t - b.b * b.t)[0] || null;
   const amGriff = (sx, sy) => {
@@ -377,7 +390,8 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
     gewaehlt = m ? schluessel(m) : null;
     zurueck.hidden = !(m && m.vonHand);
     if (!m) sage('Tippe ein Möbel oder Gerät an – „Geräte“ sucht eines.');
-    else if (m.geraet) sage(`${m.name} (${m.raumName})${m.ohnePlatz ? ', noch ohne Platz' : ''}: ziehen zum Verschieben.`);
+    else if (m.geraet && m.amDing) sage(`${m.name} (${m.raumName}) ist im Plan „${m.moebel}“ – es steht, wo das steht.`);
+    else if (m.geraet) sage(`${m.name} (${m.raumName})${m.ohnePlatz ? ', noch ohne Platz' : m.fenster ? ', am Fenster' : ''}: ziehen zum Verschieben.`);
     else if (!m.ziehbar) sage(m.art === 'unbekannt' ? 'Das ist, wo Robert nicht hinkommt – niemand hat es benannt; es lässt sich nicht verschieben.' : `${m.name} steht mehrmals da und lässt sich hier nicht einzeln verschieben.`);
     else sage(`${m.name}: ziehen zum Verschieben, am runden Griff drehen.`);
     zeichnen();

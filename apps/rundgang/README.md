@@ -253,7 +253,21 @@ A room's own furniture, optional (`einrichtung.go`):
   front faces `(-sin w, cos w)` (a chair to its table, a picture into the room); `ab_m`: its lower edge above the room's
   floor (a picture, a wall cupboard, a pendant); `farbe`: its body's colour, over its kind's.
 - `form`: `tisch`, `stuhl`, `sofa`, `sessel`, `couchtisch`, `schreibtisch`, `bett`, `schrank`, `regal`, `geraet`, `heizung`,
-  `bild`, `spiegel`, `teppich`, `haenge`, `stehlampe`, `pflanze`, `tv`, `kamin`, `ding`; none: by its name.
+  `bild`, `spiegel`, `teppich`, `haenge`, `stehlampe`, `pflanze`, `tv`, `kamin`, `spot`, `sensor`, `ding`; none: by its
+  name. `spot`: flush in the room's ceiling, whatever `ab_m` says; one much longer than deep (`breite_m` > 3 × `tiefe_m`)
+  is a strip at `ab_m` (under a cupboard), lighting down. A `stehlampe` under 0.6 m is a floor uplighter washing the
+  wall over it. `sensor`: a small box at `ab_m`.
+- `geraet`?: the HA entity this thing is (owner 2026-12-20): it glows in the device's live colour, a tap switches it, it
+  is the device in „Geräte“, and the device is drawn nowhere else. Several things may name one (spots on one dimmer):
+  all glow, a tap on any switches the group. A lamp (`light.*`) lights like one (a spot's soft cone, an uplighter's wall);
+  a `switch.*` or `media_player.*` on another thing (a washing machine on a plug) is drawn as the thing with a small
+  light that says on or off. A `binary_sensor.*` on a `sensor` pulses while on; a tap says what it sees and the readings
+  its `anzeige`?: `["sensor.…"]` names (as far as Homes sends them; such a reading is not drawn as a device of its own).
+  A thing without `geraet` is furniture. In the top view a spot is a ring, a sensor a dot; a device on a thing moves with
+  it.
+- A blind (`cover.*`, art `rollo`) with no place hangs over a window or sliding glass door of its room: the one in the
+  plan room its name starts like (≥ 3 letters, „Esszimmerjalousien“ → `esszimmer…`), else the biggest, one not yet
+  taken first; it is drawn down over the window when shut, up in its box when open.
 - An open plan's parts (`bereich` shared) are one room: the einrichtung of all its parts is drawn.
 
 Optional, for the look:

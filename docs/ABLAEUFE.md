@@ -338,3 +338,17 @@ Und die Seite prüft beim Start jede Tür selbst und schreibt ins Protokoll, ob 
 Wenn jemand im Flur steht und hinter der Wand ein Möbel oder Gerät eines anderen Raums nah ist,
 Dann steht sein Name nicht auf der Wand,
 Und sieht er es durch eine Tür oder im selben Raum, wird es genannt wie bisher.
+
+### A-55 Was im Plan ein Gerät ist, leuchtet und schaltet dort
+Wenn ein Ding der Einrichtung ein Gerät nennt (`geraet`: eine Hängeleuchte, Spots in der Decke, ein Fluter am Boden, eine Leiste unter dem Schrank, eine Waschmaschine an einer Steckdose, ein Bewegungsmelder), auch mehrere Dinge dasselbe (drei Spots an einem Dimmer),
+Dann ist jedes dieser Dinge das Gerät: es leuchtet in der echten Farbe der Lampe, wenn sie an ist, und ein Tippen auf irgendeines schaltet sie alle, wie jedes Gerät,
+Und ein Spot sitzt bündig in der Decke mit einem weichen Lichtkegel darunter, ein Fluter unter 60 cm steht am Boden und taucht die Wand darüber in sein Licht, eine Leiste leuchtet nach unten,
+Und was keine Lampe ist (die Waschmaschine), steht als es selbst da, mit einem kleinen Licht darauf, das an oder aus sagt,
+Und ein Bewegungsmelder ist klein an seiner Wand, sein Licht pulsiert, solange er etwas sieht; ein Tippen sagt, was er sieht und was er misst („18,5 °C“), er schaltet nichts,
+Und das Gerät steht in „Geräte“ an diesem Ding, nicht noch einmal für sich; ein Ding ohne `geraet` ist nur ein Möbel; in der Draufsicht ist ein Spot ein kleiner Ring und ein Melder ein Punkt.
+
+### A-56 Eine Jalousie hängt an ihrem Fenster
+Wenn eine Jalousie (ein `cover`) keinen Platz hat, weder im Plan noch von Homes noch von einem Admin,
+Dann hängt sie über einem Fenster (oder einer Schiebetür) ihres Raums: dem auf der Seite, die ihr Name nennt („Esszimmer…“ auf der Essseite), sonst dem größten,
+Und sie ist so weit unten, wie sie wirklich ist: zu über das ganze Fenster, offen oben in ihrem Kasten,
+Und ein Tippen öffnet oder schließt sie, wie jedes Gerät.

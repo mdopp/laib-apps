@@ -51,6 +51,30 @@ export function formVon(m, d) {
   return d.art === 'licht' ? { form: 'steh' } : null;
 }
 
+// formAusDing: the shape a device takes from the plan's thing that is it (einrichtung `geraet`, owner 2026-12-20): a
+// spot in the ceiling, a strip (a spot much longer than deep: under a cupboard, a bar of spots), a floor uplighter (a
+// standing lamp under 60 cm), a pendant, a TV; anything else (a plug's washing machine, a soundbar) is drawn as the
+// thing itself with a small light on it that says on or off
+export function formAusDing(m) {
+  if (m.form === 'spot') return m.b > 3 * m.t ? 'leiste' : 'spot';
+  if (m.form === 'sensor') return 'sensor';
+  if (m.form === 'stehlampe') return (m.hoehe_m || 1.6) < 0.6 ? 'fluter' : 'steh';
+  return { haenge: 'haenge', tv: 'tv', leiste: 'leiste' }[m.form] || 'anzeige';
+}
+
+// fensterWahl: which of a room's windows a blind with no place of its own covers (owner 2026-12-20: the
+// „Esszimmerjalousien“ on the dining side, the „Wohnzimmerjalousien“ on the living side): the one whose plan room shares
+// the start of its name (3 letters and more), else the biggest; one already taken only if nothing else fits
+export function fensterWahl(name, ks, belegt = new Set()) {
+  const n = norm(name), anfang = (a) => { let i = 0; while (i < a.length && a[i] === n[i]) i++; return i; };
+  let best = -1, wert = -Infinity;
+  ks.forEach((k, i) => {
+    const p = anfang(norm(k.raum)), w = (p >= 3 ? 100 + p : 0) - (belegt.has(i) ? 50 : 0) + k.flaeche;
+    if (w > wert) { wert = w; best = i; }
+  });
+  return best;
+}
+
 export function norm(s) {
   return String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
 }
@@ -191,6 +215,28 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     return sp;
   }
 
+  // a floor's windows and sliding glass doors, each from inside its room: where it is (on the wall's inner face), the
+  // room, which way the room is, its width, sill and height
+  function fensterVon(e) {
+    const roh = [...(e.roh.fenster || []).map((f) => ({ f, unten: f.bruestung_m ?? 0.9, hoehe: f.hoehe_m ?? 1.2 })),
+      ...(e.roh.tueren || []).filter((t) => t.art === 'schiebetuer').map((t) => ({ f: t, unten: 0, hoehe: t.hoehe_m ?? 2.1 }))];
+    const out = [];
+    for (const { f, unten, hoehe } of roh) {
+      const w = e.waende.find((x) => x.id === f.an_wand);
+      if (!w || !f.pos) continue;
+      for (const k of [1, -1]) {
+        const n = [w.n[0] * k, w.n[1] * k], q = [f.pos[0] + n[0] * (w.d / 2 + 0.3), f.pos[1] + n[1] * (w.d / 2 + 0.3)];
+        const i = e.raeume.findIndex((x) => x.begehbar && innen(q, x.umriss));
+        if (i < 0) continue;
+        const breite = f.breite_m || 1;
+        out.push({ r: e.raeume[i], roh: e.roh.raeume[i] || {}, raum: e.raeume[i].name, x: f.pos[0] + n[0] * (w.d / 2 + 0.05), y: f.pos[1] + n[1] * (w.d / 2 + 0.05),
+          n, u: w.u, breite, unten, hoehe, flaeche: breite * hoehe });
+        break;
+      }
+    }
+    return out;
+  }
+
   // ---- the furniture and the photo frames, once per answer that changes them ----
   function bauen(antwort) {
     for (const g of gruppen.values()) g.parent && g.parent.remove(g);
@@ -239,38 +285,62 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
           stand.ausKarte += m.aus_karte ? 1 : 0;
           const regel = String(m.regel || '').split(' ')[0];
           regeln[regel] = (regeln[regel] || 0) + 1;
-          if (m.geraet && da.has(m.geraet) && !dinge.has(m.geraet)) dinge.set(m.geraet, { m, r });
-          else if (!m.geraet || !da.has(m.geraet)) moebelBauen(gruppe, r, m, e.waende);
+          if (m.geraet && da.has(m.geraet)) { // that thing is the device; several may be one (spots on one dimmer)
+            if (!dinge.has(m.geraet)) dinge.set(m.geraet, []);
+            dinge.get(m.geraet).push({ m, r });
+          } else moebelBauen(gruppe, r, m, e.waende);
         }
       }
       // where each device stands: an admin's place (the top view), the einrichtung's thing, Homes' Hauskarte, the
       // thing Homes linked it to; the rest fanned out around its room's middle, never on one spot
       const namen = new Map(he.raeume.map((x) => [x.id, x.name]));
-      const stellen = he.geraete.map((d) => {
-        const ding = dinge.get(d.id), r = ding ? ding.r : zuRaum.get(d.raum);
-        let p = d.platz ? [d.platz.x, d.platz.y] : ding && ding.m.einrichtung ? [ding.m.x, ding.m.y] : d.plan_px && rahmen ? rahmen(d.plan_px) : null;
+      // the plan thing's shape for a device: the einrichtung's own (formAusDing), else by the recognised thing's name
+      const alsDing = (d, m) => (m.einrichtung ? { amPlan: true, form: formAusDing(m), ab: m.ab, aus: m.farbe || null, hoch: m.hoehe_m, breite: m.b, w: m.w || 0, anzeige: m.anzeige || [] }
+        : { ...formVon(m, d), w: m.w || 0, breite: m.b });
+      // a reading a sensor of the plan names (its `anzeige`, sensor.*) is said on its tap, not drawn on its own
+      const werte = new Set([...dinge.values()].flat().flatMap((t) => t.m.anzeige || []));
+      const stellen = he.geraete.filter((d) => !werte.has(d.id)).map((d) => {
+        const teile = dinge.get(d.id) || [], ding = teile[0], r = ding ? ding.r : zuRaum.get(d.raum);
+        let p = ding && ding.m.einrichtung ? [ding.m.x, ding.m.y] : d.platz ? [d.platz.x, d.platz.y] : d.plan_px && rahmen ? rahmen(d.plan_px) : null;
         const geschaetzt1 = !p;
         if (!p && ding) p = [ding.m.x, ding.m.y];
         if (ding) {
           verbunden++;
           d.moebel = ding.m.name;
-          Object.assign(d, formVon(ding.m, d), { w: ding.m.w || 0, breite: ding.m.b });
-          // the einrichtung's lamp: its form, its height and its colour while off (a black dome stays black)
-          if (ding.m.einrichtung) Object.assign(d, { form: { haenge: 'haenge', stehlampe: 'steh', tv: 'tv' }[ding.m.form] || d.form, ab: ding.m.ab, aus: ding.m.farbe || null });
+          Object.assign(d, alsDing(d, ding.m));
         }
-        return { d, r, p, geschaetzt1, ohnePlatz: !p };
+        return { d, r, p, geschaetzt1, ohnePlatz: !p, teile };
       });
+      // a blind with no place: over a window of its room (or a sliding glass door), drawn as its slats there
+      const oeffnungen = fensterVon(e), belegt = new Set();
+      for (const s of stellen.filter((x) => !x.p && x.d.art === 'rollo' && !x.d.tor)) {
+        const ks = oeffnungen.filter((k) => k.roh.bereich === s.d.raum || k.r === s.r), i = fensterWahl(s.d.name, ks, belegt);
+        if (i < 0) continue;
+        belegt.add(i);
+        s.d.fenster = ks[i];
+        s.p = [ks[i].x, ks[i].y];
+        s.r = ks[i].r;
+        s.geschaetzt1 = s.ohnePlatz = false;
+      }
       for (const r of new Set(stellen.filter((s) => !s.p && s.r).map((s) => s.r))) {
         const hier = stellen.filter((s) => !s.p && s.r === r), ps = auffaechern(mitte(r.umriss), hier.length, r.umriss, innen);
         hier.forEach((s, i) => { s.p = ps[i]; });
       }
-      for (const { d, r, p, geschaetzt1, ohnePlatz } of stellen) {
+      for (const { d, r, p, geschaetzt1, ohnePlatz, teile } of stellen) {
         if (!p) { stand.ohneRaum++; continue; }
         geschaetzt += geschaetzt1;
         geraetBauen(gruppe, e, r, { ...d, x: p[0], y: p[1], geschaetzt: geschaetzt1 });
+        // the other things that are this device (two more spots on the dimmer): each lit, each a tap
+        for (const t of teile.slice(1)) geraetBauen(gruppe, e, t.r, { ...d, ...alsDing(d, t.m), x: t.m.x, y: t.m.y, geschaetzt: false, glied: true });
+        // a thing drawn as itself (a washing machine on a plug): its own shape, a tap on it switches
+        for (const t of teile.filter((x) => x.m.einrichtung && formAusDing(x.m) === 'anzeige')) {
+          const g = moebelBauen(gruppe, t.r, t.m, e.waende);
+          g.traverse((o) => { if (o.isMesh && !o.userData.ohneExport) { o.userData.geraet = d.id; getroffen.push(o); } });
+        }
         const g = stand.geraete.get(d.id).d; // a blind sits on its wall
         stand.geraeteListe.push({ etage: e.id, raum: d.raum, raumName: namen.get(d.raum) || (r && r.name) || d.raum, id: d.id, name: d.name,
-          art: d.art, form: d.form || null, moebel: d.moebel || null, x: g.x, y: g.y, ohnePlatz, vonHand: !!d.platz });
+          art: d.art, form: d.form || null, moebel: d.moebel || null, x: g.x, y: g.y, ohnePlatz, vonHand: !!d.platz && !(teile[0] && teile[0].m.einrichtung),
+          amDing: !!(teile[0] && teile[0].m.einrichtung), fenster: !!d.fenster });
       }
     }
     erzaehle('geraete', { geraete: stand.geraete.size, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum, verbunden, regeln,
@@ -323,11 +393,11 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       lSeite = ende(1) <= ende(-1) ? 1 : -1;
     }
     const leicht = !!m.vermutet, eigen = r.farben && r.farben.moebel;
-    if (m.art === 'unbekannt' || (m.umriss && m.umriss.length > 2 && form !== 'sofa')) return robertsUmriss(gruppe, r, m, h);
+    if (m.art === 'unbekannt' || (m.umriss && m.umriss.length > 2 && form !== 'sofa')) return robertsUmriss(gruppe, r, m, h) || new THREE.Group();
     const selbst = (rolle) => (m.farbe && farbeFuer(form, rolle) != null ? [m.farbe, farbeFuer(form, rolle)] : null);
     const { g, sitz, oben } = formBauen(THREE, { form, name: m.name, b: Math.max(0.05, m.b), t: Math.max(0.02, m.t), h }, (rolle) => rolleStoff(rolle, leicht, eigen, selbst(rolle)),
       { decke: r.decke - boden, lSeite, ab: m.ab, kante: kanteStoff, wandAb: Math.max(0.05, Math.min(1, wandAb([m.x, m.y]) - m.t / 2)) });
-    if (m.ab < 0.05 && !['teppich', 'bild', 'spiegel', 'haenge', 'heizung'].includes(form)) g.add(bodenSchatten(m.b, m.t));
+    if (m.ab < 0.05 && !['teppich', 'bild', 'spiegel', 'haenge', 'heizung', 'spot'].includes(form)) g.add(bodenSchatten(m.b, m.t));
     g.position.set(m.x, boden + 0.002, -m.y);
     g.rotation.y = dreh;
     g.userData.gltf = gltfDing(m, r);
@@ -338,8 +408,9 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     sp.userData.ort = [m.x, m.y];
     stand.orte[m.name] = [m.x, m.y];
     stand.gezeichnet.push({ name: m.name, wort, form, raum: r.name, x: m.x, y: m.y, w: m.w, ab: m.ab, sitz, oben, vermutet: leicht,
-      farbe: m.farbe || null, einrichtung: !!m.einrichtung, vonHand: !!m.von_hand });
+      farbe: m.farbe || null, einrichtung: !!m.einrichtung, vonHand: !!m.von_hand, geraet: m.geraet || null });
     stand.moebel++;
+    return g;
   }
 
   // a small frame on the room's longest wall; a tap opens the photo large
@@ -376,7 +447,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     const boden = r ? r.boden : e.boden, g = new THREE.Group(), decke = (r ? r.decke : e.oben) - boden;
     let h = ARTEN_HOEHE[d.art] ?? 1.0;
     let wand = null;
-    if (['rollo', 'fenster', 'heizung'].includes(d.art)) { // at the nearest wall, facing into the room
+    if (['rollo', 'fenster', 'heizung'].includes(d.art) && !d.fenster && !d.form) { // at the nearest wall, facing into the room
       let best = Infinity;
       for (const w of e.waende) { const dd = abstand([d.x, d.y], w.a, w.b); if (dd < best) { best = dd; wand = w; } }
       if (wand && best < 2) {
@@ -396,14 +467,64 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       v.schein.position.y = y;
       g.add(v.schein);
     };
-    if (d.form === 'haenge') { // a cord from the ceiling, a shade, its light below
+    // a cone of light under a spot, a wash up a wall over an uplighter: seen when on, never in the way of a tap
+    const licht = (geo, y) => {
+      const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: ton.an, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide }));
+      m.position.y = y;
+      m.userData.ohneTreffer = m.userData.ohneExport = true;
+      g.add(m);
+      return m;
+    };
+    if (d.fenster) { // a blind over its window: a box at the top, the slats down to where it stands (zeigen)
+      const F = d.fenster;
+      g.rotation.y = Math.atan2(F.n[0], -F.n[1]);
+      teil(new THREE.BoxGeometry(F.breite + 0.1, 0.1, 0.12), ton.moebel, F.unten + F.hoehe + 0.06);
+      v.panzer = teil(new THREE.BoxGeometry(F.breite + 0.04, 1, 0.025), ton.moebel, F.unten + F.hoehe / 2);
+      v.jalousie = F;
+      h = F.unten + F.hoehe + 0.1;
+    } else if (d.form === 'spot') { // flush in the ceiling: its rim, its lens, a soft cone below when on
+      const rr = Math.max(0.03, (d.breite || 0.09) / 2);
+      h = decke - 0.008;
+      teil(new THREE.CylinderGeometry(rr + 0.012, rr + 0.012, 0.004, 20), ton.moebel, decke - 0.003);
+      v.kugel = teil(new THREE.CylinderGeometry(rr, rr, 0.006, 20), ton.aus, h);
+      const lang = Math.min(1.8, decke - 0.4);
+      v.kegel = licht(new THREE.CylinderGeometry(0.03, 0.45, lang, 24, 1, true), h - lang / 2);
+      glimmen(h - 0.06, 0.5);
+    } else if (d.form === 'fluter') { // a small can on the floor washing the wall behind it in its light
+      const hh = Math.max(0.12, Math.min(0.6, d.hoch || 0.35));
+      teil(new THREE.CylinderGeometry(0.07, 0.09, hh, 16), ton.dunkel, hh / 2);
+      v.kugel = teil(new THREE.CylinderGeometry(0.065, 0.065, 0.01, 16), ton.aus, hh + 0.004);
+      h = hh;
+      let wand = null, best = 1.2;
+      for (const w of e.waende) { const dd = abstand([d.x, d.y], w.a, w.b); if (dd < best) { best = dd; wand = w; } }
+      if (wand) {
+        const s0 = (d.x - wand.a[0]) * wand.u[0] + (d.y - wand.a[1]) * wand.u[1], k = Math.sign((d.x - wand.a[0]) * wand.n[0] + (d.y - wand.a[1]) * wand.n[1]) || 1;
+        const px = wand.a[0] + wand.u[0] * s0 + wand.n[0] * k * (wand.d / 2 + 0.01), py = wand.a[1] + wand.u[1] * s0 + wand.n[1] * k * (wand.d / 2 + 0.01);
+        const H = Math.min(2.4, decke - 0.05);
+        v.wash = licht(new THREE.PlaneGeometry(1.0, H), H / 2 + 0.02);
+        v.wash.material.map = waschTex();
+        v.wash.position.x = px - d.x; v.wash.position.z = -(py - d.y);
+        v.wash.rotation.y = Math.atan2(wand.n[0] * k, -wand.n[1] * k);
+      }
+      glimmen(hh + 0.12, 0.7);
+    } else if (d.form === 'sensor') { // a small box on its wall or cupboard, its light pulses while it sees something
+      h = Math.max(0.05, d.ab || 1.8);
+      teil(new THREE.BoxGeometry(0.07, 0.07, 0.035), ton.moebel, h);
+      v.kugel = teil(new THREE.SphereGeometry(0.012, 10, 8), ton.aus, h + 0.015);
+      v.puls = true;
+      glimmen(h + 0.015, 0.25);
+    } else if (d.form === 'anzeige') { // the thing is drawn as itself: a small light on its top says on or off
+      h = (d.ab || 0) + Math.min(d.hoch || 0.5, decke - (d.ab || 0) - 0.05) + 0.03;
+      v.kugel = teil(new THREE.SphereGeometry(0.03, 12, 8), ton.aus, h);
+      glimmen(h, 0.35);
+    } else if (d.form === 'haenge') { // a cord from the ceiling, a shade, its light below
       h = d.ab != null ? Math.min(decke - 0.05, d.ab + 0.1) : Math.max(1.0, decke - d.tief);
       if (decke - h > 0.05) teil(new THREE.CylinderGeometry(0.008, 0.008, decke - h, 6), ton.dunkel, (decke + h) / 2);
       v.kugel = teil(new THREE.CylinderGeometry(0.07, 0.24, 0.18, 20, 1, true), ton.aus, h);
       v.kugel.material.side = THREE.DoubleSide;
       glimmen(h - 0.12, 1.3);
-    } else if (d.form === 'leiste') {
-      h = Math.max(1.0, decke - 0.12);
+    } else if (d.form === 'leiste') { // under the ceiling, or where the plan says (under a cupboard), glowing down
+      h = d.ab > 0.05 ? Math.min(d.ab, decke - 0.03) : Math.max(1.0, decke - 0.12);
       v.kugel = teil(new THREE.BoxGeometry(Math.min(d.breite || 1.0, 2.5), 0.03, 0.04), ton.aus, h);
       glimmen(h, 1.0);
     } else if (d.form === 'tisch') { // on a small table
@@ -442,30 +563,53 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       v.kugel = teil(new THREE.BoxGeometry(0.16, 0.16, 0.08), d.art === 'heizung' ? ton.moebel : ton.aus, h);
       if (d.art === 'heizung') v.kugel.scale.set(5, 3.5, 1);
     }
-    g.traverse((o) => { if (o.isMesh) { o.userData.geraet = d.id; getroffen.push(o); } });
+    g.traverse((o) => { if (o.isMesh && !o.userData.ohneTreffer) { o.userData.geraet = d.id; getroffen.push(o); } });
     g.userData.gltf = { teil: 'geraet', name: d.moebel || d.name, raum: r ? r.name : null, geraet: d.id, bereich: d.raum || null, art: d.art };
     v.etikett = etikett(gruppe, '', d.x, d.y, boden + h + 0.45);
     v.etikett.userData.ort = [d.x, d.y];
     gruppe.add(g);
+    const haupt = d.glied && stand.geraete.get(d.id);
+    if (haupt) { (haupt.mehr = haupt.mehr || []).push(v); zeigen(haupt, {}); return; }
     stand.geraete.set(d.id, v);
     zeigen(v, d);
+  }
+
+  // the wash an uplighter throws up a wall: bright at its foot, fading up and to the sides
+  let waschBild = null;
+  function waschTex() {
+    if (waschBild) return waschBild;
+    const c = document.createElement('canvas'), x = c.getContext('2d'), weiss = '#' + new THREE.Color(1, 1, 1).getHexString();
+    c.width = 64; c.height = 128;
+    const v = x.createRadialGradient(32, 128, 2, 32, 128, 120);
+    v.addColorStop(0, weiss);
+    v.addColorStop(1, 'transparent');
+    x.fillStyle = v;
+    x.fillRect(0, 0, 64, 128);
+    return (waschBild = new THREE.CanvasTexture(c));
   }
 
   // the state on the thing itself: glowing, open, playing; the label with its words
   function zeigen(v, d) {
     v.d = { ...v.d, ...d };
-    const an = v.d.an, farbe = v.d.farbe ? new THREE.Color(v.d.farbe[0] / 255, v.d.farbe[1] / 255, v.d.farbe[2] / 255) : ton.an;
-    if (v.kugel) {
-      v.kugel.material.color.copy(an ? farbe : v.d.aus ? new THREE.Color(v.d.aus) : ton.aus);
-      v.kugel.material.emissive.copy(an ? farbe : new THREE.Color(0, 0, 0));
-    }
-    if (v.schein) {
-      v.schein.material.opacity = an ? 0.55 : 0;
-      v.schein.material.color.copy(farbe);
-    }
-    if (v.panzer) { const zu = v.d.art === 'rollo' ? !an : false; v.panzer.scale.y = zu ? 1 : 0.15; v.panzer.position.y = (ARTEN_HOEHE[v.d.art] ?? 1.5) + (zu ? 0 : 0.51); }
+    if (v.d.amPlan) v.d.geschaetzt = false; // it is where its thing of the plan is, not a guess
+    const an = v.d.an, farbe = v.d.farbe ? new THREE.Color(`rgb(${v.d.farbe.join(",")})`) /* the lamp's own colour as HA says it (sRGB) */ : ton.an;
     const text = stand.laeuft.has(v.d.id) ? kurz(v.d.name, 'schaltet …') : kurz(v.d.name, v.d.zustand, v.d.geschaetzt ? 'Platz geschätzt' : null);
-    v.etikett.userData.text = text;
+    for (const t of [v, ...(v.mehr || [])]) { // the device and every other thing that is it, all in its live colour
+      if (t.kugel) {
+        t.kugel.material.color.copy(an ? farbe : v.d.aus ? new THREE.Color(v.d.aus) : ton.aus);
+        t.kugel.material.emissive.copy(an ? farbe : new THREE.Color(0, 0, 0));
+      }
+      if (t.schein) {
+        t.schein.material.opacity = an ? 0.55 : 0;
+        t.schein.material.color.copy(farbe);
+      }
+      for (const [teil, stark] of [[t.kegel, 0.05], [t.wash, 0.7]]) if (teil) { teil.material.opacity = an ? stark : 0; teil.material.color.copy(farbe); }
+      if (t.jalousie) { // open: drawn up into its box; shut: down over the window
+        const F = t.jalousie, zu = v.d.art === 'rollo' ? !an : false, hoch = zu ? F.hoehe : 0.1;
+        t.panzer.scale.y = hoch; t.panzer.position.y = F.unten + F.hoehe - hoch / 2;
+      } else if (t.panzer) { const zu = v.d.art === 'rollo' ? !an : false; t.panzer.scale.y = zu ? 1 : 0.15; t.panzer.position.y = (ARTEN_HOEHE[v.d.art] ?? 1.5) + (zu ? 0 : 0.51); }
+      t.etikett.userData.text = text;
+    }
   }
 
   // ---- asking Homes, through the Rundgang's server ----
@@ -478,8 +622,10 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       stand.erreichbar = true;
       if (hinweisText.textContent === UNERREICHBAR) { weggetippt = ''; satz(''); }
       const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.geraete.map((d) => [d.id, d.raum, d.plan_px, d.platz])]));
+      stand.werte = new Map(j.etagen.flatMap((e) => e.geraete.map((d) => [d.id, d.zustand])));
       if (form !== bekannt) { bekannt = form; bauen(j); return; }
       for (const e of j.etagen) for (const d of e.geraete) { const v = stand.geraete.get(d.id); if (v && !stand.laeuft.has(d.id)) zeigen(v, d); }
+      stand.werte = new Map(j.etagen.flatMap((e) => e.geraete.map((d) => [d.id, d.zustand])));
     } catch (err) {
       if (stand.erreichbar !== false) erzaehle('homes', { erreichbar: false, grund: String(err) });
       stand.erreichbar = false;
@@ -490,7 +636,13 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   async function schalten(id) {
     const v = stand.geraete.get(id);
     if (!v || stand.laeuft.has(id)) return;
-    if (!v.d.schaltbar) { satz(`${v.d.name}: ${v.d.zustand} – das lässt sich im Rundgang nicht schalten.`); return; }
+    if (!v.d.schaltbar) { // a sensor: what it sees and what it measures (its anzeige, as far as Homes sends them)
+      const werte = (v.d.anzeige || []).map((x) => stand.werte && stand.werte.get(x)).filter(Boolean);
+      const was = [v.d.zustand, ...werte].filter(Boolean).join(' · ');
+      satz(v.d.form === 'sensor' ? `${v.d.name}: ${was}` : `${v.d.name}: ${v.d.zustand} – das lässt sich im Rundgang nicht schalten.`, 5000);
+      erzaehle('sensor', { id, satz: hinweisText.textContent });
+      return;
+    }
     stand.laeuft.add(id);
     zeigen(v, {});
     ziel.textContent = `${v.d.name}: schaltet …`;
@@ -576,7 +728,10 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       return [...stand.geraete.values()].map((v) => {
         const p = new THREE.Vector3();
         (v.kugel || v.g).getWorldPosition(p);
-        return { id: v.d.id, x: v.d.x, y: v.d.y, an: v.d.an, geschaetzt: v.d.geschaetzt, zustand: v.d.zustand, form: v.d.form || null, moebel: v.d.moebel || null, hoehe: p.y };
+        // each thing that is it (three spots on one dimmer) and the colour its light shows now; a blind's drawn height
+        const lichter = [v, ...(v.mehr || [])].map((t) => (t.kugel ? '#' + t.kugel.material.color.getHexString() : null));
+        return { id: v.d.id, x: v.d.x, y: v.d.y, an: v.d.an, geschaetzt: v.d.geschaetzt, zustand: v.d.zustand, form: v.d.form || null, moebel: v.d.moebel || null, hoehe: p.y,
+          teile: lichter.length, lichter, wand: !!v.wash, kegel: !!v.kegel, behang: v.jalousie ? +v.panzer.scale.y.toFixed(2) : null, fenster: !!v.jalousie };
       });
     },
     get moebel() { return stand.moebel; },
@@ -645,6 +800,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   const blick = new THREE.Vector3();
   let gezeigt = null;
   return function schritt() {
+    const puls = 0.3 + 0.25 * Math.sin(performance.now() / 160); // a sensor that sees something pulses
+    for (const v of stand.geraete.values()) if (v.puls && v.schein) v.schein.material.opacity = v.d.an ? puls : 0;
     kamera.getWorldDirection(blick);
     const vorn = Math.atan2(-blick.z, blick.x);
     let bestes = null, wert = Infinity;
