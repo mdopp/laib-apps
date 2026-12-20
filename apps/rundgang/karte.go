@@ -24,15 +24,16 @@ import (
 	"strings"
 )
 
-// homesKarte is a floor's `karte` in Homes' answer: the picture's type and time, the alignment
+// homesKarte is a floor's `karte` in Homes' answer: the picture's type and time, the alignment (Spiegel: p as conj(p))
 type homesKarte struct {
-	Typ   string  `json:"typ"`
-	Stand string  `json:"stand"`
-	S     float64 `json:"s"`
-	W     float64 `json:"w"`
-	X     float64 `json:"x"`
-	Y     float64 `json:"y"`
-	Seite float64 `json:"seite"`
+	Typ     string  `json:"typ"`
+	Stand   string  `json:"stand"`
+	S       float64 `json:"s"`
+	W       float64 `json:"w"`
+	X       float64 `json:"x"`
+	Y       float64 `json:"y"`
+	Seite   float64 `json:"seite"`
+	Spiegel bool    `json:"spiegel"`
 }
 
 // grundrissPunkte is haus.json's `grundriss`: two points of Homes' plan picture (px, y down) and their metres
@@ -160,14 +161,13 @@ func karteLesen(bild []byte, typ string, hk homesKarte, gr *grundrissPunkte, pla
 	t := complex(hk.X, hk.Y)
 	kette := func(p pt) pt { // plan metres → plan px → plan widths → the map's widths → its viewBox → the PNG's pixels
 		u, v := zuPlan(p)
-		q := a*complex(u/planBreite, v/planBreite) + t
+		q := a*complex(u/planBreite, map[bool]float64{true: -v, false: v}[hk.Spiegel]/planBreite) + t // turned over: homes 2026-12-20
 		fx, fy := real(q), imag(q)/hk.Seite
 		vx, vy := vb[0]+fx*vb[2], vb[1]+fy*vb[3]
 		return pt{(vx - platz[0]) * float64(k.w) / platz[2], (vy - platz[1]) * float64(k.h) / platz[3]}
 	}
 	k.zuPx, _ = affinVon([3]pt{{0, 0}, {1, 0}, {0, 1}}, [3]pt{kette(pt{0, 0}), kette(pt{1, 0}), kette(pt{0, 1})}) // each step is affine
-	k.stand, k.quelle = hk.Stand, "ausrichtung"
-	k.pixelM = 1 / math.Sqrt(math.Abs(k.zuPx.det()))
+	k.stand, k.quelle, k.pixelM = hk.Stand, "ausrichtung", 1/math.Sqrt(math.Abs(k.zuPx.det()))
 	return k, nil
 }
 
