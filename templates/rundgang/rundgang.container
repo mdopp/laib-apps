@@ -12,6 +12,9 @@ Environment=PROXY_SECRET=${PROXY_SECRET}
 Environment=RUNDGANG_HAUS=/data/haus.json
 Environment=RUNDGANG_PLATZ=/data/platz.json
 Volume=${DATA_DIR}/rundgang:/data:z
+# the image runs as distroless nonroot (65532): the folder on the box is the host user's, so map it to that uid,
+# or platz.json, roboterkarte.json and erkennen.json cannot be written (seen on the box 2026-12-20: permission denied)
+UserNS=keep-id:uid=65532,gid=65532
 # Homes' own port (never through Caddy) and the Rundgang's key there: devices, furniture, photos, switching
 Environment=HOMES_URL=${HOMES_URL}
 Environment=HOMES_TOKEN=${HOMES_TOKEN}
