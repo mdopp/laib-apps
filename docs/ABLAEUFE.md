@@ -352,3 +352,9 @@ Wenn eine Jalousie (ein `cover`) keinen Platz hat, weder im Plan noch von Homes 
 Dann hängt sie über einem Fenster (oder einer Schiebetür) ihres Raums: dem auf der Seite, die ihr Name nennt („Esszimmer…“ auf der Essseite), sonst dem größten,
 Und sie ist so weit unten, wie sie wirklich ist: zu über das ganze Fenster, offen oben in ihrem Kasten,
 Und ein Tippen öffnet oder schließt sie, wie jedes Gerät.
+
+### A-57 Gehen mit dem Joystick
+Wenn jemand den Rundgang öffnet, auf dem Telefon oder am Computer,
+Dann steht unten links immer ein Joystick, ein Kreis mit einem Knopf, über den Geschoss-Knöpfen und nicht auf der kleinen Karte,
+Und wer den Knopf zieht, geht in diese Richtung, je weiter, desto schneller (auf einer Treppe die Treppe entlang); beim Loslassen springt er zurück und das Gehen hört auf,
+Und wer anderswo zieht, sieht sich um und geht dabei nicht.

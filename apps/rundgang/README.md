@@ -1,7 +1,8 @@
 # rundgang
 
-For the family: walk through your own house in first person, in the browser — on the phone with
-the left thumb to walk and the right one to look around, on a computer with W A S D and the mouse.
+For the family: walk through your own house in first person, in the browser — with the joystick that is always at the
+bottom left (its knob's push is the way and the speed; owner 2026-12-20: „lass uns einen Joystick bitte permanent
+einblenden“), a drag anywhere else to look around; on a computer W A S D too, and the joystick works with the mouse.
 
 - `main.go`: one page and `GET haus.json`, the house's plan, read from one file (`RUNDGANG_HAUS`,
   `/data/haus.json` on the box). Later the plan comes from Homes' Hauskarte (laib-apps#37): that is

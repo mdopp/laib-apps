@@ -1063,35 +1063,46 @@ async function los() {
   window.addEventListener('keydown', (e) => { tasten.add(taste(e)); if (e.key.startsWith('Arrow')) e.preventDefault(); });
   window.addEventListener('keyup', (e) => tasten.delete(taste(e)));
   window.addEventListener('blur', () => tasten.clear());
+  // walking is the joystick, always there at the bottom left (owner 2026-12-20: „lass uns einen Joystick bitte permanent
+  // einblenden“): its knob's way from the middle is the direction and the speed, it springs back when let go; a finger or
+  // the mouse anywhere else turns the view, never walks. On a flight the stairs' own steering still takes the push.
+  const STICK_WEG = 40;
+  stickEl.addEventListener('pointerdown', (e) => {
+    if (stick.id !== null) return;
+    const r = stickEl.getBoundingClientRect();
+    Object.assign(stick, { id: e.pointerId, ox: r.left + r.width / 2, oy: r.top + r.height / 2, f: 0, s: 0 });
+    stickEl.setPointerCapture(e.pointerId);
+    stickZiehen(e);
+    e.preventDefault();
+  });
+  function stickZiehen(e) {
+    let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy;
+    const l = Math.hypot(dx, dy);
+    if (l > STICK_WEG) { dx *= STICK_WEG / l; dy *= STICK_WEG / l; }
+    stick.f = -dy / STICK_WEG; stick.s = dx / STICK_WEG;
+    knauf.style.transform = `translate(${dx}px, ${dy}px)`;
+  }
+  const stickLos = (e) => {
+    if (e.pointerId !== stick.id) return;
+    stick.id = null; stick.f = stick.s = 0;
+    knauf.style.transform = '';
+  };
+  stickEl.addEventListener('pointermove', (e) => { if (e.pointerId === stick.id) stickZiehen(e); });
+  stickEl.addEventListener('pointerup', stickLos);
+  stickEl.addEventListener('pointercancel', stickLos);
+  stickEl.addEventListener('lostpointercapture', stickLos);
   welt.addEventListener('pointerdown', (e) => {
-    if (e.pointerType === 'touch' && e.clientX < window.innerWidth / 2 && stick.id === null) {
-      Object.assign(stick, { id: e.pointerId, ox: e.clientX, oy: e.clientY, f: 0, s: 0 });
-      stickEl.style.display = 'block';
-      stickEl.style.left = e.clientX + 'px';
-      stickEl.style.top = e.clientY + 'px';
-      knauf.style.transform = '';
-    } else if (blickZug.id === null) {
-      Object.assign(blickZug, { id: e.pointerId, x: e.clientX, y: e.clientY });
-    }
+    if (blickZug.id !== null) return;
+    Object.assign(blickZug, { id: e.pointerId, x: e.clientX, y: e.clientY });
     welt.setPointerCapture(e.pointerId);
   });
   welt.addEventListener('pointermove', (e) => {
-    if (e.pointerId === stick.id) {
-      let dx = e.clientX - stick.ox, dy = e.clientY - stick.oy;
-      const l = Math.hypot(dx, dy), max = 44;
-      if (l > max) { dx *= max / l; dy *= max / l; }
-      stick.f = -dy / max; stick.s = dx / max;
-      knauf.style.transform = `translate(${dx}px, ${dy}px)`;
-    } else if (e.pointerId === blickZug.id) {
-      ich.blick = (ich.blick + (e.clientX - blickZug.x) * 0.3 + 360) % 360;
-      ich.neigung = Math.max(-1.2, Math.min(1.2, ich.neigung - (e.clientY - blickZug.y) * 0.005));
-      blickZug.x = e.clientX; blickZug.y = e.clientY;
-    }
+    if (e.pointerId !== blickZug.id) return;
+    ich.blick = (ich.blick + (e.clientX - blickZug.x) * 0.3 + 360) % 360;
+    ich.neigung = Math.max(-1.2, Math.min(1.2, ich.neigung - (e.clientY - blickZug.y) * 0.005));
+    blickZug.x = e.clientX; blickZug.y = e.clientY;
   });
-  const loslassen = (e) => {
-    if (e.pointerId === stick.id) { stick.id = null; stick.f = stick.s = 0; stickEl.style.display = 'none'; }
-    if (e.pointerId === blickZug.id) blickZug.id = null;
-  };
+  const loslassen = (e) => { if (e.pointerId === blickZug.id) blickZug.id = null; };
   welt.addEventListener('pointerup', loslassen);
   welt.addEventListener('pointercancel', loslassen);
 

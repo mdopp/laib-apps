@@ -25,10 +25,13 @@
     background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s); padding: var(--space-3);
     font-size: var(--text-s); opacity: .94; pointer-events: none; transition: opacity .6s; }
   #hilfe.weg { opacity: 0; }
-  #stick { position: fixed; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%;
-    border: 2px solid var(--edge); background: var(--line); display: none; pointer-events: none; }
-  #stick i { position: absolute; left: 50%; top: 50%; width: 40px; height: 40px; margin: -20px 0 0 -20px;
-    border-radius: 50%; background: var(--accent-soft); border: 2px solid var(--accent); }
+  /* the joystick: always at the bottom left, above the floors' buttons, thumb-sized, see-through */
+  #stick { position: fixed; left: var(--space-3); bottom: calc(var(--space-3) + 64px); width: 110px; height: 110px; border-radius: 50%;
+    border: 2px solid var(--edge); background: var(--line); opacity: .6; touch-action: none; z-index: 2; cursor: grab; }
+  #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; pointer-events: none;
+    border-radius: 50%; background: var(--accent-soft); border: 2px solid var(--accent); transition: transform .12s ease-out; }
+  #stick:active { opacity: .85; }
+  #stick:active i { transition: none; }
   #hinweis { position: fixed; left: var(--space-2); top: calc(var(--space-2) + 48px); max-width: calc(100% - 140px); display: flex; align-items: center;
     gap: var(--space-1); background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s);
     padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); font-size: var(--text-s); opacity: .94; }
@@ -44,7 +47,7 @@
   #welt::after { content: ""; position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%;
     background: var(--panel); border: 1px solid var(--muted); opacity: .7; pointer-events: none; }
   #foto { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center;
-    justify-content: center; gap: var(--space-2); padding: var(--space-3); }
+    justify-content: center; gap: var(--space-2); padding: var(--space-3); z-index: 3; }
   #foto[hidden], #hinweis[hidden], #ziel[hidden], #schild[hidden] { display: none; }
   #foto img { width: 100%; max-height: 78vh; object-fit: contain; border-radius: var(--radius-s); }
   #stellen { margin-left: auto; margin-right: 124px; }
@@ -81,8 +84,8 @@
 <div id="oben" class="leiste"><span id="ort">Lädt das Haus …</span><button id="stellen" hidden aria-pressed="false">Möbel stellen</button></div>
 <div id="unten" class="leiste"><span id="etagen" style="display:contents"></span></div>
 <canvas id="karte" width="224" height="300" aria-label="Grundriss mit deinem Standort"></canvas>
-<div id="hilfe">Links wischen: gehen · rechts wischen: umsehen<br>Tastatur: W A S D oder Pfeile, Maus ziehen</div>
-<div id="stick"><i></i></div>
+<div id="hilfe">Kreis unten links: gehen · sonst ziehen: umsehen<br>Tastatur: W A S D oder Pfeile</div>
+<div id="stick" role="application" aria-label="Gehen: den Knopf in die Richtung ziehen"><i></i></div>
 <button id="ziel" hidden></button>
 <div id="hinweis" role="status" aria-live="polite" hidden><span></span><button type="button" aria-label="Hinweis schließen"></button></div>
 <div id="schild" aria-hidden="true"></div>
