@@ -18,7 +18,8 @@ import (
 type homes struct {
 	url, token string
 	c          *http.Client
-	platz      *platzer // places the furniture on the plan (platz.go); nil: Homes' answer as it came
+	platz      *platzer   // places the furniture on the plan (platz.go); nil: Homes' answer as it came
+	erk        *erkennung // the furniture recognition (erkennung.go); nil: Homes' furniture as it came
 }
 
 // nichtErreichbar: Homes did not answer, or not as it should; the walk goes on without devices.
@@ -68,7 +69,7 @@ func nichtDa(w http.ResponseWriter, method, pfad string, err error) {
 
 // geraete: the devices and the furniture, each thing placed on the plan
 func (h homes) geraete(w http.ResponseWriter, r *http.Request) {
-	if h.platz == nil {
+	if h.platz == nil && h.erk == nil {
 		h.frage(w, "GET", "/intern/rundgang.json", nil)
 		return
 	}
@@ -84,7 +85,9 @@ func (h homes) geraete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if res.StatusCode == http.StatusOK {
-		b = h.platz.setzen(b, map[string]any{"darf_stellen": istAdmin(r)})
+		if b = h.erk.einsetzen(b); h.platz != nil {
+			b = h.platz.setzen(b, map[string]any{"darf_stellen": istAdmin(r)})
+		}
 	}
 	w.Header().Set("Content-Type", res.Header.Get("Content-Type"))
 	w.WriteHeader(res.StatusCode)

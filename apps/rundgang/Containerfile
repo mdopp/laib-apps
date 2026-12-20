@@ -3,6 +3,9 @@ FROM docker.io/library/golang:1.27@sha256:01aa404fa56b604b6f48e90c1d6e2c79fe5cd7
 WORKDIR /src
 COPY go.mod ./
 COPY *.go ./
+COPY ablage/ ./ablage/
+COPY erkennen/ ./erkennen/
+COPY ki/ ./ki/
 COPY web/ ./web/
 RUN CGO_ENABLED=0 go build -trimpath -ldflags=-s -o /rundgang .
 

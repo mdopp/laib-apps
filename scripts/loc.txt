@@ -39,4 +39,11 @@
 #   picture, „Übernehmen“; karte.go's metres → pixels as one affine map; platzer.go: the plan rooms Homes does not know
 #   get the blobs) (owner 2026-12-19: the plan photo of a double house is hard to align, „leg die Karte selbst aufs
 #   Haus“, his yes to growing the Rundgang; the cap: what it needs + 1)
-6932 apps
+# 9,187: „Möbel erkennen“ moves from Homes into the Rundgang (Homes ADR 0008 step 3), about 2,250 lines: erkennen/
+#   (the run as it was in Homes: Inkling 2 Mini and Qwen 3.6 in turn, the lease, the retries on a broken answer and a
+#   model that did not load, the two-stage merge, the device links, the owner's word, now also his own name for a thing),
+#   ki/ (laib-lease's proxy: catalogue, lease, a chat with photos, the household model's JSON) and its fake, erkennung.go
+#   (Homes' door /intern/erkennen, the photos fetched from Homes, the one-time take-over of Homes' erkennen.json, the
+#   furniture put into the walk); Homes' lines go down by about as much (owner 2026-12-19: „Auslagern … dann einfach
+#   angehen“, his yes to growing the Rundgang; the cap: what it needs + 1)
+9187 apps

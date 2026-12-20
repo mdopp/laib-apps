@@ -9,6 +9,8 @@ package main
 // plan, over haus.json's own. One '[rundgang] {"ereignis":"ausrichten"}' line per search.
 
 import (
+	"github.com/mdopp/laib-apps/apps/rundgang/ablage"
+
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
@@ -19,8 +21,6 @@ import (
 	"io"
 	"math"
 	"net/http"
-	"os"
-	"path/filepath"
 	"slices"
 	"time"
 )
@@ -404,7 +404,7 @@ func (a ausrichter) uebernehmen(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		alle[etage] = &q.Vorschlag
 		b, _ := json.MarshalIndent(alle, "", " ")
-		err = dateiErsetzen(a.h.platz.ueber, b)
+		err = ablage.Ersetzen(a.h.platz.ueber, b)
 	}
 	a.h.platz.mu.Unlock()
 	if err != nil {
@@ -421,23 +421,4 @@ func (rk roboterkarte) gueltig() bool {
 	zuM, ok := rk.zuM()
 	s := math.Sqrt(math.Abs(zuM.det()))
 	return ok && geraetRE.MatchString(rk.Sauger) && rk.Karte != "" && len(rk.Karte) <= 200 && rk.BildPx[0] > 0 && rk.BildPx[1] > 0 && s >= minMProPx-1e-3 && s <= maxMProPx+1e-3
-}
-
-// dateiErsetzen writes b beside pfad and renames it over, so a reader never sees half of it
-func dateiErsetzen(pfad string, b []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(pfad), ".neu-*.json")
-	if err != nil {
-		return err
-	}
-	defer os.Remove(tmp.Name())
-	if _, err = tmp.Write(b); err == nil {
-		err = tmp.Sync()
-	}
-	if cerr := tmp.Close(); err == nil {
-		err = cerr
-	}
-	if err != nil {
-		return err
-	}
-	return os.Rename(tmp.Name(), pfad)
 }

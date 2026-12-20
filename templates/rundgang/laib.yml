@@ -19,17 +19,24 @@ routes:
 secrets:
   # generated on the box on first apply, never in the repo
   - name: RUNDGANG_PROXY_SECRET
-  # generated; the Rundgang's bearer for Homes' /intern/rundgang (laib DATA.md „rundgang“): the house's devices, live,
-  # the rooms' furniture from Homes' probe and their photos, and a tap's switch for the person signed in; the homes
-  # template borrows it as HOMES_RUNDGANG_TOKEN. Without Homes the walk goes on without devices.
+  # generated; the key the Rundgang and Homes share (laib DATA.md „rundgang“): the Rundgang's bearer for Homes'
+  # /intern/rundgang (the house's devices, live, the rooms' photos, a tap's switch for the person signed in) and Homes'
+  # for the Rundgang's /intern/erkennen („Möbel erkennen“: start, the results, the owner's word); the homes template
+  # borrows it as HOMES_RUNDGANG_TOKEN. Without Homes the walk goes on without devices.
   - name: RUNDGANG_HOMES_TOKEN
+# Keys it holds besides its own: the box's model key, the builtin ${MODEL_KEY} (laib-lease's one key; DATA.md
+# „rundgang“, Homes ADR 0008 step 3): „Möbel erkennen“ shows a room's photos to Inkling 2 Mini and Qwen 3.6, takes the
+# lease as holder rundgang for a model outside the household and gives it back, and asks the household model, while it
+# is the one in place, to merge the two lists.
 data:
   # the house's plan, haus.json, put there on the box (never in a repo); the app only reads it.
   # Later the plan comes from Homes' Hauskarte, service to service (laib-apps#37). Beside it platz.json:
-  # where an admin put a piece of furniture by hand in the Rundgang's top view (the house's, not a person's).
+  # where an admin put a piece of furniture by hand in the Rundgang's top view (the house's, not a person's),
+  # roboterkarte.json, and erkennen.json: what the box's vision models saw on the rooms' photos and the owner's word
+  # on it (Homes ADR 0008 step 3; Homes' copy came over once).
   - path: ${DATA_DIR}/rundgang
 health:
   http: http://127.0.0.1:18640/healthz
 ports:
-  # only Caddy reaches it, never the WLAN
+  # Caddy and Homes (host.containers.internal) reach it, never the WLAN
   - {port: 18640, lan: false}

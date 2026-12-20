@@ -8,6 +8,8 @@ package main
 // the proxy secret (as Homes reads it, laib DATA.md).
 
 import (
+	"github.com/mdopp/laib-apps/apps/rundgang/ablage"
+
 	"encoding/json"
 	"errors"
 	"log"
@@ -86,7 +88,7 @@ func (e *eigene) setzen(ort, ding string, p *eigenPlatz) error {
 		alle[ort][ding] = q
 	}
 	b, _ := json.MarshalIndent(alle, "", " ")
-	return dateiErsetzen(e.pfad, b)
+	return ablage.Ersetzen(e.pfad, b)
 }
 
 var errVoll = errors.New("zu viele eigene Plätze")

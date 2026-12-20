@@ -3,16 +3,23 @@ Description=rundgang (a Werkstatt app): walk through the house in first person, 
 
 [Container]
 Image=${IMAGE}
-PublishPort=127.0.0.1:18640:8080
+# beyond loopback: Homes asks for „Möbel erkennen“ on this port (host.containers.internal, /intern/erkennen with
+# RUNDGANG_HOMES_TOKEN); lan: false keeps the LAN out
+PublishPort=18640:8080
 Environment=PROXY_SECRET=${PROXY_SECRET}
-# the house's plan (read only by the app) and, beside it, the furniture an admin placed by hand (platz.json, the
-# only file the app writes)
+# the house's plan (read only by the app) and, beside it, what the app writes: the furniture an admin placed by hand
+# (platz.json), Robert's map laid on the house (roboterkarte.json) and „Möbel erkennen“'s results (erkennen.json)
 Environment=RUNDGANG_HAUS=/data/haus.json
 Environment=RUNDGANG_PLATZ=/data/platz.json
 Volume=${DATA_DIR}/rundgang:/data:z
 # Homes' own port (never through Caddy) and the Rundgang's key there: devices, furniture, photos, switching
 Environment=HOMES_URL=${HOMES_URL}
 Environment=HOMES_TOKEN=${HOMES_TOKEN}
+# „Möbel erkennen“ (Homes ADR 0008 step 3): the room photos to the box's vision models through laib-lease's proxy,
+# the lease taken as holder rundgang for a model outside the household and given back; the box's model key
+Environment=MODEL_URL=${MODEL_URL}
+Environment=MODEL_LEASE=${MODEL_LEASE}
+Environment=MODEL_KEY=${MODEL_KEY}
 AutoUpdate=registry
 
 [Service]
