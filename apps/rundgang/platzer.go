@@ -98,6 +98,7 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 				fmt.Fprintf(h, "%s %v\n", eg.g.ID, hr)
 			}
 		}
+		geraeteStellen(eg.em, eg.g.ID, eigen)
 		eg.em["karte_grund"] = ks.grund()
 		if extra["darf_stellen"] == true {
 			eg.em["roberts_karte"] = ks.ebene(eg.g.ID)
@@ -112,6 +113,20 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 		return antwort
 	}
 	return b
+}
+
+// geraeteStellen: a device an admin placed in the top view (platz.json under its room and its entity id, as a thing's
+// name) stands there, before Homes' own place on its Hauskarte (Homes ADR 0008: the house model places)
+func geraeteStellen(em map[string]any, etage string, eigen map[string]map[string]eigenPlatz) {
+	ds, _ := em["geraete"].([]any)
+	for _, x := range ds {
+		d, _ := x.(map[string]any)
+		raum, _ := d["raum"].(string)
+		id, _ := d["id"].(string)
+		if e, da := eigen[etage+"/"+raum][id]; da && id != "" {
+			d["platz"] = map[string]float64{"x": e.X, "y": e.Y}
+		}
+	}
 }
 
 // plan: the plan's floors, each with roboterkarte.json's map over its own; the bytes both are made of

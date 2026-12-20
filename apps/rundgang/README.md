@@ -96,6 +96,16 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   Kept in `RUNDGANG_PLATZ` (`/data/platz.json` beside the plan) by floor, room and the thing's name, so a new recognition
   that names it the same keeps it; applied first: an admin's place, then Robert's map, then the rules. A blob under an
   admin's thing is his. A thing placed several times (chairs) or nobody named is not dragged.
+  The devices too (owner 2026-12-20: „man findet nicht immer die Geräte, die man sucht. TV? Lampen überlagern sich“):
+  each device of the floor is a round symbol by its kind (lamp, TV, speaker, blind, switch, sensor), laid so none covers
+  another (one pushed aside keeps a thin line to its place); „Geräte“ lists them by room with „noch ohne Platz“ and
+  searches name, room and kind words („TV“/„Fernseher“ the players and soundbars, „Lampe“ the lights, „Ofen“ the stove,
+  the furniture too); a tap chooses one on the plan, a drag keeps its place in `platz.json` under its room and its entity
+  id (`geraeteStellen` puts it into `geraete.json` as the device's `platz {x, y}`), before Homes' Hauskarte place: the
+  house model places (Homes ADR 0008), Homes is not asked. A device without any place stands with the others of its
+  room on rings 60 cm apart round the room's middle (`dinge.js` `auffaechern`), never on one spot. Labels: the chosen
+  thing's always, the others' only where they fit (cut with „…“ inside the piece, a small piece's under or over it where
+  nothing else is), never one over another or over a symbol.
 - `einrichtung.go`: a room the plan furnishes (owner 2026-12-19: the recognised furniture was „massiv falsch und falsch
   positioniert“; with his yes the rooms were furnished by hand from his photos). A plan room with `einrichtung` draws
   exactly that: each thing where it is written, in its `form` and `farbe`, named as written; no rules, no Robert, no
@@ -120,7 +130,9 @@ the left thumb to walk and the right one to look around, on a computer with W A 
   and `anzahl` when its name says how many („Stühle (4 Stück)“): that many chairs stand round the table. Each
   thing left out is a `platz` line with `weg` and its reason. The owner's yes and no and his own name for a thing
   come with it (`erkennung.go`).
-- `web/formen.js`: each `form` as a few primitives a person recognises at a glance, proportions from the norms
+- `web/formen.js`: each `form` as a few primitives a person recognises at a glance (a `kamin` smaller than a chimney,
+  or named „…ofen“, is a wood stove: a slim dark column, a glass window with the fire's glow, its flue up and back into
+  the wall; a `tv` on a box stands on its foot), proportions from the norms
   (a seat at 46 cm under a table top at 75 cm, a backrest under a metre; a sofa's cushions, back and arms, an L
   when it is deeper than 1.3 m; a cupboard's doors and handles, a shelf's boards and books, a plant's pot and
   leaves, a radiator's ribs), calm colours by material from the household's tokens (wood, fabric, white lacquer,

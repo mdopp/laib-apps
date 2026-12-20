@@ -350,7 +350,7 @@ async function geladen(page) {
 test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in their rooms', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
-  expect(g).toMatchObject({ geraete: 8, fotos: 1, ohneRaum: 0 });
+  expect(g).toMatchObject({ geraete: 12, fotos: 1, ohneRaum: 0 });
   expect(g.moebel).toBeGreaterThanOrEqual(4);
   // placed on Homes' plan, the plan picture laid on the house by haus.json's two points: exact
   const lampe = await geraet(page, 'light.stehlampe');
@@ -448,7 +448,7 @@ test('ablauf:A-31 looking at a lamp and tapping switches it; it glows; an error 
 test('ablauf:A-33 a lamp Homes linked to the photos hangs over the table it names; a TV on its wall', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
-  expect(g).toMatchObject({ geraete: 8, verbunden: 3 }); // the Bad's lamp hangs where the plan furnishes it
+  expect(g).toMatchObject({ geraete: 12, verbunden: 3 }); // the Bad's lamp hangs where the plan furnishes it
   const orte = await page.evaluate(() => window.rundgangDinge.orte);
   expect(orte['Esstisch']).toBeTruthy();
   expect(orte['Hängeleuchte über dem Esstisch']).toBeUndefined(); // not a block of its own as well
@@ -825,4 +825,144 @@ test('ablauf:A-44 ablauf:A-45 an admin sees Robert\'s map under the plan, asks f
   const r = await page.evaluate(async () => (await fetch('karte/erdgeschoss.png')).status);
   expect(r).toBe(403);
   fehler = fehler.filter((f) => !/Failed to load resource: .* 403/.test(f));
+});
+
+// ---- finding a device (owner 2026-12-20: „man findet nicht immer die Geräte, die man sucht. TV? Lampen überlagern sich“) ----
+const ueberlappen = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+
+test('ablauf:A-51 devices without a place are fanned out, never on one spot; the fan-out, the layout and the search words', async ({ page }) => {
+  const r = await page.evaluate(async () => {
+    const { auffaechern } = await import('./dinge.js');
+    const { legen, wertung, kurzName, passend } = await import('./draufsicht.js');
+    const innen = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c; } return c; };
+    const raum = [[0, 0], [4, 0], [4, 3], [0, 3]], flur = [[0, 0], [1, 0], [1, 6], [0, 6]];
+    const abst = (ps) => Math.min(...ps.flatMap((p, i) => ps.slice(i + 1).map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))));
+    const sechs = auffaechern([2, 1.5], 6, raum, innen), fuenf = auffaechern([0.5, 3], 5, flur, innen), zwanzig = auffaechern([2, 1.5], 20, raum, innen);
+    const lagen = legen([[100, 100], [100, 100], [102, 99], [300, 300], [100, 101]], 13);
+    return {
+      eins: auffaechern([2, 1.5], 1, raum, innen),
+      sechs: { innen: sechs.every((p) => innen(p, raum)), abst: abst(sechs) },
+      fuenf: { innen: fuenf.every((p) => innen(p, flur)), abst: abst(fuenf) },
+      zwanzig: { innen: zwanzig.every((p) => innen(p, raum)), abst: abst(zwanzig), n: zwanzig.length },
+      lagen: { erster: lagen[0], fern: lagen[3], abst: abst(lagen) },
+      wertung: [['TV', { name: 'Soundbar', art: 'lautsprecher' }], ['Fernseher', { name: 'Radio', art: 'lautsprecher' }], ['TV', { name: 'Stehlampe', art: 'licht' }],
+        ['Lampen', { name: 'Küchenlicht', art: 'licht' }], ['Ofen', { name: 'Kaminofen', form: 'kamin' }], ['Ofen', { name: 'Hochschrank mit Backofen', form: 'schrank' }],
+        ['wohn steh', { name: 'Stehlampe', raumName: 'Wohnzimmer', art: 'licht' }], ['Bad', { name: 'Stehlampe', raumName: 'Wohnzimmer', art: 'licht' }]].map(([s, x]) => wertung(s, x)),
+      kurz: [kurzName('Hängeleuchte über dem Esstisch'), kurzName('Wohnzimmerwandlicht links neben dem Fenster', 'Wohnzimmer'), kurzName('Küchenzeile (unten)'), kurzName('Lampe'),
+        kurzName('Küchenlicht', 'Küche'), kurzName('Badewannenlicht', 'Bad'), kurzName('Badlicht', 'Bad'), kurzName('Küche', 'Küche')],
+      passend: [passend('Küchenzeile', 1000, (t) => t.length * 10), passend('Küchenzeile', 60, (t) => t.length * 10), passend('Küchenzeile', 20, (t) => t.length * 10)],
+    };
+  });
+  expect(r.eins).toEqual([[2, 1.5]]); // one alone: the middle
+  for (const k of ['sechs', 'fuenf', 'zwanzig']) {
+    expect(r[k].innen, k).toBe(true); // each inside its room
+    expect(r[k].abst, k).toBeGreaterThanOrEqual(0.59); // never on one spot: 60 cm apart at least
+  }
+  expect(r.zwanzig.n).toBe(20);
+  expect(r.lagen.erster).toEqual([100, 100]); // the first stays where it is, the far one too
+  expect(r.lagen.fern).toEqual([300, 300]);
+  expect(r.lagen.abst).toBeGreaterThanOrEqual(26); // no symbol on another
+  // „TV“ finds a player, a soundbar; „Lampen“ a light; the stove before the cupboard with an oven; a room's name finds; nothing else
+  expect(r.wertung.map((x) => (x === Infinity ? 'keine' : x))).toEqual([0, 0, 'keine', 0, 0, 2, 1, 'keine']);
+  expect(r.kurz).toEqual(['Hängeleuchte', 'Wandlicht', 'Küchenzeile', 'Lampe', 'Licht', 'Badewannenlicht', 'Licht', 'Küche']);
+  expect(r.passend).toEqual(['Küchenzeile', 'Küche…', '']);
+});
+
+test('ablauf:A-51 an admin finds the TV and a lamp in the list, taps one, it is chosen on the plan; symbols and labels never overlap; dragged, it stays', async ({ page }, info) => {
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
+  await page.reload();
+  await geladen(page);
+  await page.locator('#stellen').click();
+  await expect(page.locator('#draufsicht')).toBeVisible();
+  await page.waitForTimeout(700);
+  const sicht = () => page.evaluate(() => ({ symbole: window.rundgangDraufsicht.symbole, etiketten: window.rundgangDraufsicht.etiketten, geraete: window.rundgangDraufsicht.geraete }));
+  let s = await sicht();
+  // every device of the Erdgeschoss has its symbol (the four without a place in the Wohnzimmer too), none on another
+  expect(s.symbole.map((x) => x.id).sort()).toEqual(['cover.wohnzimmer', 'light.kueche', 'light.leselampe', 'light.regal', 'light.stehlampe', 'light.wandlicht',
+    'media_player.radio', 'media_player.soundbar', 'media_player.tv']);
+  for (const [i, a] of s.symbole.entries()) for (const b of s.symbole.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.id} ${b.id}`).toBeGreaterThanOrEqual(2 * a.r);
+  // the labels: some, none over another, none over a symbol but its own
+  expect(s.etiketten.length).toBeGreaterThanOrEqual(5);
+  for (const [i, a] of s.etiketten.entries()) for (const b of s.etiketten.slice(i + 1)) expect(ueberlappen(a, b), `${a.text} / ${b.text}`).toBe(false);
+  expect(s.etiketten.map((e) => e.text)).toContain('Licht'); // „Wohnzimmerlicht“ in the Wohnzimmer: the room's name before it left out
+  const ohne = s.geraete.filter((d) => d.ohnePlatz).map((d) => d.id).sort();
+  expect(ohne).toEqual(['light.leselampe', 'light.regal', 'light.wandlicht', 'media_player.radio', 'media_player.soundbar']); // the linked ones stand at their thing
+  await page.screenshot({ path: info.outputPath('geraete-draufsicht.png') });
+  // the list: by room, „noch ohne Platz“ said
+  await page.locator('#draufsicht [data-geraete]').click();
+  await expect(page.locator('#draufsicht [data-geraete-feld]')).toBeVisible();
+  await expect(page.locator('#draufsicht [data-geraete-liste] p')).toHaveText('9 Geräte, 5 noch ohne Platz');
+  await expect(page.locator('#draufsicht [data-geraete-liste] h3')).toHaveText(['Küche', 'Wohnzimmer']);
+  // „TV“: the players, the TV first; no lamp
+  await page.locator('#draufsicht [data-suche]').fill('TV');
+  const namen = () => page.locator('#draufsicht [data-geraete-liste] button').evaluateAll((bs) => bs.map((b) => b.firstChild.textContent));
+  await expect.poll(namen).toEqual(['Fernseher', 'Radio', 'Soundbar']);
+  await page.locator('#draufsicht [data-suche]').fill('Lampe');
+  await expect.poll(namen).toEqual(['Küchenlicht', 'Leselampe', 'Regalleuchte', 'Stehlampe', 'Wohnzimmerlicht']);
+  // „Ofen“: the stove, a thing of the photos
+  await page.locator('#draufsicht [data-suche]').fill('Ofen');
+  await expect.poll(namen).toEqual(['Kaminofen']);
+  await page.locator('#draufsicht [data-suche]').fill('Fernsehturm');
+  await expect(page.locator('#draufsicht [data-geraete-liste] p')).toHaveText('Nichts gefunden für „Fernsehturm“.');
+  await page.screenshot({ path: info.outputPath('geraete-nichts.png') });
+  await page.locator('#draufsicht [data-suche]').fill('Soundbar');
+  await page.screenshot({ path: info.outputPath('geraete-suche.png') });
+  await page.locator('#draufsicht [data-geraete-liste] button', { hasText: 'Soundbar' }).click();
+  // chosen: the list closes, the plan shows it, its label is drawn, the line says what to do
+  await expect(page.locator('#draufsicht [data-geraete-feld]')).toBeHidden();
+  expect(await page.evaluate(() => window.rundgangDraufsicht.gewaehlt)).toBe('g:media_player.soundbar');
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Soundbar (Wohnzimmer), noch ohne Platz: ziehen zum Verschieben.');
+  expect(ereignisse('gefunden').at(-1)).toMatchObject({ ding: 'Soundbar', geraet: 'media_player.soundbar', suche: 'Soundbar' });
+  await page.waitForTimeout(600);
+  s = await sicht();
+  expect(s.etiketten.find((e) => e.gewaehlt)).toMatchObject({ text: 'Soundbar' });
+  await page.screenshot({ path: info.outputPath('geraete-gewaehlt.png') });
+  // drag it a metre to the right: saved under its id, it has a place now, in the walk too
+  const vorher = s.geraete.find((d) => d.id === 'media_player.soundbar');
+  const wo = await page.evaluate(() => window.rundgangDraufsicht.symbol('media_player.soundbar'));
+  const mPx = (await page.evaluate(() => window.rundgangDraufsicht.bildschirm('Ecksofa'))).mPx;
+  await page.mouse.move(wo.x, wo.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(wo.x + (mPx * i) / 10, wo.y);
+  await page.mouse.up();
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Gespeichert', { timeout: 10_000 });
+  expect(ereignisse('stellen').at(-1)).toMatchObject({ ding: 'Soundbar' });
+  await expect.poll(async () => (await sicht()).geraete.find((d) => d.id === 'media_player.soundbar').vonHand).toBe(true);
+  const nachher = (await sicht()).geraete.find((d) => d.id === 'media_player.soundbar');
+  expect(nachher.ohnePlatz).toBe(false);
+  expect(nachher.x).toBeCloseTo(vorher.x + 1, 1);
+  expect((await geraet(page, 'media_player.soundbar')).x).toBeCloseTo(vorher.x + 1, 1);
+  await expect(page.locator('#draufsicht [data-zurueck]')).toBeVisible();
+  // „Zurücksetzen“: back without a place
+  await page.locator('#draufsicht [data-zurueck]').click();
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Zurückgesetzt', { timeout: 10_000 });
+  await expect.poll(async () => (await sicht()).geraete.find((d) => d.id === 'media_player.soundbar').ohnePlatz).toBe(true);
+});
+
+test('ablauf:A-52 the stove is a slim stove with its fire and its flue, found in the top view; the TV a flat screen', async ({ page }, info) => {
+  await geladen(page);
+  await page.waitForFunction(() => window.rundgangDinge.moebelListe.some((m) => m.name === 'Kaminofen'), null, { timeout: 15_000 });
+  const ofen = (await page.evaluate(() => window.rundgangDinge.moebelListe)).find((m) => m.name === 'Kaminofen');
+  expect(ofen).toMatchObject({ form: 'kamin', raum: 'küche' });
+  expect(ofen.oben).toBeGreaterThan(1.6); // its 1.55 m and the flue above it: a stove, not a chimney to the ceiling
+  expect(ofen.oben).toBeLessThan(2.0);
+  // the shape: a dark body, a glowing window in front, a pipe going up and back
+  const teile = await page.evaluate(async () => {
+    const { formBauen } = await import('./formen.js');
+    const THREE = await import('./three.min.js');
+    const rollen = [];
+    const { g, oben } = formBauen(THREE, { form: 'kamin', name: 'Kaminofen', b: 0.5, t: 0.42, h: 1.55 }, (r) => { rollen.push(r); return new THREE.MeshBasicMaterial(); }, { decke: 2.6, wandAb: 0.2 });
+    const zyl = g.children.filter((k) => k.geometry.type === 'CylinderGeometry').length;
+    const tv = formBauen(THREE, { form: 'tv', name: 'Fernseher', b: 1.25, t: 0.08, h: 0.72 }, () => new THREE.MeshBasicMaterial(), { ab: 0.5 });
+    return { rollen, zyl, oben, tvOben: tv.oben };
+  });
+  {
+    expect(teile.rollen).toEqual(expect.arrayContaining(['dunkel', 'glut', 'metall']));
+    expect(teile.zyl).toBe(2); // up, then back into the wall
+    expect(teile.oben).toBeCloseTo(1.73, 2);
+    expect(teile.tvOben).toBeCloseTo(0.07 + 0.72, 2); // on its foot on the box
+  }
+  await setze(page, { x: ofen.x + 0.9, y: ofen.y + 1.5, blick: (Math.atan2(-0.9, -1.5) * 180) / Math.PI, neigung: -0.12 });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: info.outputPath('kaminofen.png') });
 });

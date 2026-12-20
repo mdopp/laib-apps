@@ -46,4 +46,8 @@
 #   (Homes' door /intern/erkennen, the photos fetched from Homes, the one-time take-over of Homes' erkennen.json, the
 #   furniture put into the walk); Homes' lines go down by about as much (owner 2026-12-19: „Auslagern … dann einfach
 #   angehen“, his yes to growing the Rundgang; the cap: what it needs + 1)
-9187 apps
+# 9,202: an admin places the devices too, about 15 lines (platzer.go geraeteStellen: a device's place from platz.json
+#   under its room and entity id put into geraete.json, before Homes' Hauskarte place, Homes ADR 0008); the devices'
+#   list, search, symbols and labels are page script, not counted (owner 2026-12-20: „man findet nicht immer die Geräte,
+#   die man sucht. TV? Lampen überlagern sich“; the coordinator: Rundgang growth approved by the owner, need + 1)
+9202 apps

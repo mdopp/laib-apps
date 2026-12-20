@@ -129,3 +129,19 @@ func TestPlatzNurAdmin(t *testing.T) {
 		}
 	}
 }
+
+// Ablauf A-51: ein Gerät, das ein Admin in der Draufsicht gestellt hat (platz.json unter seinem Raum und seiner
+// Kennung), steht dort, vor Homes' eigenem Platz; die anderen behalten ihren
+func TestGeraeteStellen(t *testing.T) {
+	var em map[string]any
+	json.Unmarshal([]byte(`{"geraete":[{"id":"light.a","raum":"wohnzimmer","plan_px":[1,2]},{"id":"light.b","raum":"wohnzimmer"},{"id":"light.c","raum":"kueche"}]}`), &em)
+	geraeteStellen(em, "erdgeschoss", map[string]map[string]eigenPlatz{
+		"erdgeschoss/wohnzimmer": {"light.a": {X: 1.5, Y: 2.5}, "Ecksofa": {X: 9}},
+		"erdgeschoss/kueche":     {"light.b": {X: 7}}, // another room's: not this device
+		"keller/kueche":          {"light.c": {X: 7}}, // another floor's
+	})
+	b, _ := json.Marshal(em["geraete"])
+	if want := `[{"id":"light.a","plan_px":[1,2],"platz":{"x":1.5,"y":2.5},"raum":"wohnzimmer"},{"id":"light.b","raum":"wohnzimmer"},{"id":"light.c","raum":"kueche"}]`; string(b) != want {
+		t.Errorf("got %s\nwant %s", b, want)
+	}
+}
