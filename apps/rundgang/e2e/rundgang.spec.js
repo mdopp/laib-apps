@@ -249,13 +249,15 @@ test('ablauf:A-54 a thing behind a wall is not named; seen from its own room it 
   expect(await sieht()).toContain('Stuhl');
 });
 
-test('ablauf:A-27 on the phone the thumb walks down the cellar stair round its winder; the view turns with it', async ({ page }) => {
+// the joystick's middle, where a thumb starts to walk (A-57)
+const stickMitte = async (page) => { const r = await page.locator('#stick').boundingBox(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+test('ablauf:A-27 on the phone the thumb on the joystick walks down the cellar stair round its winder; the view turns with it', async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   const vp = page.viewportSize();
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   // at the foot of the cellar stair, the thumb pushes straight ahead: up the flight, round the winder to the landing
   await setze(page, { etage: 'keller', x: 5.575, y: 4.3, blick: 0 });
-  const links = { x: vp.width * 0.25, y: vp.height * 0.6 };
+  const links = await stickMitte(page); // the thumb on the joystick
   await touch('touchStart', links.x, links.y);
   for (let i = 1; i <= 5; i++) await touch('touchMove', links.x, links.y - 8 * i);
   await page.waitForFunction(() => (window.rundgang.position.teil || {}).art === 'podest', null, { timeout: 30_000, polling: 50 });
@@ -295,12 +297,12 @@ test('ablauf:A-47 a stair the plan gives only its outline is derived and walked'
   expect(ereignisse('start').at(-1).treppen.map((x) => x.quelle)).toEqual(['umriss']);
 });
 
-test('ablauf:A-25 on the phone the left thumb walks and the right one looks', async ({ page }) => {
+test('ablauf:A-25 on the phone the thumb on the joystick walks and one elsewhere looks', async ({ page }) => {
   const cdp = await page.context().newCDPSession(page);
   const vp = page.viewportSize();
   const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
   await setze(page, { x: 1.0, y: 1.0, blick: 0 });
-  const links = { x: vp.width * 0.25, y: vp.height * 0.6 };
+  const links = await stickMitte(page); // the thumb on the joystick
   await touch('touchStart', links.x, links.y);
   for (let i = 1; i <= 5; i++) await touch('touchMove', links.x, links.y - 8 * i);
   await page.waitForFunction(() => window.rundgang.position.y > 1.5, null, { timeout: 15_000, polling: 50 });
@@ -1110,4 +1112,48 @@ test('ablauf:A-56 a blind with no place stands over its room\'s window, shut or 
   await page.screenshot({ path: info.outputPath('kueche-jalousie-offen.png') });
   const liste = await page.evaluate(() => window.rundgangDinge.geraeteListe);
   expect(liste.find((d) => d.id === 'cover.kuechenjalousie')).toMatchObject({ ohnePlatz: false, fenster: true });
+});
+
+// ---- walking (owner 2026-12-20: „Zum Steuern: lass uns einen Joystick bitte permanent einblenden.“) ----
+test('ablauf:A-57 the joystick is always there; dragging its knob walks, letting go stops, a drag elsewhere only looks', async ({ page }, info) => {
+  await geladen(page);
+  const stick = page.locator('#stick');
+  await expect(stick).toBeVisible();
+  const r = await stick.boundingBox(), vp = page.viewportSize();
+  expect(r.width).toBeGreaterThanOrEqual(100); expect(r.width).toBeLessThanOrEqual(120);
+  expect(r.x).toBeLessThan(vp.width / 3); expect(r.y + r.height).toBeGreaterThan(vp.height * 0.7); // bottom left
+  // never on the floors' buttons or the little map
+  const trifft = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  for (const b of [...(await page.locator('#unten button').all()), page.locator('#karte')]) expect(trifft(r, await b.boundingBox())).toBe(false);
+  await page.screenshot({ path: info.outputPath('joystick.png') });
+  await setze(page, { x: 2.5, y: 3.0, blick: 0, neigung: 0 });
+  await page.waitForTimeout(300);
+  const wo = () => page.evaluate(() => ({ ...window.rundgang.position, blick: window.rundgang.blick }));
+  const vorher = await wo();
+  // the knob pushed up (forward) with the mouse, as a finger would: the view walks forward (+y at blick 0)
+  const mx = r.x + r.width / 2, my = r.y + r.height / 2;
+  await page.mouse.move(mx, my);
+  await page.mouse.down();
+  await page.mouse.move(mx, my - 40, { steps: 4 });
+  await page.waitForTimeout(700);
+  const unterwegs = await wo();
+  expect(unterwegs.y - vorher.y).toBeGreaterThan(0.2);
+  expect(Math.abs(unterwegs.x - vorher.x)).toBeLessThan(0.1);
+  expect(await page.locator('#stick i').evaluate((e) => getComputedStyle(e).transform)).not.toBe('none');
+  await page.mouse.up();
+  await page.waitForTimeout(200);
+  const los = await wo();
+  await page.waitForTimeout(500);
+  const danach = await wo();
+  expect(Math.hypot(danach.x - los.x, danach.y - los.y)).toBeLessThan(0.01); // let go: it stops
+  await expect.poll(() => page.locator('#stick i').evaluate((e) => getComputedStyle(e).transform)).toMatch(/none|matrix\(1, 0, 0, 1, 0, 0\)/);
+  // a drag on the rest of the screen turns the view, and walks not a step
+  await page.mouse.move(vp.width * 0.7, vp.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(vp.width * 0.7 + 100, vp.height * 0.5, { steps: 5 });
+  await page.waitForTimeout(400);
+  await page.mouse.up();
+  const gedreht = await wo();
+  expect(Math.abs(gedreht.blick - danach.blick)).toBeGreaterThan(10);
+  expect(Math.hypot(gedreht.x - danach.x, gedreht.y - danach.y)).toBeLessThan(0.01);
 });
