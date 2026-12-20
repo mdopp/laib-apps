@@ -33,6 +33,23 @@ export function formBauen(THREE, m, stoff, mehr = {}) {
   return { g, sitz: r.sitz ?? null, oben: r.oben ?? m.h };
 }
 
+// a wood stove (owner 2026-12-20: „Ofen fehlt“): a slim dark column on a low plinth, a tall glass window in its front
+// with the fire's glow behind, a top plate, and its flue leaving the top backwards into the wall (the chimney)
+function ofen({ b, t, h, box, zyl, mehr }) {
+  const B = zw(b, 0.35, 0.9), T = zw(t, 0.3, 0.8), H = zw(h, 0.6, 2), sockel = 0.06;
+  box(B * 0.92, sockel, T * 0.92, 0, sockel / 2, 0, 'dunkel');
+  box(B, H - sockel - 0.03, T, 0, sockel + (H - sockel - 0.03) / 2, 0, 'dunkel'); // dark steel, or its own colour
+  box(B + 0.02, 0.03, T + 0.02, 0, H - 0.015, 0, 'dunkel'); // the top plate
+  const fH = zw(H * 0.33, 0.25, 0.55), fY = sockel + 0.12 + (H < 1.2 ? 0.05 : H * 0.18) + fH / 2;
+  box(B * 0.78, fH + 0.06, 0.012, 0, fY, T / 2 + 0.006, 'metall'); // the door's frame
+  box(B * 0.64, fH, 0.014, 0, fY, T / 2 + 0.008, 'glut'); // the window, the fire behind it
+  box(0.025, fH * 0.5, 0.03, B * 0.36, fY, T / 2 + 0.02, 'metall'); // its handle
+  const r = 0.075, hoch = 0.18, zurueck = T / 2 + Math.max(0.15, mehr.wandAb ?? 0.25);
+  zyl(r, r, hoch, 0, H + hoch / 2, -T * 0.1, 'dunkel'); // up out of the top …
+  zyl(r, r, zurueck, 0, H + hoch - r, -T * 0.1 - zurueck / 2, 'dunkel').rotation.x = Math.PI / 2; // … and back into the wall
+  return { oben: H + hoch };
+}
+
 // a seat with its frame: base, cushions split in seats, the back, the arms; an L when lang (the chaise's depth)
 function polster({ b, t, h, box }, { lang = 0, seite = 1, eins = false } = {}) {
   const sitz = 0.44, lehne = zw(h, 0.72, 0.95), arm = eins ? 0.16 : 0.2, armH = 0.6, tiefe = lang ? zw(t - lang + 0.9, 0.8, 1.0) : t;
@@ -149,8 +166,11 @@ const BAU = {
     return { oben: h };
   },
   tv({ b, h, box, mehr }) {
-    const B = zw(b, 0.6, 2.2), H = zw(Math.min(h, B * 0.6), 0.35, 1.2), unten = mehr.ab > 0.05 ? 0 : 0.55;
-    if (unten) { box(0.06, unten, 0.04, 0, unten / 2, -0.02, 'metall'); box(0.35, 0.02, 0.22, 0, 0.01, 0, 'metall'); }
+    // on the floor: its stand; on a box or a sideboard (ab under a metre, owner 2026-12-20: „auf der Holzkiste“): its
+    // foot on that; higher: on its wall
+    const B = zw(b, 0.6, 2.2), H = zw(Math.min(h, B * 0.6), 0.35, 1.2), ab = mehr.ab || 0, unten = ab > 0.05 ? (ab < 1 ? 0.07 : 0) : 0.55;
+    if (unten && ab <= 0.05) { box(0.06, unten, 0.04, 0, unten / 2, -0.02, 'metall'); box(0.35, 0.02, 0.22, 0, 0.01, 0, 'metall'); }
+    if (unten && ab > 0.05) { box(0.05, unten, 0.03, 0, unten / 2, -0.01, 'metall'); box(Math.min(0.45, B * 0.4), 0.012, 0.2, 0, 0.006, 0, 'metall'); }
     box(B, H, 0.05, 0, unten + H / 2, 0, 'dunkel');
     box(B - 0.04, H - 0.04, 0.002, 0, unten + H / 2, 0.026, 'bildschirm');
     return { oben: unten + H };
@@ -163,8 +183,9 @@ const BAU = {
     box(b * 0.8, h * 0.55, 0.01, 0, h * 0.45, t / 2 + 0.005, 'dunkel');
     return { oben: h };
   },
-  kamin({ b, t, h, box, mehr }) {
+  kamin({ m, b, t, h, box, zyl, mehr }) {
     const H = Math.min(h, mehr.decke ?? h);
+    if (/ofen/i.test(m.name || '') || (b < 1 && H < 2)) return ofen({ b, t, h: H, box, zyl, mehr });
     box(b + 0.06, 0.06, t + 0.06, 0, 0.03, 0, 'steinHell');
     box(b, H - 0.06, t, 0, 0.06 + (H - 0.06) / 2, 0, 'stein');
     box(b * 0.62, Math.min(0.5, H * 0.3), 0.02, 0, 0.62, t / 2 + 0.008, 'dunkel');
@@ -256,7 +277,7 @@ function laub(THREE, g, x, y, z, r, i) {
 const FARBROLLEN = {
   stuhl: { holz: 0, stoff: 0.06 }, tisch: { holz: 0, holzDunkel: -0.08 }, schreibtisch: { holz: 0, lack: 0 }, couchtisch: { holz: 0, holzDunkel: -0.08 },
   sofa: { stoff: 0, stoffHell: 0.06, dunkel: -0.08 }, sessel: { stoff: 0, stoffHell: 0.06, dunkel: -0.08 }, bett: { holz: 0, stoff: 0.05 },
-  schrank: { schrank: 0, fuge: -0.15 }, regal: { holz: 0, holzDunkel: -0.1 }, geraet: { metall: 0 }, kamin: { stein: 0, steinHell: 0.1 },
+  schrank: { schrank: 0, fuge: -0.15 }, regal: { holz: 0, holzDunkel: -0.1 }, geraet: { metall: 0 }, kamin: { stein: 0, steinHell: 0.1, dunkel: 0 },
   heizung: { lack: 0 }, spiegel: { holzDunkel: 0 }, bild: { leinwand: 0 }, teppich: { teppich: 0, teppichRand: -0.06 },
   pflanze: { topf: 0 }, haenge: { schirm: 0, metall: 0 }, stehlampe: { schirm: 0 }, ding: { ding: 0 },
 };

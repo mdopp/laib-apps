@@ -67,6 +67,22 @@ export function raumVon(roh, raeume, vergeben) {
   return anfang.length === 1 ? anfang[0] : null;
 }
 
+// where n devices without a place stand in their room: never on one spot (owner 2026-12-20: „Lampen überlagern
+// sich“), the room's middle and rings around it 0.6 m apart (6, 12, 18 … slots, each 0.6 m from the next), only
+// slots inside the room; a room too small for them all gives its middle to the rest
+export function auffaechern([cx, cy], n, umriss, innen, abst = 0.6) {
+  const out = innen([cx, cy], umriss) && n ? [[cx, cy]] : [];
+  for (let ring = 1; out.length < n && ring <= 15; ring++) {
+    const k = 6 * ring, dreh = ring * 0.37;
+    for (let i = 0; i < k && out.length < n; i++) {
+      const a = dreh + (2 * Math.PI * i) / k, p = [cx + Math.cos(a) * abst * ring, cy + Math.sin(a) * abst * ring];
+      if (innen(p, umriss)) out.push(p);
+    }
+  }
+  while (out.length < n) out.push([cx, cy]);
+  return out;
+}
+
 // the plan picture's pixel → metres, from two points (the picture seen from above, its y down)
 export function rahmenVon(g) {
   const p = g && g.px, m = g && g.m;
@@ -135,7 +151,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     return p;
   }
   const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {},
-    liste: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, robertsKarte: {}, ausKarte: 0 };
+    liste: [], geraeteListe: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, robertsKarte: {}, ausKarte: 0 };
   const getroffen = []; // meshes a tap can hit: device and photo frames
   let gruppen = new Map(), bekannt = '';
 
@@ -184,6 +200,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     stand.moebel = stand.fotos = stand.ohneRaum = stand.ausKarte = 0;
     stand.orte = {};
     stand.liste = [];
+    stand.geraeteListe = [];
     stand.gezeichnet = [];
     stand.darfStellen = !!antwort.darf_stellen;
     stand.kartenGrund = {};
@@ -217,8 +234,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
           if (!r) continue;
           const m = { ...m0, b: m0.breite_m, t: m0.tiefe_m, w: m0.w || 0, ab: m0.ab_m || 0, bereich: hr.id };
           // the top view's things: one placed once may be dragged (chairs around a table, two pendants: not)
-          stand.liste.push({ etage: e.id, raum: hr.id, name: m.name, art: m.art, x: m.x, y: m.y, w: m.w, b: m.b, t: m.t, umriss: m.umriss || null,
-            vonHand: !!m.von_hand, ausKarte: !!m.aus_karte, einrichtung: !!m.einrichtung, ziehbar: namen.get(m.name) === 1 && m.art !== 'unbekannt' });
+          stand.liste.push({ etage: e.id, raum: hr.id, raumName: hr.name || hr.id, name: m.name, art: m.art, form: m.form || null, x: m.x, y: m.y, w: m.w, b: m.b, t: m.t, umriss: m.umriss || null,
+            mitGeraet: m.geraet || null, vonHand: !!m.von_hand, ausKarte: !!m.aus_karte, einrichtung: !!m.einrichtung, ziehbar: namen.get(m.name) === 1 && m.art !== 'unbekannt' });
           stand.ausKarte += m.aus_karte ? 1 : 0;
           const regel = String(m.regel || '').split(' ')[0];
           regeln[regel] = (regeln[regel] || 0) + 1;
@@ -226,11 +243,13 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
           else if (!m.geraet || !da.has(m.geraet)) moebelBauen(gruppe, r, m, e.waende);
         }
       }
-      const imRaum = new Map();
-      for (const d of he.geraete) {
+      // where each device stands: an admin's place (the top view), the einrichtung's thing, Homes' Hauskarte, the
+      // thing Homes linked it to; the rest fanned out around its room's middle, never on one spot
+      const namen = new Map(he.raeume.map((x) => [x.id, x.name]));
+      const stellen = he.geraete.map((d) => {
         const ding = dinge.get(d.id), r = ding ? ding.r : zuRaum.get(d.raum);
-        // the einrichtung's thing is where the plan says, sure: before Homes' own place of the device
-        let p = ding && ding.m.einrichtung ? [ding.m.x, ding.m.y] : d.plan_px && rahmen ? rahmen(d.plan_px) : null, geschaetzt1 = !p;
+        let p = d.platz ? [d.platz.x, d.platz.y] : ding && ding.m.einrichtung ? [ding.m.x, ding.m.y] : d.plan_px && rahmen ? rahmen(d.plan_px) : null;
+        const geschaetzt1 = !p;
         if (!p && ding) p = [ding.m.x, ding.m.y];
         if (ding) {
           verbunden++;
@@ -239,15 +258,19 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
           // the einrichtung's lamp: its form, its height and its colour while off (a black dome stays black)
           if (ding.m.einrichtung) Object.assign(d, { form: { haenge: 'haenge', stehlampe: 'steh', tv: 'tv' }[ding.m.form] || d.form, ab: ding.m.ab, aus: ding.m.farbe || null });
         }
-        if (!p && r) {
-          const k = imRaum.get(r) || 0, [cx, cy] = mitte(r.umriss), a = k * 2.4;
-          imRaum.set(r, k + 1);
-          p = [cx + (k ? Math.cos(a) * 0.7 : 0), cy + (k ? Math.sin(a) * 0.7 : 0)];
-          if (!innen(p, r.umriss)) p = [cx, cy];
-        }
+        return { d, r, p, geschaetzt1, ohnePlatz: !p };
+      });
+      for (const r of new Set(stellen.filter((s) => !s.p && s.r).map((s) => s.r))) {
+        const hier = stellen.filter((s) => !s.p && s.r === r), ps = auffaechern(mitte(r.umriss), hier.length, r.umriss, innen);
+        hier.forEach((s, i) => { s.p = ps[i]; });
+      }
+      for (const { d, r, p, geschaetzt1, ohnePlatz } of stellen) {
         if (!p) { stand.ohneRaum++; continue; }
         geschaetzt += geschaetzt1;
         geraetBauen(gruppe, e, r, { ...d, x: p[0], y: p[1], geschaetzt: geschaetzt1 });
+        const g = stand.geraete.get(d.id).d; // a blind sits on its wall
+        stand.geraeteListe.push({ etage: e.id, raum: d.raum, raumName: namen.get(d.raum) || (r && r.name) || d.raum, id: d.id, name: d.name,
+          art: d.art, form: d.form || null, moebel: d.moebel || null, x: g.x, y: g.y, ohnePlatz, vonHand: !!d.platz });
       }
     }
     erzaehle('geraete', { geraete: stand.geraete.size, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum, verbunden, regeln,
@@ -303,7 +326,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     if (m.art === 'unbekannt' || (m.umriss && m.umriss.length > 2 && form !== 'sofa')) return robertsUmriss(gruppe, r, m, h);
     const selbst = (rolle) => (m.farbe && farbeFuer(form, rolle) != null ? [m.farbe, farbeFuer(form, rolle)] : null);
     const { g, sitz, oben } = formBauen(THREE, { form, name: m.name, b: Math.max(0.05, m.b), t: Math.max(0.02, m.t), h }, (rolle) => rolleStoff(rolle, leicht, eigen, selbst(rolle)),
-      { decke: r.decke - boden, lSeite, ab: m.ab, kante: kanteStoff });
+      { decke: r.decke - boden, lSeite, ab: m.ab, kante: kanteStoff, wandAb: Math.max(0.05, Math.min(1, wandAb([m.x, m.y]) - m.t / 2)) });
     if (m.ab < 0.05 && !['teppich', 'bild', 'spiegel', 'haenge', 'heizung'].includes(form)) g.add(bodenSchatten(m.b, m.t));
     g.position.set(m.x, boden + 0.002, -m.y);
     g.rotation.y = dreh;
@@ -389,8 +412,13 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       h = 0.9;
       v.kugel = teil(new THREE.CylinderGeometry(0.08, 0.14, 0.16, 16), ton.aus, h);
       glimmen(h, 0.8);
-    } else if (d.form === 'tv') { // flat on its wall, the screen lit while it plays
+    } else if (d.form === 'tv') { // flat on its wall, or on its foot on a box (the einrichtung's ab), lit while it plays
       h = 1.05;
+      if (d.ab != null && d.ab > 0.05 && d.ab < 1) {
+        h = d.ab + 0.07 + 0.35;
+        teil(new THREE.BoxGeometry(0.05, 0.07, 0.03), ton.dunkel, d.ab + 0.035);
+        teil(new THREE.BoxGeometry(Math.min(0.45, (d.breite || 1.2) * 0.4), 0.012, 0.2), ton.dunkel, d.ab + 0.006);
+      }
       teil(new THREE.BoxGeometry(Math.min(d.breite || 1.2, 2.2), 0.7, 0.05), ton.dunkel, h);
       v.kugel = teil(new THREE.BoxGeometry(Math.min(d.breite || 1.2, 2.2) - 0.06, 0.64, 0.052), ton.aus, h);
     } else if (d.art === 'licht') {
@@ -449,7 +477,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       if (stand.erreichbar !== true) erzaehle('homes', { erreichbar: true });
       stand.erreichbar = true;
       if (hinweisText.textContent === UNERREICHBAR) { weggetippt = ''; satz(''); }
-      const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.geraete.map((d) => [d.id, d.raum, d.plan_px])]));
+      const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.geraete.map((d) => [d.id, d.raum, d.plan_px, d.platz])]));
       if (form !== bekannt) { bekannt = form; bauen(j); return; }
       for (const e of j.etagen) for (const d of e.geraete) { const v = stand.geraete.get(d.id); if (v && !stand.laeuft.has(d.id)) zeigen(v, d); }
     } catch (err) {
@@ -558,6 +586,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     // for the top view (draufsicht.js): the things as placed, whether the person may place them, why a floor's are
     // not from Robert's map; holen asks again (after a place was saved)
     get liste() { return stand.liste; },
+    // the devices as placed ({etage, raum, raumName, id, name, art, x, y, ohnePlatz, vonHand}), for the top view's list
+    get geraeteListe() { return stand.geraeteListe; },
     get darfStellen() { return stand.darfStellen; },
     get kartenGrund() { return stand.kartenGrund; },
     get robertsKarte() { return stand.robertsKarte; },

@@ -313,3 +313,17 @@ Und ein leerer Name gibt den Namen der Modelle zurück.
 Wenn Homes nach dem Umzug die alten Ergebnisse von „Möbel erkennen“ noch hat,
 Dann holt der Rundgang sie einmal, nimmt jeden Raum, den er noch nicht hat, mit dem Wort des Besitzers, und Homes löscht danach seine Kopie,
 Und ein zweites Mal ändert nichts; bis dahin (ein Homes von vorher) stehen im Rundgang die Möbel, die Homes schickt.
+
+### A-51 Ein Gerät finden und an seinen Platz ziehen
+Wenn ein Admin in „Möbel stellen“ ein Gerät sucht (den Fernseher, eine bestimmte Lampe),
+Dann steht jedes Gerät des Geschosses als rundes Zeichen seiner Art da (Lampe, Fernseher, Lautsprecher, Rollo, Schalter, Fühler), keines auf einem anderen, und ein Gerät ohne Platz steht mit den anderen seines Raums um die Raummitte verteilt, nie auf einem Fleck,
+Und die Namen stehen nur, wo sie Platz haben, gekürzt mit „…“ und ohne den Raumnamen davor, keiner über einem anderen; der Name des gewählten steht immer,
+Und „Geräte“ zeigt die Liste nach Räumen mit „noch ohne Platz“, und die Suche findet nach Name, Raum oder Art („TV“ oder „Fernseher“ findet die Fernseher, Soundbars und Lautsprecher, „Lampe“ die Lampen, „Ofen“ den Kaminofen),
+Und ein Tippen wählt es auf dem Plan; gezogen und losgelassen steht sofort „Speichert …“, danach „Gespeichert“, und es steht dort, auch im Rundgang, vor dem Platz aus Homes' Hauskarte,
+Und „Zurücksetzen“ gibt ihm seinen Platz von vorher zurück; findet die Suche nichts, steht dort „Nichts gefunden für „…“.“
+
+### A-52 Der Kaminofen und der Fernseher sehen aus wie sie
+Wenn im Raum ein Kaminofen steht (die Form `kamin`, schmal und niedriger als die Decke) oder ein Fernseher auf einer Kiste,
+Dann steht der Ofen als schlanke dunkle Säule da, vorn ein Fenster, hinter dem das Feuer glüht, oben das Rohr, das nach hinten in die Wand geht,
+Und der Fernseher ist ein flacher Bildschirm auf seinem Fuß auf der Kiste, der leuchtet, während er spielt,
+Und beide stehen in „Möbel stellen“ mit ihrem Namen, und die Suche findet sie.
