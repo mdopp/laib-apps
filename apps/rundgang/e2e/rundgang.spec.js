@@ -83,37 +83,157 @@ test('ablauf:A-26 a wall stops you, a door lets you through', async ({ page }) =
   expect(ereignisse('raum').map((r) => r.name)).toContain('küche');
 });
 
-test('ablauf:A-27 the stair takes you to its floor, a half floor is at its height, the buttons switch', async ({ page }) => {
-  // upstairs the stair only goes down: stepping onto it takes you there
-  await setze(page, { x: 4.0, y: 6.3, etage: '1_og', blick: 90 });
-  await geheBis(page, () => window.rundgang.etage === 'erdgeschoss');
-  expect(ereignisse('treppe').at(-1)).toMatchObject({ von: '1_og', nach: 'erdgeschoss' });
-  await expect.poll(() => page.evaluate(() => window.rundgang.position.boden)).toBeCloseTo(0, 2);
-  await page.waitForTimeout(500); // standing on it does not take you back
-  expect(await page.evaluate(() => window.rundgang.etage)).toBe('erdgeschoss');
+// the eye in every frame, recorded in the page (a slow machine draws few frames: the page's own clock)
+const augeAufzeichnen = (page) => page.evaluate(() => {
+  window.augen = [];
+  const mal = (t) => { window.augen.push({ t, auge: window.rundgang.position.auge, flaeche: window.rundgang.position.flaeche }); window.augenId = requestAnimationFrame(mal); };
+  window.augenId = requestAnimationFrame(mal);
+});
+const augen = (page) => page.evaluate(() => { cancelAnimationFrame(window.augenId); return window.augen; });
+// standing still on what you stand on: the eye at its height plus 1.65 within 2 cm
+async function stehtAuf(page) {
+  await page.waitForTimeout(400);
+  const p = await rg(page);
+  expect(Math.abs(p.auge - (p.flaeche + 1.65)), `Auge ${p.auge} über ${p.flaeche}`).toBeLessThan(0.02);
+  return p;
+}
+
+test('ablauf:A-27 the stair is walked: step by step the eye rises, slower, without a jump; the open side holds you; at the top the floor above', async ({ page }, info) => {
+  const t = await page.evaluate(() => window.rundgang.treppen);
+  expect(t.map((x) => [x.von, x.nach, x.quelle, x.laeufe.length, x.podeste.length])).toEqual([['keller', 'erdgeschoss', 'plan', 2, 1], ['erdgeschoss', '1_og', 'plan', 2, 1]]);
+  expect(await page.evaluate(() => window.rundgang.sichtbar)).toEqual(['keller', 'erdgeschoss', '1_og']); // all drawn, each in its band
+  const start = ereignisse('start').at(-1);
+  expect(start.treppenteile.stufen).toBeGreaterThan(20);
+  expect(start.treppenteile.handlaeufe).toBeGreaterThan(5);
+  expect(start.treppenteile.deckel).toBe(1); // only the top stairwell is closed above
+
+  // up the first flight from the hall: each tread 1.3/7 m higher, the eye with it
+  await setze(page, { x: 5.575, y: 4.3, blick: 0 });
+  await augeAufzeichnen(page);
+  await geheBis(page, () => (window.rundgang.position.teil || {}).stufe >= 3);
+  const kurven = await augen(page);
+  const p = await stehtAuf(page);
+  expect(p.teil).toMatchObject({ art: 'lauf', i: 0 });
+  expect(p.flaeche).toBeCloseTo(((p.teil.stufe + 1) * 1.3) / 7, 3);
+  // no jump: the eye never moves faster than 1.6 m/s between two frames
+  for (let i = 1; i < kurven.length; i++) {
+    const dt = (kurven[i].t - kurven[i - 1].t) / 1000;
+    if (dt > 0) expect(Math.abs(kurven[i].auge - kurven[i - 1].auge) / dt).toBeLessThan(1.6);
+  }
+  expect(new Set(kurven.map((k) => k.flaeche.toFixed(3))).size).toBeGreaterThanOrEqual(4); // step by step
+  // slower on the steps than the 1.4 m/s on the floor
+  const st = ereignisse('stufe').filter((e) => e.treppe === 1 && e.lauf === 0);
+  const a = st.find((e) => e.stufe === 1), b = st.find((e) => e.stufe === 3);
+  expect((2 * (1.6 / 6)) / ((b.t - a.t) / 1000)).toBeLessThan(1.05);
+  expect(st.map((e) => e.hoehe).slice(0, 4)).toEqual([0.186, 0.371, 0.557, 0.743]);
+  await expect(page.locator('#ort')).toHaveText('Erdgeschoss · Treppe');
+
+  // the open side (to the stairwell's eye, x 5.15): a railing; you stay on the flight
+  await setze(page, { x: 5.575, y: 5.4, blick: 270, boden: 0.6 });
+  await halte(page, 'w', 1200);
+  let q = await rg(page);
+  expect(q.x).toBeGreaterThan(5.3);
+  expect(q.teil).toMatchObject({ art: 'lauf', i: 0 });
+  expect(ereignisse('wand').map((w) => w.wand)).toContain('geländer');
+
+  // on along the landing and up the second flight: the floor above, its name, its button, its map
+  await setze(page, { x: 4.525, y: 6.6, blick: 180, boden: 1.3 });
+  expect((await rg(page)).etage).toBe('1_og'); // the landing leads to the half floor upstairs
+  await geheBis(page, () => window.rundgang.raum === 'flur oben');
+  const oben = await stehtAuf(page);
+  expect(oben).toMatchObject({ etage: '1_og', raum: 'flur oben' });
+  expect(oben.flaeche).toBeCloseTo(2.6, 3);
+  await expect(page.locator('#ort')).toHaveText('1 OG · Flur oben');
+  await expect(page.locator('button[data-etage="1_og"]')).toHaveAttribute('aria-pressed', 'true');
+  // looking down the stairwell: the floor below through the hole
+  await setze(page, { x: 3.7, y: 5.2, blick: 110, neigung: -0.55 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath('treppenloch.png') });
+
+  // and down again: the second flight, the landing, the first flight, the hall
+  await setze(page, { x: 4.525, y: 4.35, blick: 0 });
+  await geheBis(page, () => (window.rundgang.position.teil || {}).art === 'podest');
+  expect((await stehtAuf(page)).flaeche).toBeCloseTo(1.3, 3);
+  await setze(page, { x: 5.575, y: 6.45, blick: 180, boden: 1.3 });
+  await geheBis(page, () => window.rundgang.raum === 'flur');
+  const unten = await stehtAuf(page);
+  expect(unten).toMatchObject({ etage: 'erdgeschoss', raum: 'flur' });
+  expect(unten.flaeche).toBeCloseTo(0, 3);
   await expect(page.locator('button[data-etage="erdgeschoss"]')).toHaveAttribute('aria-pressed', 'true');
+  expect(ereignisse('etage').filter((e) => e.grund === 'treppe').map((e) => [e.von, e.id])).toContainEqual(['1_og', 'erdgeschoss']); // walked, not set
 
-  // downstairs the stair up runs over the stair to the cellar: it asks, up or down
-  await setze(page, { x: 4.0, y: 6.3, blick: 90 });
-  await geheBis(page, () => document.querySelectorAll('button[data-treppe]').length > 0);
-  await expect(page.locator('button[data-treppe]')).toHaveText(['Hoch: 1 OG', 'Runter: Keller']);
-  expect(await page.evaluate(() => window.rundgang.etage)).toBe('erdgeschoss');
-  await page.locator('button[data-treppe="1_og"]').click();
-  await expect.poll(() => page.evaluate(() => window.rundgang.etage)).toBe('1_og');
-  expect((await rg(page)).boden).toBeCloseTo(2.6, 1);
-  await expect(page.locator('button[data-treppe]')).toHaveCount(0);
-
-  // the bathroom upstairs is 0.2 higher
-  await setze(page, { x: 3.6, y: 5.5, blick: 270 });
-  await geheBis(page, () => window.rundgang.position.x < 2.5);
-  expect(await page.evaluate(() => window.rundgang.raum)).toBe('bad');
-  await expect.poll(() => page.evaluate(() => window.rundgang.position.boden)).toBeCloseTo(2.8, 2);
-
-  // the floor buttons
+  // the floor buttons still switch at once
   await page.locator('button[data-etage="keller"]').click();
   expect(await page.evaluate(() => window.rundgang.etage)).toBe('keller');
   expect(await page.evaluate(() => window.rundgang.raum)).not.toBeNull();
   expect(ereignisse('etage').at(-1)).toMatchObject({ id: 'keller', grund: 'knopf' });
+});
+
+test('ablauf:A-46 the landing leads into the half floor, and back down to the hall', async ({ page }, info) => {
+  await setze(page, { x: 5.05, y: 6.5, blick: 0, boden: 1.3 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: info.outputPath('podest-zum-atelier.png') });
+  await geheBis(page, () => window.rundgang.raum === 'atelier');
+  const drin = await stehtAuf(page);
+  expect(drin).toMatchObject({ etage: '1_og', raum: 'atelier' });
+  expect(drin.flaeche).toBeCloseTo(1.3, 3);
+  await expect(page.locator('#ort')).toHaveText('1 OG · Atelier');
+  // back out onto the landing, and down the first flight into the hall
+  await setze(page, { x: 5.05, y: 7.6, blick: 180 });
+  expect((await rg(page)).raum).toBe('atelier');
+  await geheBis(page, () => (window.rundgang.position.teil || {}).art === 'podest' && window.rundgang.position.y < 6.6);
+  await setze(page, { blick: 90 }); // along the landing to the first flight
+  await geheBis(page, () => window.rundgang.position.x > 5.5);
+  await setze(page, { blick: 180 });
+  await geheBis(page, () => window.rundgang.etage === 'erdgeschoss' && window.rundgang.raum === 'flur');
+  expect((await stehtAuf(page)).flaeche).toBeCloseTo(0, 3);
+  expect(ereignisse('treppe').map((e) => e.teil)).toContain('podest');
+});
+
+test('ablauf:A-27 on the phone the thumb walks down the cellar stair round its winder; the view turns with it', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  const vp = page.viewportSize();
+  const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  // at the foot of the cellar stair, the thumb pushes straight ahead: up the flight, round the winder to the landing
+  await setze(page, { etage: 'keller', x: 5.575, y: 4.3, blick: 0 });
+  const links = { x: vp.width * 0.25, y: vp.height * 0.6 };
+  await touch('touchStart', links.x, links.y);
+  for (let i = 1; i <= 5; i++) await touch('touchMove', links.x, links.y - 8 * i);
+  await page.waitForFunction(() => (window.rundgang.position.teil || {}).art === 'podest', null, { timeout: 30_000, polling: 50 });
+  await touch('touchEnd');
+  const p = await stehtAuf(page);
+  expect(p.flaeche).toBeCloseTo(-1.06, 3);
+  const blick = await page.evaluate(() => window.rundgang.blick);
+  expect(Math.abs(((blick - 270 + 540) % 360) - 180)).toBeLessThan(35); // the winder turned the view toward the landing
+  expect(ereignisse('stufe').filter((e) => e.treppe === 0).length).toBeGreaterThanOrEqual(6);
+});
+
+test('ablauf:A-47 a stair the plan gives only its outline is derived and walked', async ({ page }) => {
+  await page.route('**/haus.json', async (route) => {
+    const plan = await (await route.fetch()).json();
+    // a house with one stair, written as before: its outline and its steps
+    for (const g of plan.geschosse) {
+      g.treppen = (g.treppen || []).filter((t) => t.von === 'erdgeschoss');
+      for (const t of g.treppen) { delete t.laeufe; delete t.podeste; }
+    }
+    await route.fulfill({ json: plan });
+  });
+  log = [];
+  await page.reload();
+  await page.waitForFunction(() => window.rundgang && window.rundgang.raum, null, { timeout: 15_000 });
+  const t = (await page.evaluate(() => window.rundgang.treppen)).find((x) => x.von === 'erdgeschoss');
+  expect(t).toMatchObject({ quelle: 'umriss' });
+  expect(t.laeufe).toHaveLength(2); // the outline is too short for one flight of 14: two, and a landing at half height
+  expect(t.podeste[0].hoehe).toBeCloseTo(1.3, 2);
+  // its foot is at the hall (y 4.6), not against the back wall
+  for (const lf of t.laeufe) expect(Math.min(lf.linie[0][1], lf.linie.at(-1)[1])).toBeCloseTo(4.6, 2);
+  const [l1, l2] = t.laeufe, d = (lf) => Math.atan2(lf.linie[1][0] - lf.linie[0][0], lf.linie[1][1] - lf.linie[0][1]) * (180 / Math.PI);
+  await setze(page, { x: l1.linie[0][0], y: 4.3, blick: (d(l1) + 360) % 360 });
+  await geheBis(page, () => (window.rundgang.position.teil || {}).art === 'podest');
+  await setze(page, { x: l2.linie[0][0], y: l2.linie[0][1] + 0.3, blick: (d(l2) + 360) % 360, boden: 1.3 });
+  await geheBis(page, () => window.rundgang.etage === '1_og' && window.rundgang.raum === 'flur oben');
+  expect((await stehtAuf(page)).flaeche).toBeCloseTo(2.6, 3);
+  expect(ereignisse('start').at(-1).treppen.map((x) => x.quelle)).toEqual(['umriss']);
 });
 
 test('ablauf:A-25 on the phone the left thumb walks and the right one looks', async ({ page }) => {
@@ -182,7 +302,7 @@ test('ablauf:A-35 outdoors is open, a sliding door is glass, a glass wall is gla
   const start = ereignisse('start').at(-1);
   expect(start).toMatchObject({ aussen: 1, glaswaende: 1, schiebetueren: 1 });
   expect(start.farben).toBeGreaterThanOrEqual(7);
-  expect(start.gelaender).toBeGreaterThanOrEqual(3); // the balcony's three sides, a metre high
+  expect(start.gelaender).toBeGreaterThanOrEqual(2); // the balcony's two open sides, a metre high (the third is the atelier)
   // straight up: in the hall a ceiling, on the balcony the sky; looking out from the balcony: the sky above the
   // railing, not a wall (a wall there would be the wall's colour); the railing stops you
   const farbe = async (wo, mitte) => { await setze(page, wo); await page.waitForTimeout(400); return himmelAnteil(page, mitte); };
@@ -385,7 +505,7 @@ test('ablauf:A-40 the furniture looks like furniture: four chairs under the tabl
   await page.screenshot({ path: info.outputPath('stuehle.png') });
   // outdoors: a handrail on the balcony's railing, the sky above, the rooms' corners a little darker
   const start = ereignisse('start').at(-1);
-  expect(start.handlauf).toBeGreaterThanOrEqual(3);
+  expect(start.handlauf).toBeGreaterThanOrEqual(2);
   expect(start).toMatchObject({ himmel: 'verlauf' });
   expect(start.schatten).toBeGreaterThan(10);
   expect(start.tuerfluegel).toBe(1); // the kitchen door the plan gives a colour stands open in it

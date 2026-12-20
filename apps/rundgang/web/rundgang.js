@@ -5,18 +5,21 @@
 // 90 to the right (+x).
 //
 // The program tells what it does: one JSON line per event behind '[rundgang]'
-// (start, raum, etage, treppe, wand, fehler) and a 'stand' line every second;
+// (start, raum, etage, treppe, stufe, wand, fehler) and a 'stand' line every second;
 // window.rundgang is the hook for tests.
 import * as THREE from './three.min.js';
 import { dingeStarten } from './dinge.js';
 import { draufsichtStarten } from './draufsicht.js';
 import { exportStarten } from './export.js';
+import { treppenLesen, gelaenderBauen, gelaenderIm, stehen, richtung, treppenZeichnen, treppenBeschreiben } from './treppen.js';
 
 const AUGE = 1.65; // eye height above the floor one stands on
 const RADIUS = 0.2; // a person, seen from above
 const TEMPO = 1.4; // m/s walking
 const DREHEN = 1.8; // rad/s with the arrow keys
 const RAUMHOEHE = 2.5; // a room with a floor of its own and no ceiling given (issue: assumed 2.5 m)
+const AUF_STUFEN = 0.6; // on a flight one walks slower: 0.84 m/s
+const HEBEN = 1.5; // m/s: the eye rises or sinks at most this fast (a step of 18 cm in an eighth of a second)
 
 function erzaehle(ereignis, felder = {}) {
   console.debug('[rundgang]', JSON.stringify({ t: Date.now(), ereignis, ...felder }));
@@ -97,6 +100,20 @@ function schneideAlle(poly, grenzen) {
   return poly;
 }
 
+// a polygon without an axis-parallel rectangle (a stair's hole): the pieces around it
+function ohne(polys, loch) {
+  const r = rahmen(loch), aus = [];
+  for (const p of polys) {
+    const q = rahmen(p);
+    if (Math.min(q.x1, r.x1) - Math.max(q.x0, r.x0) < 1e-6 || Math.min(q.y1, r.y1) - Math.max(q.y0, r.y0) < 1e-6) { aus.push(p); continue; }
+    for (const g of [[[0, r.x0, 1]], [[0, r.x1, -1]], [[0, r.x0, -1], [0, r.x1, 1], [1, r.y0, 1]], [[0, r.x0, -1], [0, r.x1, 1], [1, r.y1, -1]]]) {
+      const st = schneideAlle(p, g);
+      if (st) aus.push(st);
+    }
+  }
+  return aus;
+}
+
 // ---------- the plan, read once into what the walk needs ----------
 
 const NAMEN = { keller: 'Keller', kg: 'Keller', erdgeschoss: 'Erdgeschoss', eg: 'Erdgeschoss', '1_og': '1 OG', og: '1 OG', '2_og': '2 OG', dg: 'Dachgeschoss' };
@@ -170,33 +187,62 @@ function lesen(plan) {
     e.waende = (e.roh.waende || []).map((w) => wand(e, w));
     for (const t of e.roh.tueren || []) oeffnung(e, t, true);
     for (const f of e.roh.fenster || []) oeffnung(e, f, false);
-    for (const w of e.waende) w.stuecke = stuecke(w, e);
   }
-  // a stair is in the floor it is written in and in the floors it joins; walking onto it goes to the other one
-  for (const g of plan.geschosse) {
-    for (const t of g.treppen || []) {
-      for (const [hier, dort] of [[t.von, t.nach], [t.nach, t.von]]) {
-        const e = etage(hier);
-        if (e && etage(dort) && !e.treppen.some((x) => x.ziel === dort && JSON.stringify(x.umriss) === JSON.stringify(t.umriss))) {
-          e.treppen.push({ umriss: t.umriss, ziel: dort });
+  // a wall reaches down to the lowest floor beside it (a half floor's walls to its floor), not the floor's lowest
+  for (const e of etagen) {
+    for (const w of e.waende) {
+      const seiten = [0.25, 0.5, 0.75].flatMap((t) => [1, -1].map((k) => raumAn(e, w, w.l * t, k))).filter((r) => r);
+      w.lo = seiten.length ? Math.min(...seiten.map((r) => r.boden)) : e.boden;
+    }
+  }
+  // drawn together, the floors are cut at their heights (beschneiden); a half floor's wall that no wall of another
+  // floor runs beside is drawn whole
+  for (const e of etagen) for (const w of e.waende) w.eigen = w.lo < e.boden - 0.01 && !etagen.some((e2) => e2 !== e && e2.waende.some((v) => nebenher(w, v)));
+  tuerenDurchreichen(etagen);
+  for (const e of etagen) for (const w of e.waende) w.stuecke = stuecke(w, e);
+  // the stairs, each once, with its flights and landings (treppen.js); a floor knows those it is joined by
+  const frei = (F, q) => bodenBei(F, q) != null && !F.waende.some((w) => abstandZurStrecke(q, w.a, w.b) < w.d / 2 + 0.15);
+  const treppen = treppenLesen(plan, etage, frei);
+  for (const e of etagen) {
+    e.treppen = treppen.filter((S) => S.L === e || S.U === e).map((S) => ({ umriss: S.umriss, ziel: (S.L === e ? S.U : S.L).id, S }));
+  }
+  const alle = etagen.flatMap((e) => [...e.raeume.map((r) => r.umriss), ...e.waende.map((w) => [w.a, w.b])]).flat();
+  const grenzen = rahmen(alle.length ? alle : [[0, 0], [1, 1]]);
+  const haus = { etagen, etage, grenzen, treppen };
+  gelaenderBauen(haus, bodenBei);
+  return haus;
+}
+
+// does wall v run beside wall w (the same wall, written in another floor)?
+function nebenher(w, v) {
+  if (Math.abs(w.u[0] * v.u[0] + w.u[1] * v.u[1]) < 0.99) return false;
+  const quer = Math.abs((v.a[0] - w.a[0]) * w.n[0] + (v.a[1] - w.a[1]) * w.n[1]);
+  if (quer > (v.d + w.d) / 2 + 0.05) return false;
+  const s = (p) => (p[0] - w.a[0]) * w.u[0] + (p[1] - w.a[1]) * w.u[1], s0 = Math.min(s(v.a), s(v.b)), s1 = Math.max(s(v.a), s(v.b));
+  return Math.min(w.l, s1) - Math.max(0, s0) > 0.1;
+}
+
+// a door of one floor in a wall that another floor's wall runs beside (the same wall, written in both): the other
+// wall gets the same opening where their heights overlap (a half floor's door off a landing, a door off a cellar
+// stair's landing), so the floors drawn together leave it open
+function tuerenDurchreichen(etagen) {
+  for (const e of etagen) {
+    for (const w of e.waende) {
+      for (const o of w.oeffnungen.filter((x) => x.tuer && !x.kopie)) {
+        const mitte = [w.a[0] + w.u[0] * ((o.s0 + o.s1) / 2), w.a[1] + w.u[1] * ((o.s0 + o.s1) / 2)];
+        for (const e2 of etagen) {
+          if (e2 === e) continue;
+          for (const v of e2.waende) {
+            if (Math.abs(w.u[0] * v.u[0] + w.u[1] * v.u[1]) < 0.99 || abstandZurStrecke(mitte, v.a, v.b) > (v.d + w.d) / 2 + 0.05) continue;
+            const unten = Math.max(o.unten, v.lo), oben = Math.min(o.oben, v.hi);
+            if (oben - unten < 0.05) continue;
+            const s = (mitte[0] - v.a[0]) * v.u[0] + (mitte[1] - v.a[1]) * v.u[1], halb = (o.s1 - o.s0) / 2;
+            v.oeffnungen.push({ s0: s - halb, s1: s + halb, unten, oben, tuer: true, kopie: true });
+          }
         }
       }
     }
   }
-  // stairs that overlap on a floor are one stairwell: stepping onto any part offers all of its floors
-  // (in a real house the stair down to the cellar runs under the stair up)
-  for (const e of etagen) {
-    for (const t of e.treppen) {
-      const r = rahmen(t.umriss);
-      t.ziele = [...new Set(e.treppen.filter((o) => {
-        const q = rahmen(o.umriss);
-        return Math.min(r.x1, q.x1) - Math.max(r.x0, q.x0) > 0.01 && Math.min(r.y1, q.y1) - Math.max(r.y0, q.y0) > 0.01;
-      }).map((o) => o.ziel))];
-    }
-  }
-  const alle = etagen.flatMap((e) => [...e.raeume.map((r) => r.umriss), ...e.waende.map((w) => [w.a, w.b])]).flat();
-  const grenzen = rahmen(alle.length ? alle : [[0, 0], [1, 1]]);
-  return { etagen, etage, grenzen };
 }
 
 function bodenBei(e, p) {
@@ -252,7 +298,7 @@ function stuecke(w, e) {
     const s0 = Math.max(0, o.s0), s1 = Math.min(w.l, o.s1);
     if (s1 <= s0) continue;
     if (s0 > s) aus.push({ s0: s, s1: s0, unten: w.lo, oben: w.hi, fest: true });
-    if (o.unten > w.lo + 0.01) aus.push({ s0, s1, unten: w.lo, oben: o.unten, fest: !o.tuer });
+    if (o.unten > w.lo + 0.01) aus.push({ s0, s1, unten: w.lo, oben: o.unten, fest: !o.tuer || !!o.kopie });
     if (o.oben < w.hi - 0.01) aus.push({ s0, s1, unten: o.oben, oben: w.hi, fest: false });
     if (!o.tuer) aus.push({ s0, s1, unten: o.unten, oben: o.oben, glas: true, fest: true });
     if (o.schiebe) {
@@ -428,6 +474,7 @@ function bauen(haus, f) {
     handlauf: new THREE.MeshLambertMaterial({ color: f.handlauf }),
     leer: new THREE.MeshLambertMaterial({ color: f.leer, side: THREE.DoubleSide }),
     boden: [0, 1, 2].map((i) => new THREE.MeshLambertMaterial({ color: f.boden(i), side: THREE.DoubleSide })),
+    grund: new THREE.MeshLambertMaterial({ color: f.boden(0) }), // the ground: seen from above only
   };
   const kante = new THREE.LineBasicMaterial({ color: f.kante, transparent: true, opacity: 0.7 });
   // a wall's faces in the colour of the room each looks into (+z of the box looks to the side -n), a wall's own
@@ -486,12 +533,22 @@ function bauen(haus, f) {
   };
   const g = haus.grenzen, schilder = [];
   let handlaeufe = 0, schatten = 0, tuerfluegel = 0;
+  const treppenZahl = { stufen: 0, setzstufen: 0, wangen: 0, handlaeufe: 0, pfosten: 0, podeste: 0, gelaender: 0, deckel: 0 };
+  // the stairs' holes: a floor has none where a stair comes up into it, a ceiling none where one goes up from under it
+  const loecherBoden = (e) => haus.treppen.filter((S) => S.U === e).map((S) => S.umriss);
+  const loecherDecke = (e) => haus.treppen.filter((S) => S.L === e).map((S) => S.umriss);
+  const geschnitten = (poly, loecher) => loecher.reduce((ps, l) => ohne(ps, l), [poly]);
   for (const e of haus.etagen) {
-    const gruppe = new THREE.Group();
+    const gruppe = new THREE.Group(), draussen = new THREE.Group(), ganz = new THREE.Group();
     e.gruppe = gruppe;
-    // the ground under everything: wall feet, thresholds, stair holes
+    ganz.userData.unbeschnitten = true; // a half floor's own walls and shadows: not cut (beschneiden)
+    gruppe.add(ganz);
+    e.draussen = draussen; // the ground, the garden and the hedge: only the floor you are on
+    draussen.userData.unbeschnitten = true;
+    gruppe.add(draussen);
+    // the ground under everything: wall feet, thresholds
     const eck = (r) => [[g.x0 - r, g.y0 - r], [g.x1 + r, g.y0 - r], [g.x1 + r, g.y1 + r], [g.x0 - r, g.y1 + r]];
-    gruppe.add(flaecheMesh(eck(0), m.boden[0], () => e.min - 0.03));
+    for (const st of geschnitten(eck(0), loecherBoden(e))) draussen.add(flaecheMesh(st, m.grund, () => e.min - 0.03));
     // the garden around the house, at the ground floor's height (never above a floor of this one)
     const garten = new THREE.Shape(eck(45).map(([x, y]) => new THREE.Vector2(x, y)));
     garten.holes.push(new THREE.Shape(eck(0).map(([x, y]) => new THREE.Vector2(x, y))));
@@ -499,23 +556,33 @@ function bauen(haus, f) {
     gGeo.rotateX(-Math.PI / 2);
     const gMesh = new THREE.Mesh(gGeo, m.garten);
     gMesh.position.y = Math.min(e.boden, 0) - 0.06;
-    gruppe.add(gMesh);
+    draussen.add(gMesh);
     const D = 9, bx = g.x1 - g.x0 + 2 * D, by = g.y1 - g.y0 + 2 * D, mx = (g.x0 + g.x1) / 2, my = (g.y0 + g.y1) / 2;
     for (const [x, y, b, t] of [[mx, g.y0 - D, bx, 0.8], [mx, g.y1 + D, bx, 0.8], [g.x0 - D, my, 0.8, by], [g.x1 + D, my, 0.8, by]]) {
       const hecke = new THREE.Mesh(new THREE.BoxGeometry(b, 1.1, t), m.hecke); // a hedge 9 m out: the garden's edge
       hecke.position.set(x, gMesh.position.y + 0.55, -y);
-      gruppe.add(hecke);
+      draussen.add(hecke);
     }
     e.raeume.forEach((r, i) => {
       const fa = r.farben || {};
       const bodenStoff = r.begehbar ? (fa.boden ? stoff(fa.boden, fa.boden_art, 1, 1, true) : m.boden[i % 3]) : m.leer;
       // what the 3D file takes (export.js): each mesh tagged with its part and room; the garden, shadows and labels are not
       const teil = (mesh, was) => { mesh.userData.gltf = { teil: was, raum: i }; return mesh; };
-      gruppe.add(mitKante(teil(flaecheMesh(r.umriss, bodenStoff, () => r.boden), 'boden')));
+      // a half floor's own floor (a room off a landing) is drawn whole, unless another floor has the same room
+      const eigen = r.boden < e.boden - 0.01 && !haus.etagen.some((e2) => e2 !== e && e2.raeume.some((r2) => Math.abs(r2.boden - r.boden) < 0.01 && innen(mitte(r.umriss), r2.umriss)));
+      for (const st of geschnitten(r.umriss, loecherBoden(e))) {
+        const mesh = mitKante(teil(flaecheMesh(st, bodenStoff, () => r.boden), 'boden'));
+        if (eigen) mesh.userData.unbeschnitten = true;
+        gruppe.add(mesh);
+      }
       if (!r.begehbar) return;
       const deckenStoff = fa.decke ? stoff(fa.decke, fa.decke_art, 1, 1, true) : m.decke;
-      if (!r.offen) for (const st of deckenStuecke(r)) gruppe.add(mitKante(teil(flaecheMesh(st.umriss, deckenStoff, (x, y) => st.hoehe(y), true), 'decke')));
-      if (!r.aussen) schatten += raumSchatten(gruppe, e, r);
+      if (!r.offen) {
+        for (const st of deckenStuecke(r)) {
+          for (const p of geschnitten(st.umriss, loecherDecke(e))) gruppe.add(mitKante(teil(flaecheMesh(p, deckenStoff, (x, y) => st.hoehe(y), true), 'decke')));
+        }
+      }
+      if (!r.aussen) schatten += raumSchatten(eigen ? ganz : gruppe, e, r);
       const [lx, ly] = mitte(r.umriss);
       const unterDecke = Math.min(...deckenStuecke(r).filter((st) => innen([lx, ly], st.umriss)).map((st) => st.hoehe(ly)), r.decke);
       const sp = schild(raumName(r.name), f);
@@ -524,20 +591,28 @@ function bauen(haus, f) {
       schilder.push(sp);
       gruppe.add(sp);
     });
-    for (const t of e.treppen) {
-      const ziel = haus.etage(t.ziel), hoch = ziel.boden > e.boden;
-      gruppe.add(flaecheMesh(t.umriss, m.decke, () => e.max, true)); // the stairwell closed above: the next floor is not drawn
-      const lauf = flaecheMesh(t.umriss, m.treppe, () => (hoch ? e.boden + 0.01 : Math.max(e.min, ziel.boden)));
-      lauf.userData.gltf = { teil: 'treppe', ziel: t.ziel };
-      gruppe.add(lauf);
-      const [lx, ly] = mitte(t.umriss);
-      const sp = schild(`Treppe ${hoch ? '↑' : '↓'} ${ziel.name}`, f);
-      sp.position.set(lx, e.boden + 1.2, -ly);
-      sp.userData.y = sp.position.y;
-      schilder.push(sp);
-      gruppe.add(sp);
+    // the stairs that go up from here: drawn whole, not cut by the floors' heights; the stairwell's own floor here
+    for (const S of haus.treppen.filter((T) => T.L === e)) {
+      const z = treppenZeichnen({ THREE, S, gruppe, stoff: treppenStoffe(S) });
+      for (const k of Object.keys(z)) treppenZahl[k] += z[k];
+      const vorRaum = e.raeume.find((r) => r.begehbar && r.farben && r.farben.boden && S.laeufe[0] && innen(S.laeufe[0].linie[0], r.umriss))
+        || e.raeume.filter((r) => r.begehbar && r.farben && r.farben.boden).sort((a, b) => Math.hypot(...sub2(mitte(a.umriss), mitte(S.umriss))) - Math.hypot(...sub2(mitte(b.umriss), mitte(S.umriss))))[0];
+      const bodenStoff = vorRaum ? stoff(vorRaum.farben.boden, vorRaum.farben.boden_art, 1, 1, true) : m.boden[0];
+      for (const st of geschnitten(S.umriss, loecherBoden(e))) {
+        const mesh = flaecheMesh(st, bodenStoff, () => e.boden);
+        mesh.userData.gltf = { teil: 'treppe', ziel: S.U.id, was: 'boden' };
+        gruppe.add(mesh);
+      }
+    }
+    // where no stair goes on up, the stairwell is closed above
+    for (const S of haus.treppen.filter((T) => T.U === e && !haus.treppen.some((o) => o.L === e && ueberlappen(o.umriss, T.umriss)))) {
+      const deckel = flaecheMesh(S.umriss, m.decke, () => e.max, true);
+      deckel.userData.gltf = { teil: 'decke', raum: -1 };
+      gruppe.add(deckel);
+      treppenZahl.deckel++;
     }
     for (const w of e.waende) {
+      const zu = w.eigen ? ganz : gruppe;
       for (const st of w.stuecke) {
         const lang = st.s1 - st.s0, hoch = st.oben - st.unten;
         if (lang < 0.005 || hoch < 0.005) continue;
@@ -547,15 +622,78 @@ function bauen(haus, f) {
         box.position.set(w.a[0] + w.u[0] * s + w.n[0] * v, (st.unten + st.oben) / 2, -(w.a[1] + w.u[1] * s + w.n[1] * v));
         box.rotation.y = Math.atan2(w.u[1], w.u[0]);
         box.userData.gltf = { teil: 'wand', wand: w.id, glas: !!st.glas };
-        gruppe.add(st.glas && !st.rahmen ? box : mitKante(box));
-        if (!st.glas) akzente(gruppe, e, w, st);
-        if (st.gelaender) gelaender(gruppe, w, st);
+        zu.add(st.glas && !st.rahmen ? box : mitKante(box));
+        if (!st.glas) akzente(zu, e, w, st);
+        if (st.gelaender) gelaender(zu, w, st);
       }
-      for (const o of w.oeffnungen) if (o.fluegel) fluegel(gruppe, o);
+      for (const o of w.oeffnungen) if (o.fluegel) fluegel(zu, o);
     }
-    gruppe.visible = false;
   }
-  return { schilder, handlaeufe, schatten, tuerfluegel };
+  for (const e of haus.etagen) beschneiden(THREE, e);
+  return { schilder, handlaeufe, schatten, tuerfluegel, treppen: treppenZahl };
+}
+
+const sub2 = (a, b) => [a[0] - b[0], a[1] - b[1]];
+function ueberlappen(a, b) {
+  const r = rahmen(a), q = rahmen(b);
+  return Math.min(r.x1, q.x1) - Math.max(r.x0, q.x0) > 0.01 && Math.min(r.y1, q.y1) - Math.max(r.y0, q.y0) > 0.01;
+}
+
+// the materials of a stair: treads and handrail in wood (its `farbe` over it), risers and stringers in white
+let treppenStoffCache = null;
+function treppenStoffe(S) {
+  const f = farbenCache, T = f.token;
+  if (!treppenStoffCache) {
+    const holz = T.warn.clone().offsetHSL(0.03, -0.5, 0.2);
+    treppenStoffCache = {
+      tritt: new THREE.MeshLambertMaterial({ color: holz }), holz: new THREE.MeshLambertMaterial({ color: holz.clone().offsetHSL(0, 0, -0.08) }),
+      setz: new THREE.MeshLambertMaterial({ color: f.wand, side: THREE.DoubleSide }), wange: new THREE.MeshLambertMaterial({ color: f.wand.clone().offsetHSL(0, 0, -0.04), side: THREE.DoubleSide }),
+    };
+  }
+  if (!S.farbe) return treppenStoffCache;
+  return { ...treppenStoffCache, tritt: new THREE.MeshLambertMaterial({ color: new THREE.Color(S.farbe) }) };
+}
+
+// All floors are drawn at once, each in its band of heights, so that from a stair one sees the floor above and below
+// through the hole and no two floors' walls lie in one another: a floor from its own floor's height up to the next
+// floor's (the lowest from below everything, the highest to above everything). A floor's floors end just under the
+// next one's, its walls and ceilings just over it. A half floor's own floor (a room off a landing, below its floor's band) and the
+// stairs are not cut. Each floor its own copies of its materials, for its planes.
+function beschneiden(THREE, e) {
+  const unten = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6), oben = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+  const obenBoden = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
+  e.schnitt = { unten, oben, obenBoden };
+  const kopien = new Map();
+  const weg = (o) => { for (let p = o; p && p !== e.gruppe; p = p.parent) if (p.userData.unbeschnitten) return true; return false; };
+  e.gruppe.traverse((o) => {
+    if (!o.material || Array.isArray(o.material) && !o.material.length || weg(o)) return;
+    const teil = o.userData.gltf ? o.userData.gltf.teil : o.parent && o.parent.userData.gltf ? o.parent.userData.gltf.teil : null;
+    const stoffe = Array.isArray(o.material) ? o.material : [o.material];
+    const neu = stoffe.map((mat) => {
+      const key = `${mat.uuid}|${teil}`;
+      if (!kopien.has(key)) {
+        const k = mat.clone();
+        if (o.isMesh && teil === 'boden') k.side = THREE.FrontSide; // a floor is seen from above
+        if (o.isMesh && teil === 'decke') k.side = THREE.BackSide; // a ceiling from below
+        k.clippingPlanes = teil === 'boden' ? [unten, obenBoden] : [unten, oben];
+        kopien.set(key, k);
+      }
+      return kopien.get(key);
+    });
+    o.material = Array.isArray(o.material) ? neu : neu[0];
+  });
+}
+
+// the bands: each floor from its own height to the next one's; a few millimetres over for walls and ceilings
+function baenderSetzen(haus) {
+  const reihe = [...haus.etagen].sort((a, b) => a.boden - b.boden);
+  reihe.forEach((e, i) => {
+    const von = i ? e.boden : -1e6, bis = i < reihe.length - 1 ? reihe[i + 1].boden : 1e6;
+    e.schnitt.unten.constant = -(von - 0.004);
+    e.schnitt.oben.constant = bis + 0.004;
+    e.schnitt.obenBoden.constant = bis - 0.004;
+    e.band = [von, bis];
+  });
 }
 
 // ---------- soft dark corners (owner 2026-12-19: „Die Räume wirken flach“): where a wall meets the floor, the ceiling
@@ -664,7 +802,8 @@ function himmelKugel(f) {
 
 // ---------- the walk ----------
 
-function hindernis(e, haus, [x, y]) {
+// what stops a person at q on floor e: a wall, a void, a stair's railing (at the height h one stands on)
+function hindernis(e, haus, [x, y], h = null) {
   const g = haus.grenzen;
   if (x < g.x0 - 1 || x > g.x1 + 1 || y < g.y0 - 1 || y > g.y1 + 1) return 'grenze';
   for (const w of e.waende) {
@@ -679,6 +818,7 @@ function hindernis(e, haus, [x, y]) {
     }
   }
   for (const r of e.raeume) if (!r.begehbar && innen([x, y], r.umriss)) return r.name || 'hohlraum';
+  if (h != null && gelaenderIm(haus, [x, y], h, RADIUS)) return 'geländer';
   return null;
 }
 
@@ -719,6 +859,7 @@ async function los() {
   let renderer;
   try {
     renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+    renderer.localClippingEnabled = true; // the floors' bands (beschneiden)
   } catch (err) {
     fehler('Dieser Browser kann keine 3D-Ansicht zeigen. Versuch es mit einem anderen Browser.', err);
     return;
@@ -738,7 +879,8 @@ async function los() {
   }
   const kamera = new THREE.PerspectiveCamera(72, 1, 0.05, 80);
   kamera.rotation.order = 'YXZ';
-  const { schilder, handlaeufe, schatten, tuerfluegel } = bauen(haus, f);
+  const { schilder, handlaeufe, schatten, tuerfluegel, treppen: treppenZahl } = bauen(haus, f);
+  baenderSetzen(haus);
   const himmel = himmelKugel(f);
   szene.add(himmel);
   for (const e of haus.etagen) szene.add(e.gruppe);
@@ -754,7 +896,8 @@ async function los() {
   groesse();
 
   const erd = haus.etagen.reduce((a, b) => (Math.abs(b.boden) < Math.abs(a.boden) ? b : a));
-  const ich = { e: erd, x: 0, y: 0, boden: erd.boden, blick: 0, neigung: 0, lauf: 0, raum: null, scharf: false, festBoden: null };
+  // boden: the eye's floor, following `flaeche` (what one stands on) smoothly; teil: the part of a stair under you
+  const ich = { e: erd, x: 0, y: 0, boden: erd.boden, flaeche: erd.boden, blick: 0, neigung: 0, lauf: 0, raum: null, teil: null, S: null };
   const [sx, sy] = startPunkt(erd);
   Object.assign(ich, { x: sx, y: sy, blick: weitesterBlick(erd, haus, [sx, sy]) });
   // what is in the house: Homes' devices, furniture and photos (dinge.js)
@@ -765,7 +908,7 @@ async function los() {
   exportStarten({ THREE, haus, erzaehle, raumName });
 
   // ---- floors, stairs, rooms ----
-  const etagenKnoepfe = document.getElementById('etagen'), treppeKnoepfe = document.getElementById('treppe');
+  const etagenKnoepfe = document.getElementById('etagen');
   const knoepfe = new Map();
   for (const e of [...haus.etagen].sort((a, b) => a.boden - b.boden)) {
     const k = document.createElement('button');
@@ -779,11 +922,9 @@ async function los() {
   function raumBei(e, p) {
     return e.raeume.find((r) => r.begehbar && innen(p, r.umriss)) || null;
   }
-  function treppenBei(e, p) {
-    return [...new Set(e.treppen.filter((t) => innen(p, t.umriss)).flatMap((t) => t.ziele))];
-  }
   function zeigeOrt() {
-    ort.textContent = `${ich.e.name} · ${ich.raum ? raumName(ich.raum.name) : treppenBei(ich.e, [ich.x, ich.y]).length ? 'Treppe' : 'unterwegs'}`;
+    const wo = ich.raum ? raumName(ich.raum.name) : ich.teil ? (ich.teil.art === 'podest' ? 'Podest' : 'Treppe') : 'unterwegs';
+    ort.textContent = `${ich.e.name} · ${wo}`;
   }
   function raumPruefen() {
     const r = raumBei(ich.e, [ich.x, ich.y]);
@@ -793,46 +934,52 @@ async function los() {
       zeigeOrt();
     }
   }
+  // the level you are on: its floor's button, its map, its garden; every floor stays drawn in its band
+  function etageSetzen(ziel, grund) {
+    if (ziel === ich.e && grund !== 'start') return;
+    const von = ich.e;
+    ich.e = ziel;
+    for (const e of haus.etagen) e.draussen.visible = e === ziel;
+    for (const [eid, k] of knoepfe) k.setAttribute('aria-pressed', String(eid === ziel.id));
+    ich.raum = undefined;
+    erzaehle('etage', { id: ziel.id, name: ziel.name, grund, ...(grund === 'treppe' ? { von: von.id } : {}) });
+    raumPruefen();
+  }
+  // what is under you now: a tread, a landing, a floor (stehen, treppen.js); h: the height you come from
+  function stellen(e, p, h) {
+    const st = stehen(haus, e, p, h, bodenBei) || { h: bodenBei(e, p) ?? h, e };
+    teilSetzen(st);
+    ich.flaeche = st.h;
+    return st;
+  }
+  function teilSetzen(st) {
+    const neu = st.teil ? `${haus.treppen.indexOf(st.S)}|${st.teil.art}|${st.teil.i}|${st.teil.stufe ?? ''}` : '';
+    const alt = ich.teil ? `${haus.treppen.indexOf(ich.S)}|${ich.teil.art}|${ich.teil.i}|${ich.teil.stufe ?? ''}` : '';
+    if (neu !== alt) {
+      if (st.teil && st.teil.art === 'lauf') {
+        erzaehle('stufe', { treppe: haus.treppen.indexOf(st.S), lauf: st.teil.i, stufe: st.teil.stufe, hoehe: +st.h.toFixed(3), etage: (st.e || ich.e).id });
+      } else if (st.teil || ich.teil) {
+        erzaehle('treppe', { treppe: haus.treppen.indexOf((st.S || ich.S)), teil: st.teil ? st.teil.art : 'weg', podest: st.teil ? st.teil.i : null,
+          hoehe: +st.h.toFixed(3), zu: st.teil && st.S.podeste[st.teil.i] && st.S.podeste[st.teil.i].zu ? st.S.podeste[st.teil.i].zu.id : null });
+      }
+    }
+    const war = !!ich.teil;
+    ich.teil = st.teil || null;
+    ich.S = st.S || null;
+    if (war !== !!ich.teil || (ich.teil && neu.split('|')[1] !== alt.split('|')[1])) zeigeOrt();
+  }
+  // a floor's button: there at once, where you stand if that is walkable there, else in its biggest room
   function wechsle(id, grund) {
     const ziel = haus.etage(id);
     if (!ziel) return;
-    const von = ich.e;
     let p = [ich.x, ich.y];
-    const begehbar = (q) => !hindernis(ziel, haus, q) && (raumBei(ziel, q) || treppenBei(ziel, q).length);
+    const begehbar = (q) => !hindernis(ziel, haus, q) && raumBei(ziel, q);
     if (!begehbar(p)) p = startPunkt(ziel);
-    if (grund === 'treppe') erzaehle('treppe', { von: von.id, nach: ziel.id, x: +p[0].toFixed(2), y: +p[1].toFixed(2) });
-    ich.e = ziel; ich.x = p[0]; ich.y = p[1];
-    ich.boden = bodenBei(ziel, p) ?? ziel.boden;
-    ich.festBoden = null;
-    ich.scharf = false; // a stair under you takes you only once you stepped off it
-    for (const e of haus.etagen) e.gruppe.visible = e === ziel;
-    for (const [eid, k] of knoepfe) k.setAttribute('aria-pressed', String(eid === ziel.id));
-    treppeKnoepfe.replaceChildren();
-    ich.raum = undefined;
-    erzaehle('etage', { id: ziel.id, name: ziel.name, grund });
-    raumPruefen();
-  }
-  let angeboten = '';
-  function treppePruefen() {
-    const ziele = treppenBei(ich.e, [ich.x, ich.y]).sort((a, b) => haus.etage(b).boden - haus.etage(a).boden);
-    if (!ziele.length) {
-      ich.scharf = true;
-      if (angeboten) { treppeKnoepfe.replaceChildren(); angeboten = ''; zeigeOrt(); }
-      return;
-    }
-    if (!ich.scharf) return;
-    if (ziele.length === 1) { wechsle(ziele[0], 'treppe'); return; }
-    const key = ziele.join(',');
-    if (key === angeboten) return;
-    angeboten = key;
-    zeigeOrt();
-    treppeKnoepfe.replaceChildren(...ziele.map((id) => {
-      const z = haus.etage(id), k = document.createElement('button');
-      k.textContent = `${z.boden > ich.e.boden ? 'Hoch' : 'Runter'}: ${z.name}`;
-      k.dataset.treppe = id;
-      k.addEventListener('click', () => wechsle(id, 'treppe'));
-      return k;
-    }));
+    ich.x = p[0]; ich.y = p[1];
+    ich.teil = null; ich.S = null;
+    stellen(ziel, p, bodenBei(ziel, p) ?? ziel.boden);
+    ich.boden = ich.flaeche;
+    etageSetzen(ziel, grund);
   }
 
   // ---- input ----
@@ -876,16 +1023,25 @@ async function los() {
 
   // ---- each frame ----
   const gemeldet = new Map();
+  // a step to q: blocked by a wall or a railing, or where nothing is within a step of where you stand (an edge)
+  function versuche(q) {
+    const h = hindernis(ich.e, haus, q, ich.flaeche);
+    if (h) return { h };
+    const st = stehen(haus, ich.e, q, ich.flaeche, bodenBei);
+    return st ? { st } : { h: 'kante' };
+  }
   function gehe(dx, dy) {
     let weg = 0;
     for (let [mx, my] of [[dx, 0], [0, dy]]) {
       if (!mx && !my) continue;
-      const q = [ich.x + mx, ich.y + my], h = hindernis(ich.e, haus, q);
+      const q = [ich.x + mx, ich.y + my];
+      let v = versuche(q);
+      const h = v.h;
       // blocked: go as close as the wall lets you (a slow frame is a long step)
       for (let i = 0; h && i < 5; i++) {
         mx /= 2; my /= 2;
-        const naeher = [ich.x + mx, ich.y + my];
-        if (!hindernis(ich.e, haus, naeher)) { ich.x = naeher[0]; ich.y = naeher[1]; weg += Math.abs(mx + my); }
+        const naeher = [ich.x + mx, ich.y + my], w = versuche(naeher);
+        if (!w.h) { ich.x = naeher[0]; ich.y = naeher[1]; weg += Math.abs(mx + my); auf(w.st); }
       }
       if (h) {
         const jetzt = performance.now();
@@ -896,9 +1052,16 @@ async function los() {
         continue;
       }
       ich.x = q[0]; ich.y = q[1]; weg += Math.abs(mx + my);
+      auf(v.st);
     }
     ich.lauf += weg;
-    if (weg) { ich.festBoden = null; hilfe.classList.add('weg'); }
+    if (weg) hilfe.classList.add('weg');
+  }
+  // standing on what a step found: its height, its part of a stair, its floor
+  function auf(st) {
+    teilSetzen(st);
+    ich.flaeche = st.h;
+    if (st.e && st.e !== ich.e) etageSetzen(st.e, 'treppe');
   }
   let letzt = performance.now(), sek = letzt, bilder = 0;
   function schritt(jetzt) {
@@ -914,14 +1077,30 @@ async function los() {
     const l = Math.hypot(fw, sw);
     if (l > 1) { fw /= l; sw /= l; }
     if (l > 0.05) {
-      const a = (ich.blick * Math.PI) / 180, v = TEMPO * dt;
-      gehe((fw * Math.sin(a) + sw * Math.cos(a)) * v, (fw * Math.cos(a) - sw * Math.sin(a)) * v);
+      const a = (ich.blick * Math.PI) / 180, aufLauf = ich.teil && ich.teil.art === 'lauf', v = TEMPO * dt * (aufLauf ? AUF_STUFEN : 1);
+      let dx = (fw * Math.sin(a) + sw * Math.cos(a)) * v, dy = (fw * Math.cos(a) - sw * Math.sin(a)) * v;
+      // on a flight a push roughly up or down it goes along it, and round a winder the view turns with it: the thumb
+      // only pushes forward
+      const d = aufLauf && richtung(ich.S, ich.teil, [ich.x, ich.y]);
+      if (d) {
+        const lv = Math.hypot(dx, dy), c = (dx * d[0] + dy * d[1]) / (lv || 1);
+        if (Math.abs(c) > 0.5) {
+          const k = Math.sign(c);
+          dx = d[0] * k * lv; dy = d[1] * k * lv;
+          gehe(dx, dy);
+          const d2 = richtung(ich.S, ich.teil, [ich.x, ich.y]);
+          if (d2 && fw > 0.3 && Math.abs(sw) < 0.5) {
+            const dreh = (Math.atan2(d2[0] * k, d2[1] * k) - Math.atan2(d[0] * k, d[1] * k)) * (180 / Math.PI);
+            ich.blick = (ich.blick + ((dreh + 540) % 360) - 180 + 360) % 360;
+          }
+        } else gehe(dx, dy);
+      } else gehe(dx, dy);
       raumPruefen();
-      treppePruefen();
     }
-    // the floor under you: a room's own floor; on a stair or a threshold the one you came on
-    const ziel = ich.festBoden ?? bodenBei(ich.e, [ich.x, ich.y]) ?? ich.boden;
-    ich.boden += (ziel - ich.boden) * Math.min(1, dt * 5);
+    // the eye follows what you stand on: quick on a flight (each step), gentler on a half floor's threshold
+    // (and never faster than HEBEN: a slow frame does not make a step a jump)
+    const ziel = ich.flaeche, rate = ich.teil ? 14 : 6, d = (ziel - ich.boden) * Math.min(1, dt * rate);
+    ich.boden += Math.sign(d) * Math.min(Math.abs(d), HEBEN * dt);
     if (Math.abs(ziel - ich.boden) < 0.002) ich.boden = ziel;
     kamera.position.set(ich.x, ich.boden + AUGE, -ich.y);
     himmel.position.copy(kamera.position);
@@ -981,28 +1160,37 @@ async function los() {
   }
 
   window.rundgang = {
-    get position() { return { x: ich.x, y: ich.y, boden: ich.boden, auge: ich.boden + AUGE }; },
+    get position() { return { x: ich.x, y: ich.y, boden: ich.boden, auge: ich.boden + AUGE, flaeche: ich.flaeche, teil: ich.teil ? { ...ich.teil } : null }; },
     get etage() { return ich.e.id; },
+    get sichtbar() { return haus.etagen.filter((e) => e.gruppe.visible).map((e) => e.id); }, // every floor, each in its band
     get raum() { return ich.raum ? ich.raum.name : null; },
     get lauf() { return ich.lauf; },
     get blick() { return ich.blick; },
     etagen: haus.etagen.map((e) => e.id),
+    treppen: treppenBeschreiben(haus), // each stair's flights and landings, as the walk has them
     himmel: [f.himmel.r, f.himmel.g, f.himmel.b].map((v) => Math.round(v * 255)), // the sky's colour, linear (for a test's look up)
-    // for tests and pictures: stand somewhere (boden: on a landing, until you walk)
+    // for tests and pictures: stand somewhere (boden: near which height, on a stair: which tread or landing)
     setze({ x = ich.x, y = ich.y, etage, blick, neigung, boden } = {}) {
-      if (etage && etage !== ich.e.id) wechsle(etage, 'setze');
-      Object.assign(ich, { x, y, scharf: false });
+      const e = (etage && haus.etage(etage)) || ich.e;
+      Object.assign(ich, { x, y });
       hilfe.classList.add('weg');
       if (blick != null) ich.blick = blick;
       if (neigung != null) ich.neigung = neigung;
-      ich.festBoden = boden ?? null;
-      ich.boden = boden ?? bodenBei(ich.e, [x, y]) ?? ich.boden;
+      ich.teil = null; ich.S = null;
+      const st = stellen(e, [x, y], boden ?? bodenBei(e, [x, y]) ?? (e === ich.e ? ich.flaeche : e.boden));
+      ich.boden = ich.flaeche;
+      if (e !== ich.e) etageSetzen(e, 'setze');
+      if (st.e && st.e !== ich.e) etageSetzen(st.e, 'setze');
+      ich.raum = undefined;
       raumPruefen();
+      zeigeOrt();
       return this.position;
     },
     wechsle: (id) => wechsle(id, 'knopf'),
   };
-  wechsle(erd.id, 'start');
+  etageSetzen(erd, 'start');
+  stellen(erd, [ich.x, ich.y], erd.boden);
+  ich.boden = ich.flaeche;
   const alleRaeume = haus.etagen.flatMap((e) => e.raeume), alleWaende = haus.etagen.flatMap((e) => e.waende);
   erzaehle('start', { etagen: haus.etagen.length, raeume: haus.etagen.reduce((n, e) => n + e.raeume.length, 0),
     waende: haus.etagen.reduce((n, e) => n + e.waende.length, 0), etage: ich.e.id, raum: ich.raum ? ich.raum.name : null,
@@ -1011,7 +1199,10 @@ async function los() {
     farben: alleRaeume.filter((r) => r.farben).length, aussen: alleRaeume.filter((r) => r.aussen).length,
     glaswaende: alleWaende.filter((w) => w.glas).length, schiebetueren: alleWaende.reduce((n, w) => n + w.oeffnungen.filter((o) => o.schiebe).length, 0),
     gelaender: alleWaende.reduce((n, w) => n + w.stuecke.filter((st) => st.rahmen && !w.glas).length, 0),
-    handlauf: handlaeufe, schatten, tuerfluegel, himmel: 'verlauf' });
+    handlauf: handlaeufe, schatten, tuerfluegel, himmel: 'verlauf',
+    // the stairs: where their flights come from (the plan, or derived from the outline), what was drawn of them
+    treppen: haus.treppen.map((S) => ({ von: S.L.id, nach: S.U.id, quelle: S.quelle, laeufe: S.laeufe.length, podeste: S.podeste.length,
+      stufen: S.laeufe.reduce((n, lf) => n + lf.n, 0), gelaender: S.gelaender.length })), treppenteile: treppenZahl });
   setTimeout(() => hilfe.classList.add('weg'), 7000);
   renderer.setAnimationLoop(schritt);
 }

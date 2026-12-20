@@ -21,14 +21,17 @@
         {"an_wand": "vorn", "pos": [1.5, 0.1], "breite_m": 0.8, "bruestung_m": 1.6, "hoehe_m": 0.5}
       ],
       "treppen": [
-        {"umriss": [[4.6, 4.3], [5.9, 4.3], [5.9, 5.5], [4.6, 5.5]], "von": "keller", "nach": "erdgeschoss", "stufen": 13}
+        {"umriss": [[4.1, 4.6], [6.0, 4.6], [6.0, 7.0], [4.1, 7.0]], "von": "keller", "nach": "erdgeschoss", "stufen": 13,
+         "laeufe": [{"linie": [[5.575, 4.6], [5.575, 6.575], [5.15, 6.575]], "stufen": 7, "breite_m": 0.85}, {"linie": [[4.525, 6.15], [4.525, 4.6]], "stufen": 6, "breite_m": 0.85}],
+         "podeste": [{"umriss": [[4.1, 6.15], [5.15, 6.15], [5.15, 7.0], [4.1, 7.0]], "hoehe_m": -1.06}],
+         "hinweis": "unter der Treppe nach oben: hinten rechts gewendelt, Podest hinten links"}
       ],
       "raeume": [
         {"name": "vorrat", "umriss": [[0.2, 0.2], [3.0, 0.2], [3.0, 7.0], [0.2, 7.0]], "farben": {"wand": "#ece8e1", "wand_art": "ziegel", "boden": "#9c6446", "boden_art": "fliese", "decke": "#e9e7e2", "decke_art": "platten"}, "einrichtung": [
           {"name": "Vorratsregal", "form": "regal", "x": 0.43, "y": 3.5, "w": -1.5708, "breite_m": 2.0, "tiefe_m": 0.45, "hoehe_m": 1.9, "farbe": "#9aa0a6"},
           {"name": "Gefriertruhe", "form": "geraet", "x": 1.6, "y": 6.6, "w": 3.1416, "breite_m": 1.0, "tiefe_m": 0.65, "hoehe_m": 0.85, "farbe": "#f2f2f0"}
         ], "einrichtung_quelle": "ausgedacht, für die Tests"},
-        {"name": "kellerflur", "umriss": [[3.1, 0.2], [6.0, 0.2], [6.0, 4.3], [4.6, 4.3], [4.6, 5.5], [6.0, 5.5], [6.0, 7.0], [3.1, 7.0]], "farben": {"wand": "#ece8e1", "wand_art": "ziegel", "boden": "#9c6446", "boden_art": "fliese", "decke": "#e9e7e2", "decke_art": "platten"}}
+        {"name": "kellerflur", "umriss": [[3.1, 0.2], [6.0, 0.2], [6.0, 4.6], [4.1, 4.6], [4.1, 7.0], [3.1, 7.0]], "farben": {"wand": "#ece8e1", "wand_art": "ziegel", "boden": "#9c6446", "boden_art": "fliese", "decke": "#e9e7e2", "decke_art": "platten"}}
       ]
     },
     {
@@ -40,7 +43,10 @@
         {"id": "hinten", "a": [0, 7.1], "b": [6.2, 7.1], "dicke_m": 0.2},
         {"id": "wohnen_hinten", "a": [0.2, 4.0], "b": [6.0, 4.0], "dicke_m": 0.1},
         {"id": "kueche_flur", "a": [3.0, 4.05], "b": [3.0, 7.0], "dicke_m": 0.1},
-        {"id": "kamin", "a": [0.2, 6.65], "b": [0.55, 6.65], "dicke_m": 0.35, "farbe": "#8f8a80", "art": "stein"}
+        {"id": "kamin", "a": [0.2, 6.65], "b": [0.55, 6.65], "dicke_m": 0.35, "farbe": "#8f8a80", "art": "stein"},
+        {"id": "schuppen_links", "a": [4.05, 7.2], "b": [4.05, 8.45], "dicke_m": 0.1},
+        {"id": "schuppen_rechts", "a": [6.05, 7.2], "b": [6.05, 8.45], "dicke_m": 0.1},
+        {"id": "schuppen_hinten", "a": [4.0, 8.45], "b": [6.1, 8.45], "dicke_m": 0.1}
       ],
       "tueren": [
         {"an_wand": "vorn", "pos": [4.8, 0.1], "breite_m": 1.0, "hoehe_m": 2.1},
@@ -54,12 +60,16 @@
         {"an_wand": "links", "pos": [0.1, 5.5], "breite_m": 1.0, "bruestung_m": 0.9, "hoehe_m": 1.2}
       ],
       "treppen": [
-        {"umriss": [[4.6, 4.3], [5.9, 4.3], [5.9, 6.8], [4.6, 6.8]], "von": "erdgeschoss", "nach": "1_og", "stufen": 15}
+        {"umriss": [[4.1, 4.6], [6.0, 4.6], [6.0, 7.0], [4.1, 7.0]], "von": "erdgeschoss", "nach": "1_og", "stufen": 14,
+         "laeufe": [{"linie": [[5.575, 4.6], [5.575, 6.2]], "stufen": 7, "breite_m": 0.85}, {"linie": [[4.525, 6.2], [4.525, 4.6]], "stufen": 7, "breite_m": 0.85}],
+         "podeste": [{"umriss": [[4.1, 6.2], [6.0, 6.2], [6.0, 7.0], [4.1, 7.0]], "hoehe_m": 1.3, "zu": "1_og/atelier"}],
+         "hinweis": "zweiläufig, Podest auf halber Höhe mit der Tür zum Atelier"}
       ],
       "raeume": [
         {"name": "wohnzimmer", "umriss": [[0.2, 0.2], [6.0, 0.2], [6.0, 3.95], [0.2, 3.95]], "farben": {"wand": "#f2f0eb", "boden": "#a89a88", "boden_art": "holz", "akzente": [{"wand": "links", "farbe": "#9a9284", "art": "stein"}, {"wand": "vorn", "farbe": "#4f5256", "von_m": 3.2, "bis_m": 4.2}]}},
         {"name": "küche", "umriss": [[0.2, 4.05], [2.95, 4.05], [2.95, 7.0], [0.2, 7.0]], "farben": {"wand": "#f4f2ee", "boden": "#6c6a66", "boden_art": "holz", "moebel": "#ece3cf", "akzente": [{"wand": "links", "farbe": "#bdb19c", "art": "mosaik", "von_m": 4.1, "bis_m": 7.0, "unten_m": 0.9, "oben_m": 1.45}]}},
-        {"name": "flur", "umriss": [[3.05, 4.05], [6.0, 4.05], [6.0, 4.3], [4.6, 4.3], [4.6, 6.8], [6.0, 6.8], [6.0, 7.0], [3.05, 7.0]], "farben": {"wand": "#f4f2ee", "boden": "#8f8c87", "boden_art": "holz"}}
+        {"name": "flur", "umriss": [[3.05, 4.05], [6.0, 4.05], [6.0, 4.6], [4.1, 4.6], [4.1, 7.0], [3.05, 7.0]], "farben": {"wand": "#f4f2ee", "boden": "#8f8c87", "boden_art": "holz"}},
+        {"name": "schuppen", "umriss": [[4.1, 7.2], [6.0, 7.2], [6.0, 8.4], [4.1, 8.4]], "begehbar": false}
       ]
     },
     {
@@ -76,18 +86,21 @@
         {"id": "kamin", "a": [0.2, 6.65], "b": [0.55, 6.65], "dicke_m": 0.35, "farbe": "#8f8a80", "art": "stein"},
         {"id": "balkon_links", "a": [3.05, 7.2], "b": [3.05, 8.5], "dicke_m": 0.1},
         {"id": "balkon_rechts", "a": [6.05, 7.2], "b": [6.05, 8.5], "dicke_m": 0.1},
-        {"id": "balkon_aussen", "a": [3.0, 8.45], "b": [6.1, 8.45], "dicke_m": 0.1}
+        {"id": "balkon_aussen", "a": [3.0, 8.45], "b": [6.1, 8.45], "dicke_m": 0.1},
+        {"id": "atelier_balkon", "a": [4.05, 7.2], "b": [4.05, 8.45], "dicke_m": 0.1}
       ],
       "tueren": [
         {"an_wand": "schlafen_hinten", "pos": [4.0, 4.0], "breite_m": 0.9, "hoehe_m": 2.0},
         {"an_wand": "bad_flur", "pos": [3.0, 5.5], "breite_m": 0.8, "hoehe_m": 2.0},
-        {"an_wand": "hinten_flur", "pos": [4.0, 7.1], "breite_m": 0.9, "hoehe_m": 2.0}
+        {"an_wand": "hinten_flur", "pos": [3.55, 7.1], "breite_m": 0.8, "hoehe_m": 2.0},
+        {"an_wand": "hinten_flur", "pos": [5.05, 7.1], "breite_m": 0.8, "hoehe_m": 2.0}
       ],
       "fenster": [
-        {"an_wand": "hinten_bad", "pos": [1.5, 7.1], "breite_m": 1.0, "bruestung_m": 1.0, "hoehe_m": 1.2}
+        {"an_wand": "hinten_bad", "pos": [1.5, 7.1], "breite_m": 1.0, "bruestung_m": 1.0, "hoehe_m": 1.2},
+        {"an_wand": "balkon_aussen", "pos": [5.05, 8.45], "breite_m": 1.0, "bruestung_m": 1.3, "hoehe_m": 0.9}
       ],
       "treppen": [
-        {"umriss": [[4.6, 4.3], [5.9, 4.3], [5.9, 6.8], [4.6, 6.8]], "von": "erdgeschoss", "nach": "1_og", "stufen": 15}
+        {"umriss": [[4.1, 4.6], [6.0, 4.6], [6.0, 7.0], [4.1, 7.0]], "von": "erdgeschoss", "nach": "1_og", "stufen": 14, "hinweis": "Treppenloch"}
       ],
       "raeume": [
         {"name": "schlafen", "umriss": [[0.2, 0.6], [6.0, 0.6], [6.0, 3.95], [0.2, 3.95]], "decke_abs_m": 4.9, "dachschraege": [{"seite": "vorn", "neigung_grad": 40, "von_y": 0.6, "hoehe_bei_von_y_m": 1.0, "bis_y": 2.15, "hoehe_bei_bis_y_m": 2.3}], "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}},
@@ -103,8 +116,9 @@
           {"name": "Handtuchheizkörper", "form": "heizung", "x": 2.4, "y": 6.95, "w": 3.1416, "breite_m": 0.5, "tiefe_m": 0.08, "hoehe_m": 0.9, "ab_m": 0.3},
           {"name": "Badteppich", "form": "teppich", "x": 1.0, "y": 5.3, "w": 0, "breite_m": 0.9, "tiefe_m": 0.6, "hoehe_m": 0.01, "farbe": "#7aa0c0"}
         ], "einrichtung_quelle": "ausgedacht, für die Tests"},
-        {"name": "flur oben", "umriss": [[3.05, 4.05], [6.0, 4.05], [6.0, 4.3], [4.6, 4.3], [4.6, 6.8], [6.0, 6.8], [6.0, 7.0], [3.05, 7.0]], "decke_abs_m": 4.9, "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}},
-        {"name": "balkon", "umriss": [[3.1, 7.2], [6.0, 7.2], [6.0, 8.4], [3.1, 8.4]], "aussen": true}
+        {"name": "flur oben", "umriss": [[3.05, 4.05], [6.0, 4.05], [6.0, 4.6], [4.1, 4.6], [4.1, 7.0], [3.05, 7.0]], "decke_abs_m": 4.9, "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}},
+        {"name": "balkon", "umriss": [[3.1, 7.2], [4.0, 7.2], [4.0, 8.4], [3.1, 8.4]], "aussen": true},
+        {"name": "atelier", "umriss": [[4.1, 7.2], [6.0, 7.2], [6.0, 8.4], [4.1, 8.4]], "boden_m": 1.3, "decke_abs_m": 3.5, "farben": {"wand": "#f3efe6", "boden": "#b9a68c", "boden_art": "holz"}}
       ]
     }
   ]
