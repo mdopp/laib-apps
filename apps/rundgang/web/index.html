@@ -70,7 +70,34 @@
     padding: var(--space-2) var(--space-2) calc(var(--space-3) + 52px); z-index: 5; }
   #draufsicht .zeile { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
   #draufsicht .zeile h2 { margin-right: auto; }
-  #draufsicht[data-bearbeiten="false"] [data-nur-bearbeiten] { display: none; }
+  #draufsicht[data-bearbeiten="false"] [data-nur-bearbeiten], #draufsicht[data-einrichten="false"] [data-nur-einrichten] { display: none; }
+  #draufsicht[data-einrichten="false"] [data-teil], #draufsicht[data-tab="grundriss"] [data-teil]:not([data-teil="grundriss"]),
+  #draufsicht[data-tab="raeume"] [data-teil]:not([data-teil="raeume"]), #draufsicht[data-tab="moebel"] [data-teil],
+  #draufsicht[data-tab="ebenen"] [data-teil], #draufsicht [data-raum-feld][hidden] { display: none; }
+  #draufsicht .reiter { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--edge); }
+  #draufsicht .reiter button { flex: 1 0 auto; border-radius: var(--radius-s) var(--radius-s) 0 0; border-bottom: 0; }
+  #draufsicht .reiter button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+  #draufsicht label.knopf { display: inline-flex; align-items: center; cursor: pointer; padding: var(--space-2) var(--space-3);
+    border: 1px solid var(--edge); border-radius: var(--radius-s); background: var(--panel); font-size: var(--text-s); min-height: 40px; box-sizing: border-box; }
+  #draufsicht label.knopf[aria-busy="true"] { background: var(--accent-soft); }
+  #draufsicht [data-raum-feld] { max-height: 38vh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2); }
+  #draufsicht [data-raum-feld] h3, #draufsicht [data-raum-feld] h4 { margin: 0; font-size: var(--text-m); }
+  #draufsicht [data-raum-feld] h4 { font-size: var(--text-s); color: var(--muted); }
+  #draufsicht [data-raum-feld] .felder { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
+  #draufsicht [data-raum-feld] label { display: flex; flex-direction: column; font-size: var(--text-s); color: var(--muted); }
+  #draufsicht [data-raum-feld] input, #draufsicht [data-raum-feld] select { font: inherit; font-size: var(--text-m); padding: var(--space-1) var(--space-2);
+    border: 1px solid var(--edge); border-radius: var(--radius-s); background: var(--bg); color: var(--ink); }
+  #draufsicht .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-1); }
+  #draufsicht .fotos figure { margin: 0; position: relative; }
+  #draufsicht .fotos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-s); display: block; }
+  #draufsicht .fotos .weg { position: absolute; top: 2px; right: 2px; min-width: 2rem; min-height: 2rem; padding: 0; }
+  #draufsicht .leise { color: var(--muted); }
+  #draufsicht .satz { min-height: 1.2em; }
+  #draufsicht .satz[data-art="fehler"] { color: var(--warn); }
+  #draufsicht .ding, #draufsicht .frage { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1); align-items: center;
+    border-top: 1px solid var(--line); padding-top: var(--space-1); }
+  #draufsicht .ding small { color: var(--muted); }
+  #draufsicht .ding button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
   #draufsicht h2 { margin: 0; font-size: var(--text-m); }
   #draufsicht canvas { flex: 1; min-height: 0; width: 100%; touch-action: none; background: var(--panel); border: 1px solid var(--edge);
     border-radius: var(--radius-s); }
@@ -99,7 +126,7 @@
 </head>
 <body>
 <div id="welt"></div>
-<div id="oben" class="leiste"><span id="ort">Lädt das Haus …</span><button id="wlan3d" hidden aria-pressed="false">WLAN</button><button id="stellen" hidden aria-pressed="false">Möbel stellen</button></div>
+<div id="oben" class="leiste"><span id="ort">Lädt das Haus …</span><button id="wlan3d" hidden aria-pressed="false">WLAN</button><button id="stellen" hidden aria-pressed="false">Einrichten</button></div>
 <div id="unten" class="leiste"><button id="ansicht" aria-label="Draufsicht (2D) mit den Geräten">2D</button><span id="etagen" style="display:contents"></span></div>
 <div id="wlan-legende" class="legende" hidden><span></span><ul><li class="gut">gut</li><li class="mittel">mittel</li><li class="schwach">schwach</li></ul></div>
 <canvas id="karte" width="224" height="300" aria-label="Grundriss mit deinem Standort"></canvas>
@@ -111,17 +138,21 @@
 <div id="foto" hidden role="dialog" aria-label="Foto des Raums"><img alt=""><p></p>
   <span><button data-weiter>Nächstes Foto</button> <button data-zu>Schließen</button></span></div>
 <div id="draufsicht" hidden role="dialog" aria-label="Das Geschoss von oben, mit den Geräten" data-bearbeiten="false">
-  <div class="zeile"><h2>Draufsicht</h2><button data-bearbeiten hidden>Möbel stellen</button></div>
+  <div class="zeile"><h2>Draufsicht</h2><button data-bearbeiten hidden>Einrichten</button></div>
+  <div class="reiter" role="tablist" aria-label="Was einrichten" data-nur-einrichten><button role="tab" data-tab="grundriss" aria-selected="false">Grundriss</button><button role="tab" data-tab="raeume" aria-selected="false">Räume</button><button role="tab" data-tab="moebel" aria-selected="true">Möbel &amp; Geräte</button><button role="tab" data-tab="ebenen" aria-selected="false">Ebenen</button></div>
   <p data-hinweis hidden></p>
   <canvas aria-label="Das Geschoss von oben mit den Möbeln und Geräten; ein Gerät antippen schaltet es"></canvas>
   <p role="status" aria-live="polite"></p>
   <div data-legende class="legende" hidden><span></span><ul><li class="gut">gut</li><li class="mittel">mittel</li><li class="schwach">schwach</li></ul></div>
-  <div class="knoepfe"><button data-ganz hidden>Ganzes Geschoss</button><button data-ebene aria-pressed="false" hidden>Roberts Karte</button><button data-wlan aria-pressed="false" hidden>WLAN</button></div>
+  <div class="knoepfe"><button data-ganz hidden>Ganzes Geschoss</button><button data-grundriss-ebene aria-pressed="false" hidden>Grundriss</button><button data-ebene aria-pressed="false" hidden>Roberts Karte</button><button data-wlan aria-pressed="false" hidden>WLAN</button></div>
   <div data-geraete-feld hidden><input data-suche type="search" autocomplete="off" placeholder="Suchen: Name, Raum, Lampe, TV, Ofen …" aria-label="Gerät oder Möbel suchen"><div data-geraete-liste></div></div>
-  <div class="knoepfe" data-nur-bearbeiten><button data-geraete aria-pressed="false">Geräte</button><button data-hand hidden aria-pressed="false">Karte ausrichten</button><button data-suchen hidden>Vorschlag suchen</button><button data-uebernehmen hidden>Übernehmen</button><button data-verwerfen hidden>Verwerfen</button></div>
+  <div class="knoepfe" data-teil="grundriss"><label class="knopf" data-grundriss-hoch>Grundriss hochladen<input data-grundriss-datei type="file" accept="image/*" hidden></label><button data-grundriss-legen hidden aria-pressed="false">Grundriss ausrichten</button><button data-grundriss-weg hidden>Löschen</button></div>
+  <div data-raum-feld data-teil="raeume" hidden></div>
+  <div class="knoepfe" data-nur-bearbeiten><button data-geraete aria-pressed="false">Geräte</button></div>
+  <div class="knoepfe" data-nur-einrichten><button data-hand hidden aria-pressed="false">Karte ausrichten</button><button data-suchen hidden>Vorschlag suchen</button><button data-uebernehmen hidden>Übernehmen</button><button data-verwerfen hidden>Verwerfen</button></div>
   <div class="knoepfe" data-hand-feld hidden><button data-drehen="1" aria-label="Karte 1 Grad nach links drehen">↺ 1°</button><button data-drehen="-1" aria-label="Karte 1 Grad nach rechts drehen">↻ 1°</button><button data-spiegeln>Spiegeln</button><button data-fest aria-pressed="true">Maßstab fest: 5 cm</button><button data-groesser="-1" hidden aria-label="Karte 1 Prozent kleiner">− 1 %</button><button data-groesser="1" hidden aria-label="Karte 1 Prozent größer">+ 1 %</button></div>
   <div class="knoepfe" data-masse data-nur-bearbeiten data-leer><span data-hoehe-wert></span><button data-hoehe="-1" aria-label="5 Zentimeter niedriger">− 5 cm</button><button data-hoehe="1" aria-label="5 Zentimeter höher">+ 5 cm</button></div>
-  <div class="knoepfe" data-nur-bearbeiten><button data-glb>Als 3D-Datei speichern</button><button data-zurueck hidden>Zurücksetzen</button><button data-fertig>Fertig</button></div>
+  <div class="knoepfe" data-nur-einrichten><button data-glb data-nur-bearbeiten>Als 3D-Datei speichern</button><button data-zurueck hidden data-nur-bearbeiten>Zurücksetzen</button><button data-fertig>Fertig</button></div>
 </div>
 <div id="fehler"><p></p></div>
 <script type="module" src="rundgang.js"></script>

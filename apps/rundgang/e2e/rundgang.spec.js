@@ -641,7 +641,7 @@ test('ablauf:A-36 ablauf:A-37 where Robert never gets stands the furniture, an L
   await page.screenshot({ path: info.outputPath('wohnzimmer-aus-karte.png') });
 });
 
-test('ablauf:A-39 only an admin sees „Möbel stellen“ and may save a place', async ({ page }) => {
+test('ablauf:A-39 only an admin sees „Einrichten“ and may save a place', async ({ page }) => {
   await geladen(page);
   await page.waitForTimeout(700);
   await expect(page.locator('#stellen')).toBeHidden();
@@ -661,7 +661,7 @@ test('ablauf:A-38 ablauf:A-39 an admin drags the sofa and turns the cupboard on 
   await expect(page.locator('#stellen')).toBeVisible({ timeout: 5000 });
   await page.locator('#stellen').click();
   await expect(page.locator('#draufsicht')).toBeVisible();
-  await expect(page.locator('#draufsicht h2')).toHaveText('Möbel stellen · Erdgeschoss');
+  await expect(page.locator('#draufsicht h2')).toHaveText('Einrichten · Erdgeschoss');
   await expect(page.locator('#draufsicht [data-hinweis]')).toBeHidden(); // the Erdgeschoss lies on Robert's map
   const wo = (name) => page.evaluate((n) => window.rundgangDraufsicht.bildschirm(n), name);
   const vorher = (await page.evaluate(() => window.rundgangDraufsicht.liste)).find((m) => m.name === 'Ecksofa');
@@ -730,12 +730,12 @@ test('ablauf:A-38 ablauf:A-39 an admin drags the sofa and turns the cupboard on 
   await expect(page.locator('#draufsicht')).toBeHidden();
   await page.evaluate(() => window.rundgang.wechsle('1_og'));
   await page.locator('#stellen').click();
-  await expect(page.locator('#draufsicht [data-hinweis]')).toHaveText('Lege den Grundriss in der Hauskarte auf Roberts Karte, dann stehen die Möbel genauer.');
+  await expect(page.locator('#draufsicht [data-hinweis]')).toHaveText('Leg Roberts Karte unter „Ebenen“ auf das Geschoss, dann stehen die Möbel genauer.');
   await page.screenshot({ path: info.outputPath('draufsicht-1og.png') });
   await page.locator('#draufsicht [data-fertig]').click();
   await page.evaluate(() => window.rundgang.wechsle('keller'));
   await page.locator('#stellen').click();
-  await expect(page.locator('#draufsicht h2')).toHaveText('Möbel stellen · Keller');
+  await expect(page.locator('#draufsicht h2')).toHaveText('Einrichten · Keller');
   await expect(page.locator('#draufsicht [data-hinweis]')).toBeHidden();
   await page.locator('#draufsicht [data-fertig]').click();
   // reset the cupboard for the next run
@@ -845,6 +845,12 @@ test('ablauf:A-44 ablauf:A-45 an admin sees Robert\'s map under the plan, asks f
   await page.locator('#stellen').click();
   const ebene = page.locator('#draufsicht [data-ebene]'), suchen = page.locator('#draufsicht [data-suchen]');
   await expect(ebene).toBeVisible();
+  await expect(ebene).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#draufsicht [data-tab="moebel"]')).toHaveAttribute('aria-selected', 'true'); // the mode starts at the furniture
+  await expect(suchen).toBeHidden();
+  await page.locator('#draufsicht [data-tab="ebenen"]').click();
+  await expect(ebene).toHaveAttribute('aria-pressed', 'true'); // the tab is about the map: it is laid under at once
+  await ebene.click();
   await expect(ebene).toHaveAttribute('aria-pressed', 'false');
   await expect(suchen).toBeHidden();
   // the Wohnzimmer's floor at (3.0, 2.0) m: Robert cleaned it (a carpet); drawn under the plan it changes the colour
@@ -1479,7 +1485,8 @@ test('ablauf:A-67 an admin lays Robert\'s map by hand: drag, twist, pinch when f
   await page.reload();
   await geladen(page);
   await page.locator('#stellen').click();
-  await page.locator('#draufsicht [data-ebene]').click();
+  await page.locator('#draufsicht [data-tab="ebenen"]').click();
+  await expect(page.locator('#draufsicht [data-ebene]')).toHaveAttribute('aria-pressed', 'true');
   const hand = () => page.evaluate(() => window.rundgangDraufsicht.hand);
   const status = page.locator('#draufsicht [role=status]'), knopf = page.locator('#draufsicht [data-hand]');
   await expect(knopf).toBeVisible();
@@ -1684,4 +1691,178 @@ test('ablauf:A-68 every thing of the plan moves (a spot of four), a cupboard is 
   });
   expect(gr).toEqual([['media_player.wohnzimmer_tv', 'media_player.tv', 'media_player.tv_2', 'media_player.tv_3'], ['media_player.tv_alt'], ['media_player.paar_2', 'media_player.paar'],
     ['media_player.nest', 'media_player.kuche'], ['media_player.wohnzimmer'], ['light.tv'], ['light.spot'], ['light.spot_2'], ['media_player.tv_schlaf']]);
+});
+
+// ---- „Einrichten“: all setup of the house in the one top view (owner 2026-12-21, Homes ADR 0008) ----
+// a picture made in the page (a plan's walls, a room's colours): a PNG or a JPEG, as base64
+const bildMachen = (page, w, h, typ) => page.evaluate(([w, h, typ]) => {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, w, h);
+  g.strokeStyle = '#222'; g.lineWidth = Math.max(4, w / 100);
+  g.strokeRect(w * 0.05, h * 0.05, w * 0.9, h * 0.9);
+  g.beginPath(); g.moveTo(w * 0.05, h * 0.55); g.lineTo(w * 0.95, h * 0.55); g.moveTo(w * 0.5, h * 0.55); g.lineTo(w * 0.5, h * 0.95); g.stroke();
+  g.fillStyle = '#b97'; g.fillRect(w * 0.2, h * 0.2, w * 0.2, h * 0.15);
+  return c.toDataURL(typ).split(',')[1];
+}, [w, h, typ]);
+
+test('ablauf:A-69 an admin uploads the floor\'s plan picture in „Einrichten › Grundriss“, lays it by hand over the plan, keeps it; a failed save says so; everyone has it as a layer; deleted it is gone', async ({ page }, info) => {
+  await admin(page);
+  await page.locator('#stellen').click();
+  await expect(page.locator('#draufsicht .reiter')).toBeVisible();
+  await page.locator('#draufsicht [data-tab="grundriss"]').click();
+  await expect(page.locator('#draufsicht [data-tab="grundriss"]')).toHaveAttribute('aria-selected', 'true');
+  const status = page.locator('#draufsicht [role=status]'), legen = page.locator('#draufsicht [data-grundriss-legen]');
+  const hand = () => page.evaluate(() => window.rundgangDraufsicht.hand);
+  await expect(status).toHaveText('Noch kein Grundriss für dieses Geschoss – lade ein Foto oder Bild davon hoch.');
+  await expect(legen).toBeHidden();
+  await expect(page.locator('#draufsicht [data-geraete]')).toBeHidden(); // the furniture's buttons are another tab's
+  // a file that is no picture: the server's sentence, nothing kept
+  await page.locator('#draufsicht [data-grundriss-datei]').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 kein Bild') });
+  await expect(status).toContainText('kein Bild', { timeout: 10_000 });
+  await expect(status).toHaveAttribute('data-art', 'fehler');
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 415/.test(f));
+  // a plan picture: kept, and laid at once (over the whole floor, its scale free)
+  const png = await bildMachen(page, 1600, 1200, 'image/png');
+  await page.locator('#draufsicht [data-grundriss-datei]').setInputFiles({ name: 'grundriss.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+  await expect(status).toContainText('cm je Pixel', { timeout: 15_000 });
+  expect(ereignisse('grundriss').at(-1)).toMatchObject({ gut: true, etage: 'erdgeschoss' });
+  const h0 = await hand();
+  expect(h0.art).toBe('grundriss');
+  await expect(page.locator('#draufsicht [data-fest]')).toBeHidden();
+  await expect(page.locator('#draufsicht [data-groesser="1"]')).toBeVisible();
+  await expect(page.locator('#draufsicht [data-uebernehmen]')).toBeVisible();
+  await expect(page.locator('#draufsicht [data-suchen]')).toBeHidden();
+  await page.screenshot({ path: info.outputPath('einrichten-grundriss-legen.png') });
+  // dragged and sized
+  await page.mouse.move(h0.mitte.x, h0.mitte.y);
+  await page.mouse.down();
+  await page.mouse.move(h0.mitte.x + 30, h0.mitte.y - 20, { steps: 5 });
+  await page.mouse.up();
+  const h1 = await hand();
+  expect(Math.hypot(h1.pose.tx - h0.pose.tx, h1.pose.ty - h0.pose.ty)).toBeGreaterThan(0.2);
+  await page.locator('#draufsicht [data-groesser="1"]').click();
+  expect((await hand()).pose.s / h1.pose.s).toBeCloseTo(1.01, 4);
+  expect(ereignisse('hand_gelegt').at(-1)).toMatchObject({ art: 'grundriss', treffer: null });
+  // a save that fails keeps the pose, says why
+  await page.route('**/grundriss/erdgeschoss/lage', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ satz: 'Das ließ sich nicht speichern.' }) }));
+  const vor = await hand();
+  await page.locator('#draufsicht [data-uebernehmen]').click();
+  await expect(status).toHaveText('Das ließ sich nicht speichern.', { timeout: 10_000 });
+  expect((await hand()).pose).toEqual(vor.pose);
+  await page.unroute('**/grundriss/erdgeschoss/lage');
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 500/.test(f));
+  await page.locator('#draufsicht [data-uebernehmen]').click();
+  await expect(status).toHaveText('Der Grundriss liegt jetzt so.', { timeout: 10_000 });
+  expect(await hand()).toBeNull();
+  expect(ereignisse('grundriss_gelegt').at(-1)).toMatchObject({ gut: true });
+  const g = await page.evaluate(() => window.rundgangDinge.grundrissBild.erdgeschoss);
+  expect(g.px_zu_m).toHaveLength(6);
+  expect(Math.hypot(g.px_zu_m[0], g.px_zu_m[3])).toBeCloseTo(vor.pose.s, 5);
+  await expect(page.locator('#draufsicht [data-grundriss-weg]')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('einrichten-grundriss.png') });
+  // a family member: the layer, nothing to change
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'anna' });
+  await page.reload();
+  await geladen(page);
+  await page.locator('#ansicht').click();
+  const ebene = page.locator('#draufsicht [data-grundriss-ebene]');
+  await expect(ebene).toBeVisible({ timeout: 5000 });
+  await expect(page.locator('#draufsicht .reiter')).toBeHidden();
+  const farbe = () => page.evaluate(() => window.rundgangDraufsicht.farbeBei([1.8, 1.8]));
+  const ohne = await farbe();
+  await ebene.click();
+  await expect(ebene).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(farbe, { timeout: 5000 }).not.toEqual(ohne);
+  await page.screenshot({ path: info.outputPath('draufsicht-grundriss-ebene.png') });
+  expect(await page.evaluate(async () => (await fetch('grundriss/erdgeschoss', { method: 'DELETE' })).status)).toBe(403);
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 403/.test(f));
+  // the admin deletes it
+  await admin(page);
+  await page.locator('#stellen').click();
+  await page.locator('#draufsicht [data-tab="grundriss"]').click();
+  page.once('dialog', (d) => d.accept());
+  await page.locator('#draufsicht [data-grundriss-weg]').click();
+  await expect(status).toHaveText('Grundriss gelöscht.', { timeout: 10_000 });
+  await expect.poll(() => page.evaluate(() => window.rundgangDinge.grundrissBild.erdgeschoss)).toBeNull();
+  await expect(legen).toBeHidden();
+});
+
+test('ablauf:A-70 an admin taps a room in „Einrichten › Räume“: names it, gives it its area, adds a photo and deletes it, and gives his word on what the models saw', async ({ page }, info) => {
+  await admin(page);
+  await page.locator('#stellen').click();
+  await page.locator('#draufsicht [data-tab="raeume"]').click();
+  const status = page.locator('#draufsicht [role=status]'), feld = page.locator('#draufsicht [data-raum-feld]');
+  await expect(status).toContainText('Tippe einen Raum an');
+  await expect(feld).toContainText('Tippe auf dem Plan einen Raum an.');
+  const wo = await page.evaluate(() => window.rundgangDraufsicht.raumAufSchirm('wohnzimmer'));
+  await page.mouse.click(wo.x, wo.y);
+  await expect(feld.locator('h3')).toHaveText('Wohnzimmer');
+  expect(ereignisse('raum').at(-1)).toMatchObject({ etage: 'erdgeschoss', raum: 'wohnzimmer', bereich: 'wohnzimmer' });
+  await expect(feld.locator('[data-foto]')).toHaveCount(1); // Homes' photo, still there
+  await expect(feld.locator('[data-foto-weg]')).toHaveCount(0); // not deleted here
+  // a photo: taken or chosen, made a JPEG in the page, kept; its own delete button
+  const jpg = await bildMachen(page, 2400, 1800, 'image/jpeg');
+  await feld.locator('[data-foto-datei]').setInputFiles({ name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
+  await expect(feld.locator('[data-foto-satz]')).toHaveText('Foto gespeichert.', { timeout: 15_000 });
+  await expect(feld.locator('[data-foto]')).toHaveCount(2);
+  await expect(feld.locator('[data-foto-weg]')).toHaveCount(1);
+  expect(ereignisse('foto_hoch').at(-1)).toMatchObject({ gut: true, raum: 'wohnzimmer', panorama: false });
+  expect(await page.evaluate(() => window.rundgangDinge.homesRaeume('erdgeschoss').find((r) => r.id === 'wohnzimmer').fotos)).toHaveLength(2); // in the walk's frame too
+  await page.screenshot({ path: info.outputPath('einrichten-raum.png') });
+  // the name it is shown by
+  await feld.locator('[data-raum-name]').fill('Gute Stube');
+  await feld.locator('[data-raum-speichern]').click();
+  await expect(feld.locator('[data-raum-satz]')).toHaveText('Gespeichert.', { timeout: 10_000 });
+  await expect(feld.locator('h3')).toHaveText('Gute Stube');
+  expect(ereignisse('raum_gespeichert').at(-1)).toMatchObject({ gut: true, raum: 'wohnzimmer' });
+  const plan = await page.evaluate(async () => (await (await fetch('haus.json')).json()).geschosse.find((g) => g.id === 'erdgeschoss').raeume[0]);
+  expect(plan).toMatchObject({ name: 'wohnzimmer', anzeige: 'Gute Stube', schluessel: 'wohnzimmer' });
+  // no model on the box: said, the button off
+  await expect(feld.locator('[data-erkennen-satz]')).toHaveText('Auf der Box läuft kein Sprachmodell – Möbel erkennen geht gerade nicht.', { timeout: 10_000 });
+  await expect(feld.locator('[data-erkennen]')).toBeDisabled();
+  // what the models saw (a run as the server keeps it): „Stimmt“ is said and kept
+  await page.route('**/erkennen', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ kann: true, raeume: { wohnzimmer: {
+    dinge: [{ name: 'Ecksofa', sicher: true }, { name: 'Stehlampe', von: ['Qwen 3.6'] }], modelle: [{ name: 'Inkling 2 Mini', fehler: 'zeit' }],
+    verbindungen: [{ ding: 'Stehlampe', artikel: 'die', frage: true, wahl: [{ id: 'light.stehlampe', name: 'Stehlampe' }] }] } } }) }));
+  await page.route('**/erkennen/wort', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ satz: 'Gemerkt.' }) }));
+  await page.locator('#draufsicht [data-tab="moebel"]').click();
+  await page.locator('#draufsicht [data-tab="raeume"]').click();
+  await page.mouse.click(wo.x, wo.y);
+  await expect(feld.locator('[data-ding]')).toHaveCount(2, { timeout: 10_000 });
+  await expect(feld).toContainText('Inkling 2 Mini: hat zu lange gebraucht.');
+  await expect(feld.locator('[data-ding="Stehlampe"]')).toContainText('vermutet · Qwen 3.6');
+  await expect(feld.locator('[data-frage="Stehlampe"]')).toContainText('Welches Gerät ist die Stehlampe?');
+  await expect(feld.locator('[data-erkennen]')).toBeEnabled();
+  await feld.locator('[data-ding="Ecksofa"] button', { hasText: 'Stimmt' }).first().click();
+  await expect(feld.locator('[data-ding="Ecksofa"] .satz')).toHaveText('Gemerkt.');
+  expect(ereignisse('erkennen_wort').at(-1)).toMatchObject({ tun: 'urteil', gut: true });
+  await page.screenshot({ path: info.outputPath('einrichten-erkennen.png') });
+  await page.unroute('**/erkennen');
+  await page.unroute('**/erkennen/wort');
+  // the photo deleted, the name taken back: the demo as it was
+  page.once('dialog', (d) => d.accept());
+  await feld.locator('[data-foto-weg]').click();
+  await expect(feld.locator('[data-foto]')).toHaveCount(1, { timeout: 10_000 });
+  expect(ereignisse('foto_weg').at(-1)).toMatchObject({ gut: true });
+  await feld.locator('[data-raum-name]').fill('');
+  await feld.locator('[data-raum-speichern]').click();
+  await expect(feld.locator('[data-raum-satz]')).toHaveText('Gespeichert.', { timeout: 10_000 });
+  await expect(feld.locator('h3')).toHaveText('Wohnzimmer');
+});
+
+test('ablauf:A-70 Homes\' link „Im Haus einrichten“ opens the room\'s tab with the room chosen; a family member gets the walk', async ({ page }) => {
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
+  await page.goto('/?einrichten=raeume&raum=kueche');
+  await geladen(page);
+  await expect(page.locator('#draufsicht')).toBeVisible({ timeout: 8000 });
+  await expect(page.locator('#draufsicht [data-tab="raeume"]')).toHaveAttribute('aria-selected', 'true');
+  await expect(page.locator('#draufsicht [data-raum-feld] h3')).toHaveText('Küche');
+  expect(ereignisse('verlinkt').at(-1)).toMatchObject({ tab: 'raeume', raum: 'kueche', gefunden: true });
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'anna' });
+  await page.goto('/?einrichten=raeume&raum=kueche');
+  await geladen(page);
+  await page.waitForTimeout(1500);
+  await expect(page.locator('#draufsicht')).toBeHidden();
 });

@@ -409,15 +409,36 @@ Dann hängt die Jalousie dort, vor jeder anderen Wahl, eine Jalousie auch über 
 Und eine geschlossene Jalousie vor einer Tür hält niemanden auf: man geht hindurch.
 
 ### A-67 Roberts Karte von Hand ausrichten
-Wenn ein Admin in „Möbel stellen“ mit „Roberts Karte“ auf „Karte ausrichten“ tippt,
+Wenn ein Admin in „Einrichten“ unter „Ebenen“ mit „Roberts Karte“ auf „Karte ausrichten“ tippt,
 Dann liegt Roberts Karte halb durchsichtig über dem Plan, so wie sie jetzt liegt, und darunter steht, wie viel von Roberts Boden in den Räumen liegt, jetzt und vorher,
 Und ein Finger zieht sie, zwei Finger drehen sie (mit „Maßstab frei“ auch größer oder kleiner, sonst fest bei Roberts 5 cm je Pixel), „↺ 1°“, „↻ 1°“ und „Spiegeln“ drehen und wenden sie, am Computer auch Maus, Pfeiltasten, Q und E,
 Und „Vorschlag suchen“ sucht nur in der Nähe der Lage von Hand weiter und legt sie dorthin,
 Und „Übernehmen“ behält die Lage wie einen Vorschlag; geht das Speichern schief, steht der Grund in einem deutschen Satz da und die Lage bleibt; „Verwerfen“ lässt alles wie vorher.
 
 ### A-68 Alles im Plan lässt sich stellen und in der Größe ändern, ein Gerät ist ein Zeichen
-Wenn ein Admin in „Möbel stellen“ einen von mehreren gleich benannten Deckenspots zieht,
+Wenn ein Admin in „Einrichten“ unter „Möbel & Geräte“ einen von mehreren gleich benannten Deckenspots zieht,
 Dann bewegt sich nur dieser und bleibt dort (gespeichert unter seinem Namen und seiner Nummer),
 Und ein gewählter Schrank hat eckige Griffe für Breite und Tiefe und „− 5 cm“, „+ 5 cm“ für die Höhe, gespeichert wie sein Platz; geht das schief, sagt ein Satz warum,
 Und zwei Lautsprecher, die ein Gerät sind, lassen sich einzeln stellen und sind beide das Gerät,
 Und ein Gerät, das HA mehrfach führt (der Fernseher als tv, tv_2, wohnzimmer_tv), ist in der Draufsicht ein einziges Zeichen.
+
+### A-69 Den Grundriss eines Geschosses hochladen und auflegen
+Wenn ein Admin in „Einrichten“ unter „Grundriss“ ein Foto oder Bild des Grundrisses hochlädt,
+Dann macht die Seite daraus ein JPEG von höchstens 3072 Pixeln, der Rundgang behält es neu gemacht, und es liegt sofort halb durchsichtig über dem Plan, über das ganze Geschoss gelegt, Roberts Karte darunter, wo es eine gibt,
+Und ein Finger zieht es, zwei Finger drehen und skalieren es (Maßstab immer frei), „− 1 %“, „+ 1 %“, „↺ 1°“, „↻ 1°“, „Spiegeln“ wie bei Roberts Karte,
+Und „Übernehmen“ behält die Lage als drei Passpunkte; geht das schief oder ist es kein Bild, sagt ein deutscher Satz warum, und nichts ist verloren,
+Und jeder in der Familie hat ihn danach in der Draufsicht als Ebene „Grundriss“, ändern kann ihn nur ein Admin; „Löschen“ nimmt ihn weg.
+
+### A-70 Räume einrichten: Name, Bereich, Fotos, Möbel erkennen
+Wenn ein Admin in „Einrichten“ unter „Räume“ einen Raum des Plans antippt (oder Homes' Link „Im Haus einrichten“ ihn öffnet),
+Dann sieht er seinen Namen, seinen Bereich in Home Assistant, seine Fotos (die von Homes, solange sie noch dort liegen, und die eigenen),
+Und ein Name oder ein anderer Bereich wird gespeichert und gilt über dem Plan; ohne Bereich sagt die Seite, dass der Raum dann keine Fotos und Geräte hat,
+Und „Foto hinzufügen“ nimmt ein Foto auf oder wählt eines (ein Panorama, mindestens doppelt so breit wie hoch, bleibt breiter), höchstens 30 je Raum; ein eigenes Foto lässt sich löschen,
+Und „Möbel erkennen“ schickt die neuesten Fotos an die Modelle der Box und zeigt, was gerade läuft; danach sagt er bei jedem Ding „Stimmt“, „Stimmt nicht“ oder „Umbenennen“ und wählt für eine erkannte Lampe ihr Gerät; ohne Modell auf der Box sagt die Seite das,
+Und ein Familienmitglied kann das alles nicht: der Link führt es in den Rundgang.
+
+### A-71 Grundrisse und Fotos kommen einmal von Homes herüber
+Wenn Homes noch Grundrisse und Raumfotos hält (`GET /intern/rundgang/bilder-alt.json`),
+Dann holt der Rundgang jedes Bild, das er noch nicht hat, legt den Grundriss dorthin, wo Homes' Lage auf dem Plan ihn hatte, behält Geräteplätze, die Homes auf seinem Grundriss hatte, als eigene Plätze und Roberts Karte so ausgerichtet, wie Homes sie hatte,
+Und erst wenn alles da ist, sagt er Homes, dass es seine Kopie löschen darf (`DELETE`); fehlt ein Bild, bleibt alles in Homes und der nächste Versuch holt nur, was noch fehlt,
+Und hat Homes nichts mehr (410), ist es fertig; ein älteres Homes (404) wird später wieder gefragt; jeder Schritt steht in einer Zeile `uebernahme` im Protokoll.

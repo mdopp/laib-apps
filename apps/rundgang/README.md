@@ -97,7 +97,7 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   `{vorschlag (a roboterkarte), px_zu_m, jetzt?, anders_gespiegelt, karte_bild (Robert's picture; the top view draws it over the plan itself),
   ms}`; it writes nothing, and keeps the mirror of the map as it lies (a house built twice side by side fits both ways).
   `POST ausrichten/<floor> {vorschlag}` („Übernehmen“) keeps it in `roboterkarte.json`. By hand (owner 2026-12-21: „Die
-  Karte von Robert kann ich nicht manuell ausrichten“): „Karte ausrichten“ in „Möbel stellen“ lays the map half through
+  Karte von Robert kann ich nicht manuell ausrichten“): „Karte ausrichten“ in „Einrichten › Ebenen“ lays the map half through
   over the plan where it lies; one finger drags it, two turn it (and, with „Maßstab frei“, size it within 4.5–5.5 cm a
   pixel), „↺ 1°“, „↻ 1°“, „Spiegeln“, arrows, Q/E. The fit is counted live in the page on a sample of Robert's floor
   pixels (`GET ausrichten/<floor>?nur=jetzt` adds `boden` [u, v, …] (at most 4000), `boden_alle`, `bild_px`), as the
@@ -112,8 +112,35 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   wheel zooms where it points, a drag on empty space pans, „Ganzes Geschoss“ shows the whole floor again; labels keep
   their size. Layers: „Roberts Karte“, „WLAN“. Logs `draufsicht`, `zoom`, `ebene`, `tippen`, `stellen`. One plan surface
   (owner 2026-12-21: „Man hat mit Editieren und so weiter viele gleiche Darstellungen und Wege. Führst du die
-  zusammen?“): looking, switching, „Möbel stellen“ and laying Robert's map are modes of this one view, and the rooms,
+  zusammen?“): looking, switching and all setup of the house („Einrichten“) are modes of this one view, and the rooms,
   stairs, walls and the arrow are drawn by `web/plan.js` for it and for the walk's small map alike.
+- `bilder.go`, `web/draufsicht.js`, `web/raeume.js`: „Einrichten“, an admin's mode of the top view with four tabs
+  (owner 2026-12-21, „Ja, dann mach weiter.“; Homes ADR 0008: the house's setup lives here, Homes keeps switching on
+  its Hauskarte and links „Im Haus einrichten“ to `?einrichten=<tab>[&raum=<area>]`). Kept beside the plan, or in
+  `RUNDGANG_BILDER`:
+  - „Grundriss“: `POST grundriss/<floor>` a floor's plan picture (JPEG or PNG, at most 20 MB and 60 MP; made anew,
+    3072 px at most, nothing of the file kept; the page makes a JPEG first, a phone's HEIC too) →
+    `grundrisse/<floor>.jpg` and `grundrisse.json {floor: {breite, hoehe, stand, passpunkte?, quelle}}`; „Grundriss
+    ausrichten“ lays it by hand like Robert's map (its scale free, 0.5 mm–20 cm a pixel, Robert's map under it) and
+    `POST grundriss/<floor>/lage {passpunkte}` keeps three tie points; `DELETE grundriss/<floor>`. `geraete.json` gives
+    each floor's `grundriss_bild {bild, px, stand, px_zu_m?, quelle}`, the top view's layer „Grundriss“ for everyone.
+  - „Räume“: a tapped room of the plan: `POST raum {etage, raum, anzeige, bereich}` its name and its Home Assistant
+    area („-“ none) over the plan (`raeume.json`; `haus.json` then gives the room `anzeige`, `bereich`, `schluessel`);
+    `POST foto/<area>` a photo (2048 px, a panorama at least twice as wide 4096, a 320 px thumbnail; at most 30) →
+    `raumfotos/<area>/<id>.jpg`, `DELETE foto/<area>/<id>`; `GET foto/…` serves the Rundgang's own first, else Homes';
+    a room's `fotos` in `geraete.json` are Homes' and these (`eigene_fotos`). „Möbel erkennen“: `POST erkennen/start`,
+    `GET erkennen`, `POST erkennen/wort`, the same as Homes' `/intern/erkennen` door, for the box's login (admins).
+  - „Möbel & Geräte“: the placing below. „Ebenen“: Robert's map laid (a proposal or by hand), the Wi-Fi.
+  Every write is an admin's (403 „Das Haus einrichten dürfen nur Admins.“), logs `grundriss`, `grundriss_gelegt`,
+  `grundriss_weg`, `foto`, `foto_weg`, `raum`; the page logs `reiter`, `verlinkt`, `raum`, `foto_hoch`, `erkennen`.
+- `uebernahme.go`: what Homes kept for this comes over once (Ablauf A-71), as `erkennen.json` did: `GET
+  /intern/rundgang/bilder-alt.json` (`{grundrisse: {floor: {breite, hoehe}}, fotos: {area: [ids]}}`; 410 none, 404 an
+  older Homes: asked again every minute), each missing plan from `/intern/rundgang/bilder-alt/grundriss/<floor>.jpg`
+  (laid where the plan's `grundriss` trace says Homes' picture lay), each missing photo from `/intern/rundgang/foto/…`
+  under its own id; before that, what rested on Homes' plan picture is kept here: a device Homes placed on it
+  (`plan_px`) becomes an admin's place in `platz.json`, and Robert's map laid by Homes' alignment becomes a
+  `roboterkarte.json` entry. Only when everything came, `DELETE /intern/rundgang/bilder-alt.json` lets Homes delete its
+  copy; logs `uebernahme {grundrisse, fotos, schon_da, geraete, karten, fehler?}`.
 - `eigen.go`, `web/draufsicht.js`: an admin places by hand (owner 2026-12-19), a mode of the top view („Möbel
   stellen“; from the walk, „Fertig“ goes back to 3D). Admin is the box's login: `Remote-Groups`
   naming `admins` (Authelia's header, copied by Caddy to every route, trusted only with the proxy secret, as Homes reads

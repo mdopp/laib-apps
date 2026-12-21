@@ -1,0 +1,215 @@
+// „Einrichten › Räume“ (owner 2026-12-21: all setup of the house in the Rundgang's one top view, Homes ADR 0008): a
+// tapped room of the plan shows here what it is — the name it is shown by and the area of Home Assistant it is (POST
+// raum, kept over the plan in raeume.json), its photos and panoramas (POST foto/<area>, a photo taken or chosen, made
+// a JPEG of at most 4096 pixels in the browser first; DELETE foto/<area>/<id> one of the Rundgang's; Homes' own until
+// they came over are shown, not deleted here), and „Möbel erkennen“ on its newest photos (POST erkennen/start, the
+// step while it runs from GET erkennen, then one list: each thing „Stimmt“ / „Stimmt nicht“ / „Umbenennen“, a lamp
+// or blind the models saw asked which device it is). Every button says what it does while it does it, and how it
+// ended, in a sentence.
+//
+// It tells what it does: '[rundgang]' lines `raum` {etage, raum, bereich}, `raum_gespeichert` {gut, satz},
+// `foto_hoch` {gut, satz, raum}, `foto_weg` {gut, raum}, `erkennen` {gut, satz, raum, fotos}, `erkennen_fertig`
+// {raum, dinge}, `erkennen_wort` {tun, gut}.
+
+const ZEIT = 15000; // ms a request may take
+const FOTO_KANTE = 4096; // px a photo is made at most in the browser (the server keeps 2048, a panorama 4096)
+const TAKT = 2000; // ms between two looks at a running recognition
+
+export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
+  const el = feld.querySelector('[data-raum-feld]');
+  let E = null, i = -1, hr = null, laeuft = null;
+
+  const h = (tag, attrs = {}, ...kinder) => {
+    const x = document.createElement(tag);
+    for (const [k, v] of Object.entries(attrs)) {
+      if (k === 'text') x.textContent = v;
+      else if (k.startsWith('on')) x.addEventListener(k.slice(2), v);
+      else if (v !== false && v != null) x.setAttribute(k, v === true ? '' : v);
+    }
+    for (const k of kinder) if (k) x.append(k);
+    return x;
+  };
+  // a button's request: „… läuft“ on it, an honest end in its own line
+  async function fragen(knopf, laeuftText, zeile, url, init = {}) {
+    knopf.disabled = true; knopf.setAttribute('aria-busy', 'true');
+    const alt = knopf.textContent;
+    knopf.textContent = laeuftText;
+    zeile.textContent = ''; delete zeile.dataset.art;
+    const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), ZEIT * 4);
+    let j = {}, ok = false;
+    try {
+      const r = await fetch(url, { ...init, signal: ab.signal });
+      j = await r.json().catch(() => ({}));
+      ok = r.ok;
+      if (!ok) j.satz = j.satz || 'Das hat nicht geklappt.';
+    } catch {
+      j = { satz: ab.signal.aborted ? 'Keine Antwort – versuch es gleich noch einmal.' : 'Der Rundgang ist gerade nicht erreichbar.' };
+    }
+    clearTimeout(uhr);
+    knopf.disabled = false; knopf.removeAttribute('aria-busy'); knopf.textContent = alt;
+    zeile.textContent = j.satz || ''; zeile.dataset.art = ok ? 'fertig' : 'fehler';
+    return { ok, j };
+  }
+
+  function zeigen(etage, index) {
+    E = etage; i = index;
+    clearTimeout(laeuft);
+    el.replaceChildren();
+    el.hidden = !E;
+    if (!E) return;
+    if (i < 0) { el.append(h('p', { class: 'leise', text: 'Tippe auf dem Plan einen Raum an.' })); return; }
+    const r = E.raeume[i], roh = E.roh.raeume[i] || {};
+    hr = dinge.raumVonPlan(E.id, i);
+    const name = roh.anzeige || (hr && hr.name) || r.name;
+    erzaehle('raum', { etage: E.id, raum: r.name, bereich: hr ? hr.id : null });
+    el.append(h('h3', { text: name }));
+    // the name and the area
+    const nameEl = h('input', { 'data-raum-name': true, value: roh.anzeige || '', placeholder: (hr && hr.name) || r.name, maxlength: 60, 'aria-label': 'Name des Raums' });
+    const wahl = h('select', { 'data-raum-bereich': true, 'aria-label': 'Bereich in Home Assistant' },
+      h('option', { value: '', text: roh.bereich ? `wie im Plan` : 'von selbst zugeordnet' }),
+      ...dinge.homesRaeume(E.id).map((x) => h('option', { value: x.id, text: x.name, selected: roh.bereich === x.id })),
+      h('option', { value: '-', text: 'keiner' }));
+    const satz = h('p', { class: 'satz', 'aria-live': 'polite', 'data-raum-satz': true });
+    const speichern = h('button', { 'data-raum-speichern': true, text: 'Speichern', onclick: async () => {
+      const q = { etage: E.id, raum: roh.schluessel || r.name, anzeige: nameEl.value.trim(), bereich: wahl.value };
+      const { ok, j } = await fragen(speichern, 'Speichert …', satz, 'raum', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(q) });
+      erzaehle('raum_gespeichert', { gut: ok, satz: j.satz, etage: E.id, raum: q.raum });
+      if (!ok) return;
+      roh.anzeige = q.anzeige || undefined; r.anzeige = q.anzeige || null; // the walk's names follow; the plan's own after a reload
+      if (q.bereich === '-') delete roh.bereich; else if (q.bereich) roh.bereich = q.bereich;
+      await dinge.neu(); // Homes' room for it again: its devices and photos
+      zeigen(E, i);
+      el.querySelector('[data-raum-satz]').textContent = j.satz; el.querySelector('[data-raum-satz]').dataset.art = 'fertig';
+    } });
+    el.append(h('div', { class: 'felder' }, h('label', {}, 'Name ', nameEl), h('label', {}, 'Bereich in Home Assistant ', wahl), speichern), satz);
+    if (!hr) {
+      el.append(h('p', { class: 'leise', 'data-ohne-bereich': true, text: 'Dieser Raum gehört noch zu keinem Bereich in Home Assistant – wähl oben einen, dann bekommt er Fotos und Geräte.' }));
+      return;
+    }
+    fotosZeigen();
+    erkennenZeigen();
+  }
+
+  // ---- the photos ----
+  function fotosZeigen() {
+    const eigene = new Set(hr.eigene_fotos || []), fotos = hr.fotos || [];
+    const satz = h('p', { class: 'satz', 'aria-live': 'polite', 'data-foto-satz': true });
+    const liste = h('div', { class: 'fotos', 'data-fotos': true }, ...fotos.map((id) => {
+      const bild = h('img', { src: `foto/${encodeURIComponent(hr.id)}/${encodeURIComponent(id)}?klein=1`, alt: 'Foto des Raums', loading: 'lazy' });
+      const weg = eigene.has(id) && h('button', { class: 'weg', 'aria-label': 'Foto löschen', 'data-foto-weg': id, text: '×', onclick: async () => {
+        if (!confirm('Dieses Foto löschen?')) return;
+        const { ok } = await fragen(weg, '…', satz, `foto/${encodeURIComponent(hr.id)}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+        erzaehle('foto_weg', { gut: ok, raum: hr.id });
+        if (ok) await neuZeigen();
+      } });
+      return h('figure', { 'data-foto': id, title: eigene.has(id) ? '' : 'noch in Homes' }, bild, weg);
+    }));
+    const datei = h('input', { type: 'file', accept: 'image/*', hidden: true, 'data-foto-datei': true });
+    const knopf = h('label', { class: 'knopf', 'data-foto-hoch': true }, fotos.length ? 'Foto hinzufügen' : 'Erstes Foto machen', datei);
+    datei.addEventListener('change', async () => {
+      const f = datei.files[0];
+      datei.value = '';
+      if (!f) return;
+      knopf.setAttribute('aria-busy', 'true');
+      satz.textContent = 'Lädt das Foto hoch …'; satz.dataset.art = 'laeuft';
+      const body = await alsJpeg(f, FOTO_KANTE);
+      const fake = { disabled: false, setAttribute() {}, removeAttribute() {}, textContent: '' };
+      const { ok, j } = await fragen(fake, '', satz, `foto/${encodeURIComponent(hr.id)}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body });
+      knopf.removeAttribute('aria-busy');
+      erzaehle('foto_hoch', { gut: ok, satz: j.satz, raum: hr.id, panorama: !!j.panorama });
+      if (ok) await neuZeigen(j.panorama ? 'Panorama gespeichert.' : 'Foto gespeichert.');
+    });
+    el.append(h('h4', { text: `Fotos (${fotos.length})` }), liste, h('div', { class: 'knoepfe' }, knopf), satz);
+  }
+  async function neuZeigen(satz) {
+    await dinge.neu();
+    zeigen(E, i);
+    if (satz) { const z = el.querySelector('[data-foto-satz]'); if (z) { z.textContent = satz; z.dataset.art = 'fertig'; } }
+  }
+
+  // ---- „Möbel erkennen“ ----
+  function erkennenZeigen() {
+    const fotos = hr.fotos || [];
+    const teil = h('section', { 'data-erkennen-teil': true });
+    const satz = h('p', { class: 'satz', 'aria-live': 'polite', 'data-erkennen-satz': true });
+    const liste = h('div', { 'data-erkennen-liste': true });
+    const start = h('button', { 'data-erkennen': true, text: 'Möbel erkennen', disabled: !fotos.length, onclick: async () => {
+      const ids = fotos.slice(-6);
+      const { ok, j } = await fragen(start, 'Startet …', satz, 'erkennen/start', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raum: hr.id, fotos: ids }) });
+      erzaehle('erkennen', { gut: ok, satz: j.satz, raum: hr.id, fotos: ids.length });
+      if (ok) verfolgen(start, satz, liste);
+    } });
+    teil.append(h('h4', { text: 'Möbel erkennen' }), h('p', { class: 'leise', text: fotos.length ? 'Die Modelle der Box schauen sich die neuesten Fotos an und sagen, was im Raum steht.' : 'Mach erst ein Foto des Raums.' }), start, satz, liste);
+    el.append(teil);
+    lesen(start, satz, liste);
+  }
+  // the results and, while one runs, its step; again every TAKT until it ended
+  async function lesen(start, satz, liste) {
+    let j;
+    try {
+      const r = await fetch('erkennen', { cache: 'no-store' });
+      j = await r.json();
+      if (!r.ok) throw new Error(j.satz);
+    } catch (err) { satz.textContent = 'Die Ergebnisse lassen sich gerade nicht lesen.'; satz.dataset.art = 'fehler'; return null; }
+    const raum = (j.raeume || {})[hr.id];
+    if (j.stand && j.stand.raum === hr.id) {
+      start.disabled = true;
+      satz.dataset.art = 'laeuft';
+      satz.textContent = j.stand.ordnet ? 'Führt die Listen der Modelle zusammen …' : j.stand.laedt ? `Lädt ${j.stand.name} …` : `${j.stand.name} schaut sich ${j.stand.fotos} Fotos an (${j.stand.i} von ${j.stand.n}) …`;
+    } else if (j.stand) {
+      start.disabled = true; satz.textContent = 'Es läuft gerade eine Erkennung in einem anderen Raum.';
+    } else if (!j.kann) { start.disabled = true; satz.textContent = 'Auf der Box läuft kein Sprachmodell – Möbel erkennen geht gerade nicht.'; }
+    listeZeigen(liste, raum);
+    return j;
+  }
+  async function verfolgen(start, satz, liste) {
+    const j = await lesen(start, satz, liste);
+    if (!E || !hr) return;
+    if (j && j.stand) { laeuft = setTimeout(() => verfolgen(start, satz, liste), TAKT); return; }
+    start.disabled = false;
+    const n = ((j && j.raeume && j.raeume[hr.id]) || { dinge: [] }).dinge.length;
+    satz.textContent = n ? `Fertig: ${n} Dinge erkannt. Sag bei jedem, ob es stimmt.` : 'Fertig, aber die Modelle haben nichts erkannt.';
+    satz.dataset.art = 'fertig';
+    erzaehle('erkennen_fertig', { raum: hr.id, dinge: n });
+  }
+  // after a word the list is read again; the answer's sentence stays at the row it was given at
+  async function nachWort(liste, wo, j) {
+    await lesen({}, document.createElement('p'), liste);
+    const z = liste.querySelector(`[${wo}] .satz`);
+    if (z) { z.textContent = j.satz || 'Gemerkt.'; z.dataset.art = 'fertig'; }
+  }
+  function listeZeigen(liste, raum) {
+    liste.replaceChildren();
+    if (!raum) return;
+    for (const m of raum.modelle || []) if (m.fehler) liste.append(h('p', { class: 'leise', text: `${m.name}: ${{ fehlt: 'auf der Box nicht da', besetzt: `die Grafikkarte war besetzt${m.wer ? ` (${m.wer})` : ''}`, zeit: 'hat zu lange gebraucht', kaputt: 'gab keine lesbare Liste' }[m.fehler] || m.fehler}.` }));
+    for (const d of raum.dinge || []) {
+      const zeile = h('p', { class: 'satz', 'aria-live': 'polite' });
+      const wort = async (knopf, tun, extra = {}) => {
+        const { ok, j } = await fragen(knopf, '…', zeile, 'erkennen/wort', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raum: hr.id, name: d.name, tun, ...extra }) });
+        erzaehle('erkennen_wort', { tun, gut: ok, raum: hr.id });
+        if (ok) await nachWort(liste, `data-ding="${CSS.escape(extra.neu || d.name)}"`, j);
+      };
+      const ja = h('button', { 'aria-pressed': String(d.urteil === 'ja'), text: 'Stimmt', onclick: () => wort(ja, 'urteil', { urteil: 'ja' }) });
+      const nein = h('button', { 'aria-pressed': String(d.urteil === 'nein'), text: 'Stimmt nicht', onclick: () => wort(nein, 'urteil', { urteil: 'nein' }) });
+      const um = h('button', { text: 'Umbenennen', onclick: () => {
+        const neu = prompt('Wie heißt es richtig?', d.name);
+        if (neu != null && neu.trim() && neu.trim() !== d.name) wort(um, 'umbenennen', { neu: neu.trim() });
+      } });
+      const von = d.sicher ? 'beide Modelle' : (d.von || []).join(', ') || 'von Hand';
+      liste.append(h('div', { class: 'ding', 'data-ding': d.name }, h('span', {}, h('b', { text: d.name }), h('small', { text: ` ${d.sicher ? '' : 'vermutet · '}${von}` })), h('span', { class: 'knoepfe' }, ja, nein, um), zeile));
+    }
+    for (const v of (raum.verbindungen || []).filter((x) => x.frage && !x.still)) { // which device a lamp or blind is
+      const zeile = h('p', { class: 'satz', 'aria-live': 'polite' });
+      const wahl = async (knopf, geraet) => {
+        const { ok, j } = await fragen(knopf, '…', zeile, 'erkennen/wort', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ raum: hr.id, name: v.ding, tun: 'verbinden', geraet }) });
+        erzaehle('erkennen_wort', { tun: 'verbinden', gut: ok, raum: hr.id });
+        if (ok) { await dinge.neu(); await nachWort(liste, `data-ding="${CSS.escape(v.ding)}"`, j); }
+      };
+      const chips = [...v.wahl.map((k) => { const b = h('button', { text: k.name, onclick: () => wahl(b, k.id) }); return b; })];
+      const keine = h('button', { text: 'keine davon', onclick: () => wahl(keine, 'keine') });
+      liste.append(h('div', { class: 'frage', 'data-frage': v.ding }, h('p', { text: `Welches Gerät ist ${v.artikel || ''} ${v.ding}?`.replace(/\s+/g, ' ') }), h('span', { class: 'knoepfe' }, ...chips, keine), zeile));
+    }
+  }
+
+  return { zeigen, get raum() { return hr ? hr.id : null; } };
+}

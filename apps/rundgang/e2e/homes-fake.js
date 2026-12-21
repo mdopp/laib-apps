@@ -99,6 +99,7 @@ http.createServer((req, res) => {
     const p = req.url.split('?')[0];
     if (p === '/fake/weg') { weg = JSON.parse(body || '{}').weg; return antwort(res, 200, { weg }); }
     if (p === '/fake/stand') { geraete = anfang(); weg = false; return antwort(res, 200, {}); }
+    if (p === '/intern/rundgang/bilder-alt.json') return antwort(res, 410, { satz: 'Homes hat keine Grundrisse und Fotos mehr.' }); // nothing to bring over (uebernahme.go)
     if (weg) return antwort(res, 503, { satz: 'weg' });
     if (req.headers.authorization !== 'Bearer ' + token) return antwort(res, 401, { satz: 'Nur der Rundgang fragt hier, mit seinem Schlüssel.' });
     if (req.method === 'GET' && p === '/intern/rundgang.json') return antwort(res, 200, haus());

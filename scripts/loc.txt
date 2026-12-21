@@ -69,4 +69,11 @@
 #   not counted (owner 2026-12-21: „Die Karte von Robert kann ich nicht manuell ausrichten“, „Die Deckenspots kann ich
 #   nicht verschieben“, „Der Schrank … sollte von mir in der Größe veränderbar sein“; Rundgang growth approved by the
 #   owner, need + 1)
-9329 apps
+# 10,353: all setup of the house in the Rundgang, about 1,020 lines (bilder.go: a floor's plan picture uploaded, made
+#   anew and laid by three tie points, a room's photos and panoramas with their thumbnails, a room's name and Home
+#   Assistant area over the plan, every write an admin's and logged; uebernahme.go: Homes' plans and photos brought over
+#   once, then deleted there, a device Homes placed on its plan and Robert's map laid by Homes' alignment kept here);
+#   the tabs „Grundriss“, „Räume“ (web/raeume.js) and the plan picture's hand are page script, not counted; Homes loses
+#   its own plan upload, alignment and photo pages in its next card (owner 2026-12-21: „Ja, dann mach weiter.“, Homes
+#   ADR 0008; Rundgang growth approved by the owner, need + 1)
+10353 apps

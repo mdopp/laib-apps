@@ -211,7 +211,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {},
     liste: [], geraeteListe: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, robertsKarte: {}, ausKarte: 0, wlan: {}, wlanGrund: {} };
   // the layers, each remembered on this device: Robert's map under the plan (2D), his Wi-Fi (2D and the floors in 3D)
-  const ebenen = { karte: false, wlan: false };
+  const ebenen = { karte: false, wlan: false, grundriss: false };
   for (const k of Object.keys(ebenen)) { try { ebenen[k] = localStorage.getItem('rundgang.ebene.' + k) === '1'; } catch { /* no storage: off */ } }
   const wlanGruppen = new Map(); // floor → its Wi-Fi tint on the floors (3D)
   const wlanKnopf = document.getElementById('wlan3d'), wlanLegende = document.getElementById('wlan-legende');
@@ -316,6 +316,9 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     stand.robertsKarte = {};
     stand.wlan = {};
     stand.wlanGrund = {};
+    stand.grundrissBild = {};
+    stand.raumZu = {};
+    stand.homesRaeume = {};
     wlanGruppen.clear();
     let geschaetzt = 0, verbunden = 0;
     const regeln = {};
@@ -330,6 +333,9 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       stand.robertsKarte[e.id] = he.roberts_karte || null; // the layer: the picture and its pixels → metres
       stand.wlan[e.id] = he.wlan && he.wlan.px_zu_m ? he.wlan : null; // Robert's Wi-Fi, in his map's pixels (platzer.go)
       stand.wlanGrund[e.id] = he.wlan_grund || '';
+      stand.grundrissBild[e.id] = he.grundriss_bild || null; // the floor's plan picture, kept by the Rundgang (bilder.go)
+      stand.homesRaeume[e.id] = he.raeume;
+      stand.raumZu[e.id] = new Map(); // a room of the plan (its index) → Homes' room it is
       if (stand.wlan[e.id]) wlanTint(gruppe, e, stand.wlan[e.id]);
       const vergeben = new Set(), zuRaum = new Map(), dinge = new Map(); // a device's id → the thing it is, placed
       const da = new Set(he.geraete.map((d) => d.id));
@@ -338,6 +344,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
         if (!hr) return;
         vergeben.add(hr.id);
         zuRaum.set(hr.id, r);
+        stand.raumZu[e.id].set(i, hr);
         if (hr.fotos && hr.fotos.length) rahmenBauen(gruppe, r, hr);
       });
       for (const hr of he.raeume) { // each thing where the server put it, in the plan's room it stands in
@@ -821,7 +828,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       if (stand.erreichbar !== true) erzaehle('homes', { erreichbar: true });
       stand.erreichbar = true;
       if (hinweisText.textContent === UNERREICHBAR) { weggetippt = ''; satz(''); }
-      const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.geraete.map((d) => [d.id, d.raum, d.plan_px, d.platz])]));
+      const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.grundriss_bild, e.geraete.map((d) => [d.id, d.raum, d.plan_px, d.platz])]));
       stand.werte = new Map(j.etagen.flatMap((e) => e.geraete.map((d) => [d.id, d.zustand])));
       if (form !== bekannt) { bekannt = form; bauen(j); return; }
       for (const e of j.etagen) for (const d of e.geraete) { const v = stand.geraete.get(d.id); if (v && !stand.laeuft.has(d.id)) zeigen(v, d); }
@@ -962,6 +969,10 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     get darfStellen() { return stand.darfStellen; },
     get kartenGrund() { return stand.kartenGrund; },
     get robertsKarte() { return stand.robertsKarte; },
+    // for „Einrichten“: each floor's plan picture, Homes' rooms of a floor, the one a room of the plan (its index) is
+    get grundrissBild() { return stand.grundrissBild || {}; },
+    homesRaeume(etage) { return (stand.homesRaeume || {})[etage] || []; },
+    raumVonPlan(etage, i) { return ((stand.raumZu || {})[etage] || new Map()).get(i) || null; },
     lichter,
     // the plan's own lights of a device (a stair's step lights): how many, and whether they glow
     zusatzLichter(id) { return (zusatz.get(id) || []).map((m) => ({ an: m.material.emissive.getHex() !== 0 })); },
@@ -976,6 +987,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     // a device's live state for the top view: on, its colour, its words, whether a tap switches it
     zustand(id) { const v = stand.geraete.get(id); return v && { an: v.d.an, farbe: v.d.farbe, zustand: v.d.zustand, schaltbar: !!v.d.schaltbar, laeuft: stand.laeuft.has(id) }; },
     holen: neuHolen,
+    // asked again and built anew whatever came (a room's area changed in „Einrichten“)
+    neu() { bekannt = ''; return neuHolen(); },
     get gezielt() { return gezielt; },
     // the labels to be seen now (one at most), and their words
     get etiketten() { return gezeigt ? [gezeigt.userData.text ?? gezeigt.userData.wort] : []; },

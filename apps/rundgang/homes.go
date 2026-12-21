@@ -20,6 +20,7 @@ type homes struct {
 	c          *http.Client
 	platz      *platzer   // places the furniture on the plan (platz.go); nil: Homes' answer as it came
 	erk        *erkennung // the furniture recognition (erkennung.go); nil: Homes' furniture as it came
+	bild       *bilder    // the house's plans and photos kept here (bilder.go); nil: Homes' only
 }
 
 // nichtErreichbar: Homes did not answer, or not as it should; the walk goes on without devices.
@@ -69,7 +70,7 @@ func nichtDa(w http.ResponseWriter, method, pfad string, err error) {
 
 // geraete: the devices and the furniture, each thing placed on the plan
 func (h homes) geraete(w http.ResponseWriter, r *http.Request) {
-	if h.platz == nil && h.erk == nil {
+	if h.platz == nil && h.erk == nil && h.bild == nil {
 		h.frage(w, "GET", "/intern/rundgang.json", nil)
 		return
 	}
@@ -88,6 +89,7 @@ func (h homes) geraete(w http.ResponseWriter, r *http.Request) {
 		if b = h.erk.einsetzen(b); h.platz != nil {
 			b = h.platz.setzen(b, map[string]any{"darf_stellen": istAdmin(r)})
 		}
+		b = h.bild.einsetzen(b)
 	}
 	w.Header().Set("Content-Type", res.Header.Get("Content-Type"))
 	w.WriteHeader(res.StatusCode)
@@ -127,11 +129,17 @@ func (h homes) schalten(w http.ResponseWriter, r *http.Request) {
 	h.frage(w, "POST", "/intern/rundgang/schalten", b)
 }
 
-// foto: a room's photo, ?klein=1 its thumbnail.
+// foto: a room's photo, ?klein=1 its thumbnail: the Rundgang's own, else Homes' (until its came over).
 func (h homes) foto(w http.ResponseWriter, r *http.Request) {
 	raum, id := r.PathValue("raum"), r.PathValue("id")
 	if !nameRE.MatchString(raum) || !nameRE.MatchString(id) {
 		http.NotFound(w, r)
+		return
+	}
+	if b, err := h.bild.fotoLesen(raum, id, r.URL.Query().Get("klein") != "", 0); err == nil {
+		w.Header().Set("Content-Type", "image/jpeg")
+		w.Header().Set("Cache-Control", "private, max-age=86400")
+		w.Write(b)
 		return
 	}
 	h.frage(w, "GET", "/intern/rundgang/foto/"+raum+"/"+id+".jpg"+map[bool]string{true: "?klein=1"}[r.URL.Query().Get("klein") != ""], nil)

@@ -10,7 +10,14 @@
 // Editieren statt immer“) and „WLAN“, the robot's Wi-Fi measurement (gut, mittel, schwach; nothing where it did not
 // measure) with its date, laid with the same map (dinge.js draws it on the floors in 3D too).
 //
-// „Möbel stellen“ is an admin's mode of it (owner 2026-12-19: „Admins verschieben Möbel“): tap a thing to choose it,
+// „Einrichten“ is an admin's mode of the same view (owner 2026-12-21: „Man hat mit Editieren und so weiter viele
+// gleiche Darstellungen und Wege. Führst du die zusammen?“: all setup of the house here, Homes ADR 0008), with four
+// tabs: „Grundriss“ (the floor's plan picture uploaded and laid by hand over the drawn plan and Robert's map, below),
+// „Räume“ (a tapped room's name, HA area, photos and „Möbel erkennen“, raeume.js), „Möbel & Geräte“ (the placing
+// below) and „Ebenen“ (Robert's map laid, by a proposal or by hand). The layer „Grundriss“ shows a laid plan picture
+// under the plan to everyone.
+//
+// „Möbel & Geräte“ (owner 2026-12-19: „Admins verschieben Möbel“): tap a thing to choose it,
 // drag it to move it (also zoomed in), turn it at its round handle or with a second finger; its two square handles
 // size it (owner 2026-12-21: „Der Schrank, genau wie andere Schränke, sollte von mir in der Größe veränderbar sein“):
 // the one at its side its width, the one at its front its depth, about its middle; „− 5 cm“, „+ 5 cm“ its height. Every
@@ -22,7 +29,7 @@
 // save is kept (eigen.go). A thing that stands several times (chairs around a table) or that nobody named
 // (`Unbekanntes Möbelstück`) is not dragged: its tap says why.
 //
-// With the layer „Roberts Karte“ on, an admin's „Vorschlag suchen“ asks the server to lay the map by itself (GET
+// In „Ebenen“, with the layer „Roberts Karte“ on, an admin's „Vorschlag suchen“ asks the server to lay the map by itself (GET
 // ausrichten/<floor>, a few seconds: „Sucht …“ on the button), draws the proposal instead and says how much of Robert's
 // floor lies in the rooms, now and then; „Übernehmen“ keeps it (POST ausrichten/<floor>), „Verwerfen“ goes back.
 //
@@ -34,6 +41,10 @@
 // Robert's floor lies in the rooms (a sample of his pixels from the server, counted as the server counts), and before.
 // „Vorschlag suchen“ then searches only near the hand's pose (GET ausrichten/<floor>?von=…) and lays the map there, to
 // go on by hand; „Übernehmen“ keeps the pose as three tie points, like a proposal; „Verwerfen“ goes back.
+// „Grundriss ausrichten“ is the same hand for the floor's plan picture (its scale always free, 0.5 mm … 20 cm a
+// pixel, Robert's map under it when there is one): „Übernehmen“ keeps it (POST grundriss/<floor>/lage). „Grundriss
+// hochladen“ takes a photo or a file (made a JPEG of at most 3072 pixels in the browser, as a phone's HEIC too), then
+// starts laying it.
 //
 // „Geräte“ (owner 2026-12-20: „man findet nicht immer die Geräte, die man sucht. TV? Lampen überlagern sich“): every
 // device of the floor is a round symbol by its kind (lamp, TV/speaker, blind, switch, sensor …), never on top of
@@ -43,7 +54,8 @@
 // Platz“: it stands fanned out round its room's middle (dinge.js auffaechern) until someone puts it. Labels: the
 // chosen thing's always, the others' only where they fit, cut with „…“ inside their piece, never over another.
 //
-// It tells what it does: '[rundgang]' lines `draufsicht` {offen, bearbeiten, etage}, `zoom` {z}, `ebene` {name, an},
+// It tells what it does: '[rundgang]' lines `draufsicht` {offen, bearbeiten, einrichten, tab, etage}, `reiter` {tab},
+// `grundriss` {satz, gut} (an upload), `grundriss_gelegt` {gut, satz}, `zoom` {z}, `ebene` {name, an},
 // `tippen` {geraet}, `stellen` {ding, name, x, y, w, b, t, h}, `gespeichert`, `speicherfehler` {satz}, `zurueckgesetzt`, `geraete`
 // {offen}, `suche` {wort, treffer}, `gefunden` {ding, geraet}, `vorschlag` {treffer, abdeckung, jetzt} or {satz},
 // `uebernommen` {satz, gut, von_hand}, `hand` {an, treffer, vorher} or {satz}, `hand_gelegt` {grad, m_pro_px, x, y,
@@ -51,6 +63,7 @@
 
 
 import { grundMalen, pfeilMalen } from './plan.js';
+import { raeumeStarten } from './raeume.js';
 const ZEIT = 10000; // ms a save waits for its answer
 const SUCHZEIT = 45000; // ms the search for a proposal may take
 const GRIFF = 0.45; // m beyond a thing's end: its turning handle
@@ -58,6 +71,8 @@ const MIN_MASS = 0.03, MAX_MASS = 7.5, MAX_HOEHE = 5.5; // m a thing may be size
 const SYMBOL = 13; // css px: a device symbol's radius
 const ROBERT = 0.05; // m a pixel of Robert's map
 const MIN_S = 0.045, MAX_S = 0.055; // m a pixel a hand may give it (the server keeps no other, ausrichten.go)
+const PLAN_S = [0.0005, 0.2]; // m a pixel a plan picture may have (bilder.go lageGueltig)
+const PLAN_KANTE = 3072; // px a plan picture is made in the browser before it is sent
 
 // a pose of Robert's map {w, s, tx, ty, spiegel}: a pixel (u, v) lies at s·R(w)·(u, ±v) + t, as the server's lage
 export function poseAffin({ w, s, tx, ty, spiegel }) {
@@ -70,8 +85,8 @@ export function poseVon(a) {
 }
 const an = (a, [u, v]) => [a[0] * u + a[1] * v + a[2], a[3] * u + a[4] * v + a[5]];
 // the pose turned by dw and sized by k about the metre point p0, then p0 moved to p1 (two fingers, a button)
-export function poseUm(pose, p0, p1, dw, k) {
-  const s = Math.max(MIN_S, Math.min(MAX_S, pose.s * k)), kk = s / pose.s, c = Math.cos(dw), sn = Math.sin(dw);
+export function poseUm(pose, p0, p1, dw, k, [lo, hi] = [MIN_S, MAX_S]) {
+  const s = Math.max(lo, Math.min(hi, pose.s * k)), kk = s / pose.s, c = Math.cos(dw), sn = Math.sin(dw);
   const dx = pose.tx - p0[0], dy = pose.ty - p0[1];
   return { ...pose, w: pose.w + dw, s, tx: p1[0] + kk * (c * dx - sn * dy), ty: p1[1] + kk * (sn * dx + c * dy) };
 }
@@ -87,7 +102,7 @@ export function trefferVon(pose, boden, raeume, innen) {
 }
 
 const HINWEIS = {
-  ausrichten: 'Lege den Grundriss in der Hauskarte auf Roberts Karte, dann stehen die Möbel genauer.',
+  ausrichten: 'Leg Roberts Karte unter „Ebenen“ auf das Geschoss, dann stehen die Möbel genauer.',
   neu: 'Robert hat die Karte neu gezeichnet – sie muss neu ausgerichtet werden. Tippe „Roberts Karte“ und „Vorschlag suchen“.',
   fehlt: 'Homes hat Roberts Karte dieses Geschosses gerade nicht; die Möbel stehen nach den Regeln.',
   plan: 'Roberts Karte ist da, aber der Hausplan weiß nicht, wo der Grundriss liegt. Sag es dem, der die Box betreut.',
@@ -172,9 +187,15 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   const suchen = feld.querySelector('[data-suchen]'), uebernehmen = feld.querySelector('[data-uebernehmen]'), verwerfen = feld.querySelector('[data-verwerfen]');
   const handKnopf = feld.querySelector('[data-hand]'), handFeld = feld.querySelector('[data-hand-feld]'), festKnopf = feld.querySelector('[data-fest]');
   const spiegelnKnopf = feld.querySelector('[data-spiegeln]'), drehKnoepfe = feld.querySelectorAll('[data-drehen]'), groessenKnoepfe = feld.querySelectorAll('[data-groesser]');
-  // laying the map by hand: {pose, vorher (the pose it started from), bild, px [w, h], boden, mitte (its floor's middle,
-  // pixels), karte (Homes' map), jetzt (the share in the rooms it started with), fest (the scale fixed)}
+  // laying a picture by hand: {art ('karte': Robert's map, 'grundriss': the floor's plan picture), pose, vorher (the
+  // pose it started from), b (the picture), px [w, h], boden, mitte (its floor's middle, pixels), karte (Homes' map),
+  // jetzt (the share in the rooms it started with), fest (the scale fixed), grenzen (its scale's bounds)}
   let hand = null;
+  const reiter = feld.querySelectorAll('[data-tab]'), grundrissEbene = feld.querySelector('[data-grundriss-ebene]');
+  const grundrissDatei = feld.querySelector('[data-grundriss-datei]'), grundrissHoch = feld.querySelector('[data-grundriss-hoch]');
+  const grundrissLegenKnopf = feld.querySelector('[data-grundriss-legen]'), grundrissWeg = feld.querySelector('[data-grundriss-weg]');
+  let einrichten = false, tab = 'moebel', raumGewaehlt = -1; // the mode, its tab, the room chosen in „Räume“ (its index)
+  const raeume = raeumeStarten({ feld, dinge, erzaehle, alsJpeg });
   const geraeteKnopf = feld.querySelector('[data-geraete]'), geraeteFeld = feld.querySelector('[data-geraete-feld]');
   const sucheEl = feld.querySelector('[data-suche]'), listeEl = feld.querySelector('[data-geraete-liste]');
   const masseFeld = feld.querySelector('[data-masse]'), hoeheWert = feld.querySelector('[data-hoehe-wert]'), hoeheKnoepfe = feld.querySelectorAll('[data-hoehe]');
@@ -254,10 +275,17 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     const { px, s, dpr } = mass;
     cx.clearRect(0, 0, leinwand.width, leinwand.height);
     // the layers: Robert's map under the plan (laid by hand: over it, half through), the Wi-Fi over the rooms
-    const unter = hand ? null : dinge.ebenen.karte && roberts();
+    const unter = hand ? hand.art === 'grundriss' && roberts() : dinge.ebenen.karte && roberts();
     if (unter) karteMalen(unter);
-    const pfad = grundMalen(cx, E, { px, s, d: dpr, tok, alpha: unter ? 0.45 : 1, wand: hand ? '--ink' : '--muted' }); // the plan over Robert's map, so both are seen
+    const gb = !hand && (dinge.ebenen.grundriss || (einrichten && tab === 'grundriss')) && grundrissBild();
+    if (gb) karteMalen(gb, 0.6);
+    const pfad = grundMalen(cx, E, { px, s, d: dpr, tok, alpha: unter || gb ? 0.45 : 1, wand: hand ? '--ink' : '--muted' }); // the plan over the layers, so both are seen
     if (hand) return handMalen();
+    if (einrichten && tab === 'raeume' && E.raeume[raumGewaehlt]) { // the room chosen in „Räume“
+      pfad(E.raeume[raumGewaehlt].umriss);
+      cx.fillStyle = tok('--accent-soft'); cx.fill();
+      cx.lineWidth = 3 * dpr; cx.strokeStyle = tok('--accent'); cx.stroke();
+    }
     if (dinge.ebenen.wlan) wlanMalen();
     const ms = liste().sort((a, b) => b.b * b.t - a.b * a.t); // the small ones on top
     for (const m of ms) {
@@ -318,7 +346,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     if (hand.b && hand.b.complete && hand.b.naturalWidth) {
       cx.save();
       cx.globalAlpha = 0.55;
-      cx.imageSmoothingEnabled = false;
+      cx.imageSmoothingEnabled = hand.art === 'grundriss';
       aufBild(poseAffin(hand.pose));
       cx.drawImage(hand.b, 0, 0);
       cx.restore();
@@ -436,9 +464,18 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   }
   // the canvas transform for a picture's pixels (u, v) → metres by a: X = s(a0 u + a1 v + a2) + bx, Y = -s(a3 u + a4 v + a5) + by
   const aufBild = (a) => { const { s, bx, by } = mass; cx.setTransform(s * a[0], -s * a[3], s * a[1], -s * a[4], s * a[2] + bx, -s * a[5] + by); };
-  function karteMalen({ b, a }) {
+  // the floor's plan picture as the layer „Grundriss“, when it is laid
+  function grundrissBild() {
+    const g = (dinge.grundrissBild || {})[E.id];
+    if (!g || !g.px_zu_m) return null;
+    let b = bilder.get(g.bild);
+    if (!b) { b = new Image(); b.onload = zeichnen; b.src = g.bild; bilder.set(g.bild, b); }
+    return b.complete && b.naturalWidth ? { b, a: g.px_zu_m, weich: true } : null;
+  }
+  function karteMalen({ b, a, weich }, alpha = 1) {
     cx.save();
-    cx.imageSmoothingEnabled = false;
+    cx.globalAlpha = alpha;
+    cx.imageSmoothingEnabled = !!weich;
     aufBild(a);
     cx.drawImage(b, 0, 0);
     cx.restore();
@@ -458,20 +495,28 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   }
   function ebenenZeigen() {
     const k = (dinge.robertsKarte || {})[E.id], w = (dinge.wlan || {})[E.id];
-    ebeneKnopf.hidden = !k && !(bearbeiten && dinge.darfStellen); // an admin may lay a map that is not there yet
+    ebeneKnopf.hidden = !k && !(einrichten && dinge.darfStellen); // an admin may lay a map that is not there yet
     ebeneKnopf.setAttribute('aria-pressed', String(dinge.ebenen.karte));
     wlanKnopf.hidden = !dinge.wlanIrgendwo;
     wlanKnopf.setAttribute('aria-pressed', String(dinge.ebenen.wlan));
     legende.hidden = !dinge.ebenen.wlan || !dinge.wlanIrgendwo;
     legende.querySelector('span').textContent = w ? `WLAN, von Robert gemessen am ${datum(w.gemessen)}:` : wlanFehlt(E.id);
     legende.querySelector('ul').hidden = !w;
-    suchen.hidden = !(bearbeiten && dinge.ebenen.karte);
-    uebernehmen.hidden = verwerfen.hidden = !(bearbeiten && dinge.ebenen.karte && (vorschlag || hand));
-    handKnopf.hidden = !(bearbeiten && dinge.ebenen.karte);
-    handKnopf.setAttribute('aria-pressed', String(!!hand));
+    const ebenenTab = einrichten && tab === 'ebenen', gTab = einrichten && tab === 'grundriss', g = (dinge.grundrissBild || {})[E.id];
+    suchen.hidden = !(ebenenTab && dinge.ebenen.karte && (!hand || hand.art === 'karte'));
+    uebernehmen.hidden = verwerfen.hidden = !((ebenenTab && dinge.ebenen.karte && (vorschlag || hand)) || (gTab && hand));
+    handKnopf.hidden = !(ebenenTab && dinge.ebenen.karte);
+    handKnopf.setAttribute('aria-pressed', String(!!hand && hand.art === 'karte'));
+    grundrissLegenKnopf.hidden = !(gTab && g);
+    grundrissLegenKnopf.setAttribute('aria-pressed', String(!!hand && hand.art === 'grundriss'));
+    grundrissWeg.hidden = !(gTab && g) || !!hand;
+    grundrissHoch.firstChild.textContent = g ? 'Neuen Grundriss hochladen' : 'Grundriss hochladen';
+    grundrissEbene.hidden = !(g && g.px_zu_m) || einrichten;
+    grundrissEbene.setAttribute('aria-pressed', String(dinge.ebenen.grundriss));
     handFeld.hidden = !hand;
-    feld.dataset.hand = String(!!hand);
+    feld.dataset.hand = hand ? hand.art : 'false';
     if (hand) {
+      festKnopf.hidden = hand.art === 'grundriss';
       festKnopf.setAttribute('aria-pressed', String(hand.fest));
       festKnopf.textContent = hand.fest ? 'Maßstab fest: 5 cm' : 'Maßstab frei';
       for (const b of groessenKnoepfe) b.hidden = hand.fest;
@@ -529,8 +574,9 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     ebenenZeigen();
   });
   verwerfen.addEventListener('click', () => {
-    if (hand) erzaehle('hand', { an: false, verworfen: true, etage: E.id });
-    vorschlag = null; hand = null; sage('Verworfen: Roberts Karte liegt wie vorher.'); ebenenZeigen();
+    const was = hand && hand.art === 'grundriss' ? 'der Grundriss' : 'Roberts Karte';
+    if (hand) erzaehle('hand', { an: false, verworfen: true, art: hand.art, etage: E.id });
+    vorschlag = null; hand = null; sage(`Verworfen: ${was} liegt wie vorher.`); ebenenZeigen();
   });
   uebernehmen.addEventListener('click', async () => {
     if (hand) return handUebernehmen();
@@ -546,16 +592,20 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
 
   // ---- laying Robert's map by hand ----
   const raeumeFuerKarte = () => E.raeume.filter((r) => r.fuerKarte !== false && r.umriss && r.umriss.length > 2).map((r) => r.umriss);
-  const handTreffer = () => trefferVon(hand.pose, hand.boden, raeumeFuerKarte(), innen);
+  const handTreffer = () => (hand.art === 'karte' ? trefferVon(hand.pose, hand.boden, raeumeFuerKarte(), innen) : null);
   const mitteM = () => an(poseAffin(hand.pose), hand.mitte);
   function handSagen() {
+    if (hand.art === 'grundriss') {
+      sage(`Grundriss: ${(hand.pose.s * 100).toFixed(2).replace('.', ',')} cm je Pixel. Schieb, dreh und skalier ihn, bis seine Wände auf den Wänden liegen, dann „Übernehmen“.`, hand.zieht ? 'laeuft' : '');
+      return null;
+    }
     const t = handTreffer(), vorher = hand.jetzt != null ? ` (vorher ${prozent(hand.jetzt)})` : '';
     sage(`Von Hand: ${prozent(t)} von Roberts Boden liegen in den Räumen${vorher}. Passt es, tippe „Übernehmen“.`, hand.zieht ? 'laeuft' : '');
     return t;
   }
   function handGelegt(wie) { // after a gesture or a button: the readout, one line
     const t = handSagen(), p = hand.pose;
-    erzaehle('hand_gelegt', { wie, grad: +((p.w * 180) / Math.PI).toFixed(1), m_pro_px: +p.s.toFixed(4), x: +p.tx.toFixed(2), y: +p.ty.toFixed(2), gespiegelt: p.spiegel, treffer: +t.toFixed(3), etage: E.id });
+    erzaehle('hand_gelegt', { wie, art: hand.art, grad: +((p.w * 180) / Math.PI).toFixed(1), m_pro_px: +p.s.toFixed(5), x: +p.tx.toFixed(2), y: +p.ty.toFixed(2), gespiegelt: p.spiegel, treffer: t == null ? null : +t.toFixed(3), etage: E.id });
     zeichnen();
   }
   handKnopf.addEventListener('click', async () => {
@@ -582,14 +632,14 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     const b = new Image();
     b.onload = zeichnen;
     b.src = j.karte_bild;
-    hand = { pose, vorher: { ...pose }, b, px: [w, h], boden: j.boden, mitte, karte: j.karte, jetzt: null, fest: Math.abs(pose.s - ROBERT) < 0.0005 };
+    hand = { art: 'karte', pose, vorher: { ...pose }, b, px: [w, h], boden: j.boden, mitte, karte: j.karte, jetzt: null, fest: Math.abs(pose.s - ROBERT) < 0.0005, grenzen: [MIN_S, MAX_S] };
     if (da) hand.jetzt = handTreffer();
     const t = handSagen();
     erzaehle('hand', { an: true, treffer: +t.toFixed(3), vorher: hand.jetzt == null ? null : +hand.jetzt.toFixed(3), proben: j.boden.length / 2, alle: j.boden_alle, etage: E.id });
     ebenenZeigen();
   });
-  for (const b of drehKnoepfe) b.addEventListener('click', () => { if (!hand) return; const c = mitteM(); hand.pose = poseUm(hand.pose, c, c, (+b.dataset.drehen * Math.PI) / 180, 1); handGelegt('knopf'); });
-  for (const b of groessenKnoepfe) b.addEventListener('click', () => { if (!hand || hand.fest) return; const c = mitteM(); hand.pose = poseUm(hand.pose, c, c, 0, 1 + +b.dataset.groesser / 100); handGelegt('knopf'); });
+  for (const b of drehKnoepfe) b.addEventListener('click', () => { if (!hand) return; const c = mitteM(); hand.pose = poseUm(hand.pose, c, c, (+b.dataset.drehen * Math.PI) / 180, 1, hand.grenzen); handGelegt('knopf'); });
+  for (const b of groessenKnoepfe) b.addEventListener('click', () => { if (!hand || hand.fest) return; const c = mitteM(); hand.pose = poseUm(hand.pose, c, c, 0, 1 + +b.dataset.groesser / 100, hand.grenzen); handGelegt('knopf'); });
   spiegelnKnopf.addEventListener('click', () => {
     if (!hand) return;
     const c = mitteM();
@@ -601,7 +651,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   festKnopf.addEventListener('click', () => {
     if (!hand) return;
     hand.fest = !hand.fest;
-    if (hand.fest) { const c = mitteM(); hand.pose = poseUm(hand.pose, c, c, 0, ROBERT / hand.pose.s); }
+    if (hand.fest) { const c = mitteM(); hand.pose = poseUm(hand.pose, c, c, 0, ROBERT / hand.pose.s, hand.grenzen); }
     ebenenZeigen();
     handGelegt('massstab');
   });
@@ -619,6 +669,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     handGelegt('vorschlag');
   }
   async function handUebernehmen() {
+    if (hand.art === 'grundriss') return grundrissUebernehmen();
     const a = poseAffin(hand.pose), t = handTreffer(), [w, h] = hand.px;
     const rk = { sauger: hand.karte.sauger, karte: hand.karte.karte, bild_px: [w, h], m_pro_px: +hand.pose.s.toFixed(5), gespiegelt: hand.pose.spiegel,
       treffer: +t.toFixed(3), hinweis: `von Hand ausgerichtet ${new Date().toISOString().slice(0, 10)}`,
@@ -631,13 +682,95 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     sage(j.satz || 'Übernommen.', ok ? 'fertig' : 'fehler');
     ebenenZeigen();
   }
+  // ---- the tab „Grundriss“: the floor's plan picture, uploaded and laid by hand ----
+  function grundrissLegen() {
+    const g = (dinge.grundrissBild || {})[E.id];
+    if (!g) return;
+    vorschlag = null;
+    const [w, h] = g.px;
+    let pose;
+    if (g.px_zu_m) pose = poseVon(g.px_zu_m);
+    else { // not laid yet: over the whole floor, in its middle
+      const pts = E.raeume.flatMap((r) => r.umriss), xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+      const sz = Math.max((Math.max(...xs) - Math.min(...xs)) / w, (Math.max(...ys) - Math.min(...ys)) / h);
+      pose = { w: 0, s: Math.max(PLAN_S[0], Math.min(PLAN_S[1], sz)), tx: 0, ty: 0, spiegel: false };
+      const m = an(poseAffin(pose), [w / 2, h / 2]);
+      pose.tx = (Math.min(...xs) + Math.max(...xs)) / 2 - m[0]; pose.ty = (Math.min(...ys) + Math.max(...ys)) / 2 - m[1];
+    }
+    const b = new Image();
+    b.onload = zeichnen;
+    b.src = g.bild;
+    hand = { art: 'grundriss', pose, vorher: { ...pose }, b, px: [w, h], boden: [], mitte: [w / 2, h / 2], fest: false, grenzen: PLAN_S };
+    handSagen();
+    erzaehle('hand', { an: true, art: 'grundriss', gelegt: !!g.px_zu_m, etage: E.id });
+    ebenenZeigen();
+  }
+  grundrissLegenKnopf.addEventListener('click', () => {
+    if (hand) { hand = null; sage('Der Grundriss liegt wie vorher.'); erzaehle('hand', { an: false, art: 'grundriss', etage: E.id }); ebenenZeigen(); return; }
+    grundrissLegen();
+  });
+  async function grundrissUebernehmen() {
+    const a = poseAffin(hand.pose), [w, h] = hand.px;
+    const passpunkte = [[0, 0], [w, 0], [0, h]].map((p) => ({ px: p, m: an(a, p).map((x) => +x.toFixed(4)) }));
+    sage('Übernimmt …', 'laeuft');
+    const { ok, j } = await fragen(uebernehmen, 'Übernimmt …', ZEIT, `grundriss/${encodeURIComponent(E.id)}/lage`,
+      { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ passpunkte }) });
+    erzaehle('grundriss_gelegt', { gut: ok, satz: j.satz, m_pro_px: +hand.pose.s.toFixed(5), etage: E.id });
+    if (ok) { hand = null; await dinge.holen(); }
+    sage(j.satz || 'Übernommen.', ok ? 'fertig' : 'fehler');
+    ebenenZeigen();
+  }
+  // a picture made a JPEG of at most kante pixels in the browser (a phone's HEIC too, turned upright); the file as it
+  // is when the browser cannot
+  async function alsJpeg(datei, kante) {
+    if (!window.createImageBitmap) return datei;
+    try {
+      const bm = await createImageBitmap(datei, { imageOrientation: 'from-image' });
+      const k = Math.min(1, kante / Math.max(bm.width, bm.height)), c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bm.width * k)); c.height = Math.max(1, Math.round(bm.height * k));
+      const g = c.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(bm, 0, 0, c.width, c.height);
+      return await new Promise((ok) => c.toBlob((b) => ok(b || datei), 'image/jpeg', 0.88));
+    } catch { return datei; }
+  }
+  grundrissDatei.addEventListener('change', async () => {
+    const datei = grundrissDatei.files[0];
+    grundrissDatei.value = '';
+    if (!datei) return;
+    grundrissHoch.setAttribute('aria-busy', 'true');
+    sage('Lädt den Grundriss hoch …', 'laeuft');
+    const body = await alsJpeg(datei, PLAN_KANTE);
+    const knopf = { disabled: false, setAttribute() {}, removeAttribute() {}, textContent: '' }; // the label shows the step
+    const { ok, j } = await fragen(knopf, '', 60000, `grundriss/${encodeURIComponent(E.id)}`, { method: 'POST', headers: { 'Content-Type': 'image/jpeg' }, body });
+    grundrissHoch.removeAttribute('aria-busy');
+    erzaehle('grundriss', { gut: ok, satz: j.satz, bytes: body.size, etage: E.id });
+    sage(j.satz, ok ? 'fertig' : 'fehler');
+    if (!ok) return;
+    await dinge.holen();
+    grundrissLegen(); // laid at once: it is not used before
+  });
+  grundrissWeg.addEventListener('click', async () => {
+    if (!confirm('Den Grundriss dieses Geschosses löschen?')) return;
+    const { ok, j } = await fragen(grundrissWeg, 'Löscht …', ZEIT, `grundriss/${encodeURIComponent(E.id)}`, { method: 'DELETE' });
+    erzaehle('grundriss', { gut: ok, satz: j.satz, weg: true, etage: E.id });
+    sage(j.satz, ok ? 'fertig' : 'fehler');
+    if (ok) await dinge.holen();
+    ebenenZeigen();
+  });
+  grundrissEbene.addEventListener('click', () => {
+    dinge.ebene('grundriss', !dinge.ebenen.grundriss);
+    erzaehle('ebene', { name: 'grundriss', an: dinge.ebenen.grundriss, etage: E.id });
+    ebenenZeigen();
+  });
+
   // the keys while laying by hand: arrows move, Q and E turn, + and − size; nothing else hears them then
   window.addEventListener('keydown', (e) => {
     if (!hand || !offen || e.target.matches('input, textarea')) return;
     const c = mitteM(), weg = e.shiftKey ? 0.5 : 0.05, schritt = { ArrowLeft: [-weg, 0], ArrowRight: [weg, 0], ArrowUp: [0, weg], ArrowDown: [0, -weg] }[e.key];
     if (schritt) { hand.pose = { ...hand.pose, tx: hand.pose.tx + schritt[0], ty: hand.pose.ty + schritt[1] }; }
-    else if (e.key === 'q' || e.key === 'e') hand.pose = poseUm(hand.pose, c, c, ((e.key === 'q' ? 1 : -1) * (e.shiftKey ? 5 : 0.5) * Math.PI) / 180, 1);
-    else if ((e.key === '+' || e.key === '-') && !hand.fest) hand.pose = poseUm(hand.pose, c, c, 0, e.key === '+' ? 1.005 : 0.995);
+    else if (e.key === 'q' || e.key === 'e') hand.pose = poseUm(hand.pose, c, c, ((e.key === 'q' ? 1 : -1) * (e.shiftKey ? 5 : 0.5) * Math.PI) / 180, 1, hand.grenzen);
+    else if ((e.key === '+' || e.key === '-') && !hand.fest) hand.pose = poseUm(hand.pose, c, c, 0, e.key === '+' ? 1.005 : 0.995, hand.grenzen);
     else return;
     e.preventDefault(); e.stopImmediatePropagation();
     handGelegt('taste');
@@ -694,6 +827,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   }
   // a tap outside the mode: a device switches (or says what it sees), a thing says its name
   async function tippen(sx, sy) {
+    if (einrichten && tab === 'raeume') return raumTippen(mass.m(sx, sy));
     const d = symbolBei(sx, sy), m = !d && getroffen(mass.m(sx, sy)), id = d ? d.id : m && m.mitGeraet;
     if (!id) { gewaehlt = m ? schluessel(m) : null; sage(m ? `${m.name} (${m.raumName})` : 'Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.'); zeichnen(); return; }
     gewaehlt = d ? d.k : schluessel(m);
@@ -752,7 +886,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     if (hand && zug.art === 'karteZwei') {
       if (zeiger.size < 2) return;
       const p1 = mass.m(...mitteSchirm()), a = winkel(), d = abstandZwei();
-      hand.pose = poseUm(hand.pose, zug.p0, p1, a - zug.a0, hand.fest ? 1 : d / Math.max(1, zug.d0));
+      hand.pose = poseUm(hand.pose, zug.p0, p1, a - zug.a0, hand.fest ? 1 : d / Math.max(1, zug.d0), hand.grenzen);
       Object.assign(zug, { p0: p1, a0: a, d0: d, weg: 1 });
       handSagen(); zeichnen();
       return;
@@ -824,8 +958,8 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     if (!mass) return;
     if (hand && (e.shiftKey || e.altKey)) { // shift and the wheel turn the map, alt and the wheel size it (when free)
       const c = mitteM(), d = e.deltaY || e.deltaX;
-      if (e.shiftKey) hand.pose = poseUm(hand.pose, c, c, (-Math.sign(d) * 0.5 * Math.PI) / 180, 1);
-      else if (!hand.fest) hand.pose = poseUm(hand.pose, c, c, 0, d < 0 ? 1.005 : 0.995);
+      if (e.shiftKey) hand.pose = poseUm(hand.pose, c, c, (-Math.sign(d) * 0.5 * Math.PI) / 180, 1, hand.grenzen);
+      else if (!hand.fest) hand.pose = poseUm(hand.pose, c, c, 0, d < 0 ? 1.005 : 0.995, hand.grenzen);
       clearTimeout(leinwand.handUhr);
       handSagen(); zeichnen();
       leinwand.handUhr = setTimeout(() => hand && handGelegt('rad'), 300);
@@ -932,32 +1066,51 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
 
   // ---- open and close, the mode, the floor ----
   function kopfZeigen() {
-    titel.textContent = `${bearbeiten ? 'Möbel stellen' : 'Draufsicht'} · ${E.name}`;
+    titel.textContent = `${einrichten ? 'Einrichten' : 'Draufsicht'} · ${E.name}`;
     const hier = dinge.liste.filter((m) => m.etage === E.id); // a floor the plan furnishes needs no map
-    const g = !bearbeiten || (hier.length && hier.every((m) => m.einrichtung)) ? '' : dinge.kartenGrund[E.id];
+    const g = !einrichten || tab === 'grundriss' || tab === 'raeume' || (hier.length && hier.every((m) => m.einrichtung)) ? '' : dinge.kartenGrund[E.id];
     hinweis.textContent = HINWEIS[g] || '';
     hinweis.hidden = !HINWEIS[g];
     feld.dataset.bearbeiten = String(bearbeiten);
-    bearbeitenKnopf.hidden = bearbeiten || !dinge.darfStellen;
+    feld.dataset.einrichten = String(einrichten);
+    feld.dataset.tab = tab;
+    for (const b of reiter) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
+    bearbeitenKnopf.hidden = einrichten || !dinge.darfStellen;
     ansicht.textContent = offen ? '3D' : '2D';
     ansicht.setAttribute('aria-label', offen ? 'Zurück in die 3D-Ansicht' : 'Draufsicht (2D) mit den Geräten');
   }
-  function modus(an) {
-    bearbeiten = an && dinge.darfStellen;
-    vorschlag = null; hand = null;
+  function modus(an, neuerTab = tab) {
+    einrichten = an && dinge.darfStellen;
+    tab = neuerTab;
+    bearbeiten = einrichten && tab === 'moebel';
+    vorschlag = null; hand = null; raumGewaehlt = -1;
+    if (tab === 'ebenen' && einrichten && !dinge.ebenen.karte && (dinge.robertsKarte || {})[E.id]) dinge.ebene('karte', true); // the tab is about the map
     if (geraeteAn) geraeteOeffnen(false);
-    knopf.setAttribute('aria-pressed', String(bearbeiten));
-    erzaehle('draufsicht', { offen, bearbeiten, etage: E.id });
+    knopf.setAttribute('aria-pressed', String(einrichten));
+    erzaehle('draufsicht', { offen, bearbeiten, einrichten, tab, etage: E.id });
     kopfZeigen();
+    raeume.zeigen(einrichten && tab === 'raeume' ? E : null, -1);
     waehle(null);
+    if (einrichten && tab === 'raeume') sage('Tippe einen Raum an: Name, Bereich in Home Assistant, Fotos, Möbel erkennen.');
+    if (einrichten && tab === 'grundriss') sage((dinge.grundrissBild || {})[E.id] ? 'Der Grundriss dieses Geschosses: „Grundriss ausrichten“ legt ihn auf den Plan.' : 'Noch kein Grundriss für dieses Geschoss – lade ein Foto oder Bild davon hoch.');
     ebenenZeigen();
+  }
+  for (const b of reiter) b.addEventListener('click', () => { if (!speichert && b.dataset.tab !== tab) { erzaehle('reiter', { tab: b.dataset.tab, etage: E.id }); modus(true, b.dataset.tab); } });
+  // a tap in „Räume“: the room under it
+  function raumTippen(p) {
+    const i = E.raeume.findIndex((r) => r.umriss && r.umriss.length > 2 && innen(p, r.umriss));
+    raumGewaehlt = i;
+    raeume.zeigen(E, i);
+    if (i < 0) sage('Da ist kein Raum – tippe in einen.');
+    else sage('');
+    zeichnen();
   }
   function oeffnen(auf, mitBearbeiten = false) {
     if (auf && !offen) { E = ich.e; Object.assign(sicht, { z: 1, tx: 0, ty: 0 }); ganzKnopf.hidden = true; }
     offen = auf;
     feld.hidden = !auf;
     document.body.dataset.ansicht = auf ? '2d' : '3d';
-    if (!auf) { bearbeiten = false; knopf.setAttribute('aria-pressed', 'false'); }
+    if (!auf) { bearbeiten = einrichten = false; raumGewaehlt = -1; raeume.zeigen(null, -1); knopf.setAttribute('aria-pressed', 'false'); }
     knoepfeZeigen(auf ? E.id : ich.e.id); // the floors' buttons: the floor shown; back in 3D, yours
     if (!auf) { erzaehle('draufsicht', { offen: false, bearbeiten: false, etage: ich.e.id }); kopfZeigen(); vorschlag = null; hand = null; if (geraeteAn) geraeteOeffnen(false); return; }
     modus(mitBearbeiten);
@@ -967,7 +1120,8 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     const e = haus.etage(id);
     if (!e || !offen) return;
     E = e;
-    hand = null; vorschlag = null;
+    hand = null; vorschlag = null; raumGewaehlt = -1;
+    raeume.zeigen(einrichten && tab === 'raeume' ? E : null, -1);
     Object.assign(sicht, { z: 1, tx: 0, ty: 0 });
     ganzKnopf.hidden = true;
     lokal = new Map();
@@ -981,7 +1135,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   // „Möbel stellen“ at the top of the 3D view: the top view in the mode; „Fertig“ goes back there
   knopf.addEventListener('click', () => {
     if (speichert) return;
-    if (!offen) { vonDrei = true; oeffnen(true, true); } else modus(!bearbeiten);
+    if (!offen) { vonDrei = true; oeffnen(true, true); } else modus(!einrichten);
   });
   bearbeitenKnopf.addEventListener('click', () => { vonDrei = false; modus(true); });
   fertig.addEventListener('click', () => {
@@ -989,10 +1143,28 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     if (vonDrei) { vonDrei = false; oeffnen(false); } else modus(false);
   });
   window.addEventListener('resize', zeichnen);
+  // a link from Homes („Im Haus einrichten“): ?einrichten=<tab>[&raum=<Homes' area>] opens that tab, on the room's
+  // floor with the room chosen; once, when the server said the person may (a family member gets the walk)
+  const link = new URLSearchParams(location.search), linkTab = link.get('einrichten');
+  let verlinkt = !['grundriss', 'raeume', 'moebel', 'ebenen'].includes(linkTab);
+  function tiefLink() {
+    if (verlinkt || !dinge.darfStellen || dinge.erreichbar !== true) return;
+    verlinkt = true;
+    const raum = link.get('raum');
+    let wo = null;
+    for (const e of haus.etagen) e.raeume.forEach((r, i) => { const hr = dinge.raumVonPlan(e.id, i); if (!wo && raum && hr && hr.id === raum) wo = [e, i]; });
+    vonDrei = false;
+    if (!offen) oeffnen(true, true);
+    if (wo && E !== wo[0]) etage(wo[0].id);
+    modus(true, linkTab);
+    if (wo && linkTab === 'raeume') { raumGewaehlt = wo[1]; raeume.zeigen(E, wo[1]); zeichnen(); }
+    erzaehle('verlinkt', { tab: linkTab, raum, gefunden: !!wo });
+  }
   setInterval(() => { // the button follows what the server says; an open view follows the newest places and states
+    tiefLink();
     knopf.hidden = !dinge.darfStellen;
-    if (offen && bearbeiten && !dinge.darfStellen) modus(false);
-    if (offen) { bearbeitenKnopf.hidden = bearbeiten || !dinge.darfStellen; ebeneKnopf.hidden = !(dinge.robertsKarte || {})[E.id] && !(bearbeiten && dinge.darfStellen); wlanKnopf.hidden = !dinge.wlanIrgendwo; }
+    if (offen && einrichten && !dinge.darfStellen) modus(false);
+    if (offen) { bearbeitenKnopf.hidden = einrichten || !dinge.darfStellen; ebeneKnopf.hidden = !(dinge.robertsKarte || {})[E.id] && !(einrichten && dinge.darfStellen); wlanKnopf.hidden = !dinge.wlanIrgendwo; }
     if (offen && !zug && !speichert && !hand) zeichnen();
   }, 500);
   kopfZeigen();
@@ -1000,6 +1172,16 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   window.rundgangDraufsicht = {
     get offen() { return offen; },
     get bearbeiten() { return bearbeiten; },
+    get einrichten() { return einrichten; },
+    get tab() { return tab; },
+    get raum() { return raumGewaehlt; },
+    // where the middle of a room of the plan (by its name) is on the screen, for a test's tap
+    raumAufSchirm(name) {
+      const r = E.raeume.find((x) => x.name === name);
+      if (!r) return null;
+      const xs = r.umriss.map((p) => p[0]), ys = r.umriss.map((p) => p[1]);
+      return this.aufSchirm([(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]);
+    },
     get etage() { return E.id; },
     get zoom() { return { ...sicht }; },
     get liste() { return liste(); },
@@ -1025,7 +1207,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     get hand() {
       if (!hand) return null;
       const [x, y] = mass.px(mitteM());
-      return { pose: { ...hand.pose }, fest: hand.fest, treffer: handTreffer(), vorher: hand.jetzt, zieht: !!hand.zieht,
+      return { art: hand.art, pose: { ...hand.pose }, fest: hand.fest, treffer: handTreffer(), vorher: hand.jetzt, zieht: !!hand.zieht,
         mitte: { x: mass.rect.left + x / mass.dpr, y: mass.rect.top + y / mass.dpr }, affin: poseAffin(hand.pose) };
     },
     // the canvas' colour where the floor's metre point p is drawn (for a test: Robert's map under the plan or not)
