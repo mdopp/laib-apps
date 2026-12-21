@@ -12,6 +12,7 @@ import { dingeStarten } from './dinge.js';
 import { draufsichtStarten } from './draufsicht.js';
 import { exportStarten } from './export.js';
 import { dachLesen, dachBauen, wandAnDach } from './dach.js';
+import { grundMalen, pfeilMalen } from './plan.js';
 import { treppenLesen, gelaenderBauen, gelaenderIm, stehen, richtung, treppenZeichnen, treppenBeschreiben } from './treppen.js';
 
 const AUGE = 1.65; // eye height above the floor one stands on
@@ -171,6 +172,7 @@ function lesen(plan) {
       const begehbar = r.begehbar !== false && !/^hohlraum/i.test(r.name || '');
       return {
         name: r.name || '', umriss: r.umriss, boden: rb, begehbar, aussen: begehbar && r.aussen === true, farben: r.farben || null,
+        fuerKarte: r.begehbar !== false && r.aussen !== true, // what the map's fit counts, as the server does (ausrichten.go maskeVon)
         // in the open (`aussen`: a terrace, a balcony), or on a floor whose rooms name their ceilings one without: no ceiling
         offen: begehbar && (r.aussen === true || (mitDecken && r.decke_abs_m == null)),
         decke: r.decke_abs_m ?? (eigen ? rb + RAUMHOEHE : oben),
@@ -1308,34 +1310,10 @@ async function los() {
   function karte() {
     const g = haus.grenzen, rand = 10, W = kc.width, H = kc.height;
     const s = Math.min((W - 2 * rand) / (g.x1 - g.x0), (H - 2 * rand) / (g.y1 - g.y0));
-    const px = (x) => rand + (x - g.x0) * s, py = (y) => H - rand - (y - g.y0) * s;
-    const pfad = (poly) => { kx.beginPath(); poly.forEach(([x, y], i) => (i ? kx.lineTo(px(x), py(y)) : kx.moveTo(px(x), py(y)))); kx.closePath(); };
+    const px = ([x, y]) => [rand + (x - g.x0) * s, H - rand - (y - g.y0) * s];
     kx.clearRect(0, 0, W, H);
-    for (const r of ich.e.raeume) {
-      pfad(r.umriss);
-      kx.fillStyle = r === ich.raum ? tok('--accent-soft') : r.begehbar ? tok('--line') : tok('--edge');
-      kx.fill();
-    }
-    for (const t of ich.e.treppen) { pfad(t.umriss); kx.fillStyle = tok('--warn-soft'); kx.fill(); }
-    kx.strokeStyle = tok('--muted'); kx.lineCap = 'butt';
-    for (const w of ich.e.waende) {
-      for (const st of w.stuecke) {
-        if (!st.fest || st.glas) continue;
-        kx.lineWidth = Math.max(1.5, w.d * s);
-        kx.beginPath();
-        kx.moveTo(px(w.a[0] + w.u[0] * st.s0), py(w.a[1] + w.u[1] * st.s0));
-        kx.lineTo(px(w.a[0] + w.u[0] * st.s1), py(w.a[1] + w.u[1] * st.s1));
-        kx.stroke();
-      }
-    }
-    const a = (ich.blick * Math.PI) / 180, x = px(ich.x), y = py(ich.y);
-    kx.fillStyle = tok('--accent');
-    kx.beginPath();
-    kx.moveTo(x + Math.sin(a) * 14, y - Math.cos(a) * 14);
-    kx.lineTo(x + Math.sin(a + 2.5) * 8, y - Math.cos(a + 2.5) * 8);
-    kx.lineTo(x + Math.sin(a - 2.5) * 8, y - Math.cos(a - 2.5) * 8);
-    kx.closePath();
-    kx.fill();
+    grundMalen(kx, ich.e, { px, s, tok, hier: ich.raum });
+    pfeilMalen(kx, px([ich.x, ich.y]), ich.blick, 14, tok);
   }
 
   window.rundgang = {

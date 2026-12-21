@@ -5,8 +5,9 @@ const { defineConfig, devices } = require('@playwright/test');
 
 const port = 18641, homes = 18642;
 // an admin's places (eigen.go), a new file for each run
-const platz = require('path').join(require('os').tmpdir(), `rundgang-e2e-platz-${Date.now()}.json`);
-const roboterkarte = platz.replace('platz-', 'roboterkarte-'); // an admin's „Übernehmen“, never into demo/
+// (kept in the environment: the test workers read the config again and must name the same files)
+const platz = process.env.RUNDGANG_E2E_PLATZ ||= require('path').join(require('os').tmpdir(), `rundgang-e2e-platz-${Date.now()}.json`);
+const roboterkarte = process.env.RUNDGANG_E2E_ROBOTERKARTE ||= platz.replace('platz-', 'roboterkarte-'); // an admin's „Übernehmen“, never into demo/
 module.exports = defineConfig({
   testDir: '.',
   workers: 1,

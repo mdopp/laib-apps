@@ -59,7 +59,34 @@ export function formAusDing(m) {
   if (m.form === 'spot') return m.b > 3 * m.t ? 'leiste' : 'spot';
   if (m.form === 'sensor') return 'sensor';
   if (m.form === 'stehlampe') return (m.hoehe_m || 1.6) < 0.6 ? 'fluter' : 'steh';
-  return { haenge: 'haenge', tv: 'tv', leiste: 'leiste' }[m.form] || 'anzeige';
+  return { haenge: 'haenge', tv: 'tv', leiste: 'leiste', lautsprecher: 'lautsprecher' }[m.form] || 'anzeige';
+}
+
+// geraeteGruppen: the entities that are one physical device (owner 2026-12-21: HA lists the TV as media_player.tv,
+// tv_2, wohnzimmer_tv …): the same HA device (Homes' ha_geraet, its twins across integrations one), failing that the
+// same kind and name in the same room („Soundbar“ and „Soundbar 2“). Each group's first: the one a thing of the plan is
+// (it pulls the others with it), else one with a place, else the shortest id. Returns [[first, …the others]].
+export function geraeteGruppen(ds, istDing = () => false, hatPlatz = () => false) {
+  const vater = new Map(ds.map((d) => [d.id, d.id])), wurzel = (x) => (vater.get(x) === x ? x : wurzel(vater.get(x)));
+  const eins = (a, b) => vater.set(wurzel(a), wurzel(b));
+  // a player's name without its room's name („Wohnzimmer Tv“ in the wohnzimmer is its „TV“): HA names each entry of
+  // one player alike (TV, TV; Soundbar, Soundbar). Lights and switches only by HA's device: two „Spot“ are two spots
+  const name = (d) => {
+    if (d.art !== 'lautsprecher') return '';
+    const raum = norm(d.raum), n = norm(d.name);
+    return raum && n.startsWith(raum) && n.length > raum.length ? n.slice(raum.length) : n;
+  };
+  const nach = new Map();
+  for (const d of ds) {
+    for (const k of [d.ha_geraet ? 'g:' + d.ha_geraet : null, name(d) ? `n:${d.art}|${d.raum}|${name(d)}` : null]) {
+      if (!k) continue;
+      if (nach.has(k)) eins(d.id, nach.get(k)); else nach.set(k, d.id);
+    }
+  }
+  const gruppen = new Map();
+  for (const d of ds) { const w = wurzel(d.id); if (!gruppen.has(w)) gruppen.set(w, []); gruppen.get(w).push(d); }
+  const rang = (d) => (istDing(d) ? 0 : hatPlatz(d) ? 1 : 2);
+  return [...gruppen.values()].map((g) => g.sort((a, b) => rang(a) - rang(b) || a.id.length - b.id.length || a.id.localeCompare(b.id)));
 }
 
 // fensterWahl: which of a room's windows a blind with no place of its own covers (owner 2026-12-20: the
@@ -324,8 +351,14 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
           if (!r) continue;
           const m = vorDieFront({ ...m0, b: m0.breite_m, t: m0.tiefe_m, w: m0.w || 0, ab: m0.ab_m || 0, bereich: hr.id }, hr.moebel);
           // the top view's things: one placed once may be dragged (chairs around a table, two pendants: not)
-          stand.liste.push({ etage: e.id, raum: hr.id, raumName: hr.name || hr.id, name: m.name, art: m.art, form: m.form || null, x: m.x, y: m.y, w: m.w, b: m.b, t: m.t, umriss: m.umriss || null,
-            mitGeraet: m.geraet || null, vonHand: !!m.von_hand, ausKarte: !!m.aus_karte, einrichtung: !!m.einrichtung, ziehbar: namen.get(m.name) === 1 && m.art !== 'unbekannt' });
+          // every thing of the plan may be dragged and sized, one named several times by its count (the server's
+          // schluessel, owner 2026-12-21: „Die Deckenspots kann ich nicht verschieben“); of the recognised ones, one
+          // placed once (chairs around a table: not)
+          const schluessel = m.schluessel || m.name;
+          stand.liste.push({ etage: e.id, raum: hr.id, raumName: hr.name || hr.id, name: m.name, ding: schluessel, k: `${e.id}/${hr.id}/${schluessel}`, art: m.art, form: m.form || null,
+            x: m.x, y: m.y, w: m.w, b: m.b, t: m.t, h: m.hoehe_m, umriss: m.umriss || null,
+            mitGeraet: m.geraet || null, vonHand: !!m.von_hand, ausKarte: !!m.aus_karte, einrichtung: !!m.einrichtung,
+            ziehbar: m.art !== 'unbekannt' && (!!m.einrichtung || namen.get(m.name) === 1) });
           stand.ausKarte += m.aus_karte ? 1 : 0;
           const regel = String(m.regel || '').split(' ')[0];
           regeln[regel] = (regeln[regel] || 0) + 1;
@@ -339,11 +372,21 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       // thing Homes linked it to; the rest fanned out around its room's middle, never on one spot
       const namen = new Map(he.raeume.map((x) => [x.id, x.name]));
       // the plan thing's shape for a device: the einrichtung's own (formAusDing), else by the recognised thing's name
-      const alsDing = (d, m) => (m.einrichtung ? { amPlan: true, form: formAusDing(m), ab: m.ab, aus: m.farbe || null, hoch: m.hoehe_m, breite: m.b, w: m.w || 0, anzeige: m.anzeige || [] }
+      const alsDing = (d, m) => (m.einrichtung ? { amPlan: true, form: formAusDing(m), ab: m.ab, aus: m.farbe || null, hoch: m.hoehe_m, breite: m.b, tiefe: m.t, w: m.w || 0, anzeige: m.anzeige || [] }
         : { ...formVon(m, d), w: m.w || 0, breite: m.b });
       // a reading a sensor of the plan names (its `anzeige`, sensor.*) is said on its tap, not drawn on its own
       const werte = new Set([...dinge.values()].flat().flatMap((t) => t.m.anzeige || []));
-      const stellen = he.geraete.filter((d) => !werte.has(d.id)).map((d) => {
+      // the entities of one physical device are one: its first stands for all (its place, its symbol); the others
+      // switch with it from the list only, and say so
+      const einheiten = geraeteGruppen(he.geraete.filter((d) => !werte.has(d.id)), (d) => dinge.has(d.id), (d) => !!(d.platz || d.plan_px));
+      const mit = new Map(), nebenbei = new Set();
+      for (const [erst, ...andere] of einheiten) {
+        if (!andere.length) continue;
+        mit.set(erst.id, andere.map((d) => d.id));
+        for (const d of andere) nebenbei.add(d.id);
+      }
+      if (mit.size) erzaehle('geraete_gruppen', { etage: e.id, gruppen: [...mit].map(([id, ids]) => ({ id, mit: ids })) });
+      const stellen = he.geraete.filter((d) => !werte.has(d.id) && !nebenbei.has(d.id)).map((d) => {
         const teile = dinge.get(d.id) || [], ding = teile[0], r = ding ? ding.r : zuRaum.get(d.raum);
         let p = ding && ding.m.einrichtung ? [ding.m.x, ding.m.y] : d.platz ? [d.platz.x, d.platz.y] : d.plan_px && rahmen ? rahmen(d.plan_px) : null;
         const eigene = !p && !ding && zusatz.get(d.id); // the plan draws its lights itself (a stair's step lights): they are it
@@ -399,7 +442,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
         const g = stand.geraete.get(d.id).d; // a blind sits on its wall
         stand.geraeteListe.push({ etage: e.id, raum: d.raum, raumName: namen.get(d.raum) || (r && r.name) || d.raum, id: d.id, name: d.name,
           art: d.art, form: d.form || null, moebel: d.moebel || null, x: g.x, y: g.y, ohnePlatz, vonHand: !!d.platz && !(teile[0] && teile[0].m.einrichtung),
-          amDing: !!(teile[0] && teile[0].m.einrichtung) || d.form === 'zusatz', fenster: !!d.fenster });
+          amDing: !!(teile[0] && teile[0].m.einrichtung) || d.form === 'zusatz', fenster: !!d.fenster, mit: mit.get(d.id) || [] });
       }
     }
     wlanZeigen();
@@ -590,7 +633,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       }
     }
     g.position.set(d.x, boden + (['spot', 'haenge', 'leiste'].includes(d.form) ? 0 : BODENLUFT), -d.y);
-    if (d.form === 'tv' || d.form === 'leiste') g.rotation.y = d.w;
+    if (d.form === 'tv' || d.form === 'leiste' || d.form === 'lautsprecher') g.rotation.y = d.w;
     const teil = (geo, farbe, y) => { const m = new THREE.Mesh(geo, material(farbe, d.geschaetzt)); m.position.y = y; g.add(m); return m; };
     const v = { g, d };
     const glimmen = (y, gross) => {
@@ -680,6 +723,14 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       }
       teil(new THREE.BoxGeometry(Math.min(d.breite || 1.2, 2.2), 0.7, 0.05), ton.dunkel, h);
       v.kugel = teil(new THREE.BoxGeometry(Math.min(d.breite || 1.2, 2.2) - 0.06, 0.64, 0.052), ton.aus, h);
+    } else if (d.form === 'lautsprecher') { // a small speaker of the plan (a stereo pair, owner 2026-12-21): its box, a cone, a ring lit while it plays
+      const B = Math.min(d.breite || 0.18, 0.5), T = Math.min(d.tiefe || 0.2, 0.5), Hh = Math.min(d.hoch || 0.3, 1.2), ab = d.ab || 0;
+      teil(new THREE.BoxGeometry(B, Hh, T), ton.dunkel, ab + Hh / 2);
+      const kone = teil(new THREE.CylinderGeometry(B * 0.32, B * 0.32, 0.012, 20), ton.moebel, ab + Hh * 0.4);
+      kone.rotation.x = Math.PI / 2; kone.position.z = T / 2 + 0.004;
+      v.kugel = teil(new THREE.TorusGeometry(B * 0.36, 0.008, 6, 24), ton.aus, ab + Hh * 0.4);
+      v.kugel.position.z = T / 2 + 0.008;
+      h = ab + Hh;
     } else if (d.form === 'zusatz') { // its lights are the plan's own (lichter): nothing more to draw
       h = 1;
     } else if (d.art === 'licht') {
@@ -906,6 +957,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     get liste() { return stand.liste; },
     // the devices as placed ({etage, raum, raumName, id, name, art, x, y, ohnePlatz, vonHand}), for the top view's list
     get geraeteListe() { return stand.geraeteListe; },
+    // how many things of the walk are device id (a stereo pair: 2), each lit and a tap
+    teileVon(id) { const v = stand.geraete.get(id); return v ? 1 + (v.mehr || []).length : 0; },
     get darfStellen() { return stand.darfStellen; },
     get kartenGrund() { return stand.kartenGrund; },
     get robertsKarte() { return stand.robertsKarte; },

@@ -407,3 +407,17 @@ Und drinnen enden die Wände an der Schräge, und ein Fenster über der Dachflä
 Wenn eine Tür aus Glas ist (eine Schiebetür, „Glas“ im Hinweis) oder ein Fenster oder eine Tür im Plan seine Jalousie nennt (`jalousie`: die Entität),
 Dann hängt die Jalousie dort, vor jeder anderen Wahl, eine Jalousie auch über mehreren Öffnungen (die Glasfront und die Terrassentür),
 Und eine geschlossene Jalousie vor einer Tür hält niemanden auf: man geht hindurch.
+
+### A-67 Roberts Karte von Hand ausrichten
+Wenn ein Admin in „Möbel stellen“ mit „Roberts Karte“ auf „Karte ausrichten“ tippt,
+Dann liegt Roberts Karte halb durchsichtig über dem Plan, so wie sie jetzt liegt, und darunter steht, wie viel von Roberts Boden in den Räumen liegt, jetzt und vorher,
+Und ein Finger zieht sie, zwei Finger drehen sie (mit „Maßstab frei“ auch größer oder kleiner, sonst fest bei Roberts 5 cm je Pixel), „↺ 1°“, „↻ 1°“ und „Spiegeln“ drehen und wenden sie, am Computer auch Maus, Pfeiltasten, Q und E,
+Und „Vorschlag suchen“ sucht nur in der Nähe der Lage von Hand weiter und legt sie dorthin,
+Und „Übernehmen“ behält die Lage wie einen Vorschlag; geht das Speichern schief, steht der Grund in einem deutschen Satz da und die Lage bleibt; „Verwerfen“ lässt alles wie vorher.
+
+### A-68 Alles im Plan lässt sich stellen und in der Größe ändern, ein Gerät ist ein Zeichen
+Wenn ein Admin in „Möbel stellen“ einen von mehreren gleich benannten Deckenspots zieht,
+Dann bewegt sich nur dieser und bleibt dort (gespeichert unter seinem Namen und seiner Nummer),
+Und ein gewählter Schrank hat eckige Griffe für Breite und Tiefe und „− 5 cm“, „+ 5 cm“ für die Höhe, gespeichert wie sein Platz; geht das schief, sagt ein Satz warum,
+Und zwei Lautsprecher, die ein Gerät sind, lassen sich einzeln stellen und sind beide das Gerät,
+Und ein Gerät, das HA mehrfach führt (der Fernseher als tv, tv_2, wohnzimmer_tv), ist in der Draufsicht ein einziges Zeichen.

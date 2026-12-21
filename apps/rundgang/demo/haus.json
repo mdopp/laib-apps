@@ -128,7 +128,9 @@
           {"name": "Spiegelleuchte", "form": "spot", "x": 0.3, "y": 5.7, "w": -1.5708, "breite_m": 0.6, "tiefe_m": 0.05, "hoehe_m": 0.02, "ab_m": 2.05, "geraet": "switch.spiegelleuchte"},
           {"name": "Bewegungsmelder", "form": "sensor", "x": 2.9, "y": 4.15, "w": 3.1416, "breite_m": 0.07, "tiefe_m": 0.035, "hoehe_m": 0.07, "ab_m": 2.1, "geraet": "binary_sensor.bad_bewegung", "anzeige": ["sensor.bad_temperatur"]},
           {"name": "Waschbecken", "form": "waschbecken", "x": 0.47, "y": 5.7, "w": -1.5708, "breite_m": 0.6, "tiefe_m": 0.45, "hoehe_m": 0.15, "ab_m": 0.85},
-          {"name": "Toilette", "form": "toilette", "x": 2.3, "y": 4.36, "w": 0, "breite_m": 0.38, "tiefe_m": 0.56, "hoehe_m": 0.8}
+          {"name": "Toilette", "form": "toilette", "x": 2.3, "y": 4.36, "w": 0, "breite_m": 0.38, "tiefe_m": 0.56, "hoehe_m": 0.8},
+          {"name": "Lautsprecher links", "form": "lautsprecher", "x": 0.75, "y": 4.2, "w": 0, "breite_m": 0.18, "tiefe_m": 0.2, "hoehe_m": 0.32, "geraet": "media_player.bad_paar"},
+          {"name": "Lautsprecher rechts", "form": "lautsprecher", "x": 1.55, "y": 4.2, "w": 0, "breite_m": 0.18, "tiefe_m": 0.2, "hoehe_m": 0.32, "geraet": "media_player.bad_paar"}
         ], "einrichtung_quelle": "ausgedacht, für die Tests"},
         {"name": "flur oben", "umriss": [[3.05, 4.05], [6.0, 4.05], [6.0, 4.6], [4.1, 4.6], [4.1, 7.0], [3.05, 7.0]], "decke_abs_m": 4.9, "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}},
         {"name": "balkon", "umriss": [[3.1, 7.2], [4.0, 7.2], [4.0, 8.4], [3.1, 8.4]], "aussen": true},

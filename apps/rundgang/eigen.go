@@ -29,7 +29,19 @@ type eigenPlatz struct {
 	W      float64 `json:"w"`
 	B      float64 `json:"b,omitempty"`
 	T      float64 `json:"t,omitempty"`
+	H      float64 `json:"h,omitempty"` // its height, when he changed it (owner 2026-12-21: „Der Schrank … sollte von mir in der Größe veränderbar sein“)
 	Umriss []pt    `json:"umriss,omitempty"`
+}
+
+// masse: a thing's width, depth and height with an admin's over them (each only where he gave one)
+func (e eigenPlatz) masse(b, t, h float64) (float64, float64, float64) {
+	if e.B > 0 && e.T > 0 {
+		b, t = e.B, e.T
+	}
+	if e.H > 0 {
+		h = e.H
+	}
+	return b, t, h
 }
 
 // eigene is platz.json: {"<floor>/<room>": {"<thing's name>": eigenPlatz}}
@@ -81,7 +93,7 @@ func (e *eigene) setzen(ort, ding string, p *eigenPlatz) error {
 		if alle[ort] == nil {
 			alle[ort] = map[string]eigenPlatz{}
 		}
-		q := eigenPlatz{X: rund(p.X), Y: rund(p.Y), W: rund(p.W), B: rund(p.B), T: rund(p.T)}
+		q := eigenPlatz{X: rund(p.X), Y: rund(p.Y), W: rund(p.W), B: rund(p.B), T: rund(p.T), H: rund(p.H)}
 		for _, u := range p.Umriss {
 			q.Umriss = append(q.Umriss, pt{rund(u[0]), rund(u[1])})
 		}
@@ -119,13 +131,13 @@ func (e *eigene) platzSetzen(w http.ResponseWriter, r *http.Request) {
 	}
 	var q struct {
 		Etage, Raum, Ding string
-		X, Y, W, B, T     float64
+		X, Y, W, B, T, H  float64
 		Umriss            []pt
 		Zuruecksetzen     bool
 	}
 	ok := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<10)).Decode(&q) == nil
 	gut := func(s string) bool { return s != "" && len(s) <= 120 && !strings.Contains(s, "\n") } // a room may be „heizung/pv“
-	form := q.B >= 0 && q.B < 8 && q.T >= 0 && q.T < 8 && (len(q.Umriss) == 0 || len(q.Umriss) >= 3 && len(q.Umriss) <= 16)
+	form := q.B >= 0 && q.B < 8 && q.T >= 0 && q.T < 8 && q.H >= 0 && q.H < 6 && (len(q.Umriss) == 0 || len(q.Umriss) >= 3 && len(q.Umriss) <= 16)
 	for _, u := range q.Umriss {
 		form = form && math.Abs(u[0]-q.X) < 8 && math.Abs(u[1]-q.Y) < 8
 	}
@@ -136,7 +148,7 @@ func (e *eigene) platzSetzen(w http.ResponseWriter, r *http.Request) {
 	var p *eigenPlatz
 	satz := "Zurückgesetzt"
 	if !q.Zuruecksetzen {
-		p, satz = &eigenPlatz{X: q.X, Y: q.Y, W: q.W, B: q.B, T: q.T, Umriss: q.Umriss}, "Gespeichert"
+		p, satz = &eigenPlatz{X: q.X, Y: q.Y, W: q.W, B: q.B, T: q.T, H: q.H, Umriss: q.Umriss}, "Gespeichert"
 	}
 	err := e.setzen(q.Etage+"/"+q.Raum, q.Ding, p)
 	switch {
