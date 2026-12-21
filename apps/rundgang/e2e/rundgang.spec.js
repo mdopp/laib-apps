@@ -1637,7 +1637,9 @@ test('ablauf:A-68 every thing of the plan moves (a spot of four), a cupboard is 
   // the stereo pair: two pieces, one device; each moved on its own
   const l0 = await wo('Lautsprecher links'), r0 = await wo('Lautsprecher rechts');
   expect(l0.m.ziehbar && r0.m.ziehbar).toBe(true);
+  expect(await page.evaluate(([x, y]) => window.rundgangDraufsicht.treffer(x, y), [r0.mitte.x, r0.mitte.y])).toBe('1_og/bad/Lautsprecher rechts');
   await page.mouse.click(r0.mitte.x, r0.mitte.y);
+  await expect.poll(() => page.evaluate(() => window.rundgangDraufsicht.gewaehlt)).toBe('1_og/bad/Lautsprecher rechts');
   await page.mouse.move(r0.mitte.x, r0.mitte.y);
   await page.mouse.down();
   await page.mouse.move(r0.mitte.x + 0.3 * r0.mPx, r0.mitte.y, { steps: 5 });
