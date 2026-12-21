@@ -6,7 +6,7 @@ only for the outline, commands/json/map/__init__.py GetMinorMap type "ol"), and 
 answer back, so this asks the robot itself, as a client of Bumper's MQTT inside Bumper's pod:
 
 1. it learns the robot from what it says (iot/atr/…) or from what Home Assistant asks it (iot/p2p/…/q/…);
-2. after a clean (the robot's reportStats or onStats), and once at the start while nothing is stored, it asks
+2. after a clean (the end as Messer._atr reads it), and once at the start while nothing is stored, it asks
    getCachedMapInfo for the map in use, then getMapInfo {mid, type: "st"}; the robot sends the pieces as
    onMapInfo (ecovacs-deebot.js ecovacsMessageDispatcher.js _msgMapInfo: the get answers only „ok“);
 3. it decodes them (karte.py) and keeps the levels in /data/wlan.json, the last one only.
@@ -27,9 +27,9 @@ import karte
 import mqtt
 
 ICH = ("bumperwlan", "ecouser", "wlan")          # did, class, resource: a client of Bumper, as Home Assistant is
-NACH_REINIGUNG = 90                               # s after reportStats: the robot is back on its dock
+NACH_REINIGUNG = 90                               # s after the end of a clean: the robot is back on its dock
 WARTEN = 120                                      # s for an answer, then the attempt counts as failed
-ENDE_DER_REINIGUNG = ("reportStats", "onStats")
+SAUGT = ("clean", "pause")                        # onCleanInfo_V2's states of a clean, paused or not
 
 
 def log(ereignis: str, **kv) -> None:
@@ -61,6 +61,7 @@ class Messer:
         self.faellig: float | None = None
         self.warte: tuple[str, str, float] | None = None   # (what, request id, until)
         self.mid = ""
+        self.saugt, self.ende, self.lauf = None, None, {}      # cleaning (None: never said); (what ended it, when); stats
         self.stuecke: karte.Stuecke | None = None
         if self.roboter and not (ordner / "wlan.json").exists():
             self.faellig = uhr() + 30
@@ -80,17 +81,30 @@ class Messer:
         t = thema.split("/")
         if len(t) >= 7 and t[:2] == ["iot", "atr"]:
             self._kennen(t[3:6])
-            if t[2] in ENDE_DER_REINIGUNG:
-                self.faellig = self.uhr() + NACH_REINIGUNG
-                log("reinigung-zu-ende", nachricht=t[2])
-            if t[2] == "onMapInfo":
-                return self._stueck(*daten_von(last))
-            return []
+            return self._atr(t[2], *daten_von(last))
         if len(t) >= 12 and t[:2] == ["iot", "p2p"]:
             if t[9] == "q" and t[4] == "ecouser" and t[7] != "ecouser" and t[3] != ICH[0]:
                 self._kennen(t[6:9])                      # Home Assistant asks the robot
             elif t[9] == "p" and t[6:9] == list(ICH):
                 return self._antwort(t[2], t[10], last)
+        return []
+
+    def _atr(self, cmd: str, daten: dict, code) -> list[tuple[str, bytes]]:
+        """The end of a clean, as the T9 (firmware 1.4.9) says it: onCleanInfo_V2 leaves SAUGT (goCharging, trigger
+        workComplete); its onStats come every minute WHILE it cleans. reportStats, where a robot sends it, ends one too;
+        a robot that never says a state ends one with its last onStats. takt() waits NACH_REINIGUNG; SAUGT undoes it."""
+        if cmd == "onMapInfo":
+            return self._stueck(daten, code)
+        if cmd == "onCleanInfo_V2":
+            saugt, self.saugt = self.saugt, daten.get("state") in SAUGT
+            if self.saugt or saugt:
+                self.ende = None if self.saugt else (f"onCleanInfo_V2 zustand={daten.get('state')}", self.uhr())
+        elif cmd == "onStats":
+            self.lauf = {"flaeche": daten.get("area"), "dauer": daten.get("time")}
+            if self.saugt is None:
+                self.ende = (cmd, self.uhr())
+        elif cmd == "reportStats":
+            self.saugt, self.ende = False, (cmd, self.uhr())
         return []
 
     def _kennen(self, wer: list[str]) -> None:
@@ -154,6 +168,9 @@ class Messer:
         if self.warte and jetzt > self.warte[2]:
             log("keine-antwort", schritt=self.warte[0])
             self.warte, self.stuecke = None, None
+        if self.ende and jetzt >= self.ende[1] + NACH_REINIGUNG:
+            log("reinigung-zu-ende", nachricht=self.ende[0], **self.lauf)
+            self.ende, self.lauf, self.faellig = None, {}, jetzt
         if self.roboter and self.faellig and jetzt >= self.faellig and not self.warte:
             self.faellig = None
             log("frage", befehl="getCachedMapInfo")

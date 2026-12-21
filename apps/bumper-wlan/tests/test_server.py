@@ -5,6 +5,7 @@ import json
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 from http.server import ThreadingHTTPServer
@@ -131,3 +132,95 @@ class Tuer(unittest.TestCase):
         self.assertEqual(self.holen("/wlan", "geheim"), (404, b'{"grund":"noch nicht gemessen"}'))
         (self.ordner / "wlan.json").write_text('{"mid":"8"}')
         self.assertEqual(self.holen("/wlan", "geheim"), (200, b'{"mid":"8"}'))
+
+
+def sauber(zustand, ausloeser="none"):
+    """onCleanInfo_V2 as the T9 sends it, the state fields only (no map, no coordinates)"""
+    inhalt = {"cid": "111", "motionState": "working", "content": {"type": "auto"}} if zustand == "clean" else {}
+    return "onCleanInfo_V2", {"state": zustand, "trigger": ausloeser, "cleanState": inhalt}
+
+
+def stats(flaeche, dauer):
+    return "onStats", {"type": "auto", "area": flaeche, "time": dauer, "cid": "111", "start": "1800000000"}
+
+
+def saugen(von, minuten, abstand=(41, 58, 33, 61)):
+    """onStats while it cleans, as the T9 sends them: every 30 to 61 s, the area and time growing (made-up numbers)"""
+    t, n, folge = von, 0, []
+    while t < von + minuten * 60:
+        folge.append((t, *stats(n // 2, t - von)))
+        t, n = t + abstand[n % len(abstand)], n + 1
+    return folge
+
+
+class Reinigungsende(unittest.TestCase):
+    """Recorded topic sequences of the T9 (firmware 1.4.9, Bumper), their values made up: when the clean ends."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.ordner, self.uhr = Path(d.name), Uhr()
+        (self.ordner / "wlan.json").write_text('{"mid":"1"}')     # a map is stored: only a clean makes it ask
+        self.m = server.Messer(self.ordner, self.uhr)
+        self.m.nachricht(ATR.format("onBattery"), b"{}")
+        self.start, self.ende, self.fragen = self.uhr.t, [], []
+        echt = server.log
+        def log(ereignis, **kv):
+            if ereignis == "reinigung-zu-ende":
+                self.ende.append((self.uhr.t - self.start, kv))
+            echt(ereignis, **kv)
+        patch = unittest.mock.patch.object(server, "log", log)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def spiel(self, folge, danach=600):
+        """each message at its second, takt() every second, as schleife() runs; what it asked, with the second"""
+        folge = sorted(folge, key=lambda x: x[0])
+        for s in range(0, folge[-1][0] + danach):
+            self.uhr.t = self.start + s
+            for _, cmd, daten in (x for x in folge if x[0] == s):
+                self.m.nachricht(ATR.format(cmd), json.dumps({"body": {"data": daten}}).encode())
+            for thema, _ in self.m.takt():
+                self.fragen.append((s, thema.split("/")[2], thema.split("/")[10]))
+
+    def test_a_whole_clean_ends_once_when_the_robot_heads_home(self):  # Ablauf A-77
+        folge = [(0, *sauber("idle", "button")), (5, *sauber("clean", "button")),
+                 (39, *sauber("idle")), (39, *sauber("clean")),          # the T9 says idle once right after the start
+                 *saugen(45, 35),
+                 (2200, *sauber("goCharging", "workComplete")), (2320, *sauber("idle", "workComplete"))]
+        self.assertGreater(sum(1 for x in folge if x[1] == "onStats"), 40)
+        self.spiel(folge, danach=60)                                     # within WARTEN of the question
+        self.assertEqual([s for s, _ in self.ende], [2290], "once, 90 s after it heads home, not at an onStats")
+        self.assertEqual(self.ende[0][1]["nachricht"], "onCleanInfo_V2 zustand=goCharging")
+        self.assertEqual(self.ende[0][1]["dauer"], max(x[2]["time"] for x in folge if x[1] == "onStats"))
+        self.assertEqual([(s, cmd) for s, cmd, _ in self.fragen], [(2290, "getCachedMapInfo")])
+        raus = self.m.nachricht(*antwort("getCachedMapInfo", self.fragen[0][2], {"info": [{"mid": "8", "using": 1}]}))
+        self.assertEqual(json.loads(raus[0][1])["body"]["data"], {"mid": "8", "type": "st"}, "the map in use is asked")
+
+    def test_the_robots_final_report_ends_the_clean(self):  # Ablauf A-77
+        self.spiel([(0, *sauber("clean")), *saugen(10, 10), (700, "reportStats", {"type": "auto", "area": 9}),
+                    (730, *sauber("goCharging", "workComplete")), (850, *sauber("idle", "workComplete")),
+                    (900, *stats(9, 600))])                              # a late onStats starts no second end
+        self.assertEqual([(s, kv["nachricht"]) for s, kv in self.ende], [(790, "reportStats")])
+        self.assertEqual(len(self.fragen), 1)
+
+    def test_a_pause_is_no_end(self):  # Ablauf A-77
+        self.spiel([(0, *sauber("clean")), *saugen(10, 10), (620, *sauber("pause", "app")),
+                    (1500, *sauber("clean", "app")), *saugen(1510, 10),
+                    (2200, *sauber("goCharging", "workComplete"))])
+        self.assertEqual([s for s, _ in self.ende], [2290], "the quarter hour paused ends nothing")
+        self.assertEqual(len(self.fragen), 1)
+
+    def test_sent_home_halfway_ends_the_clean(self):  # Ablauf A-77
+        self.spiel([(0, *sauber("clean")), *saugen(10, 8), (500, *sauber("goCharging", "app")),
+                    (600, "onChargeState", {"isCharging": 1, "mode": "slot"}), (601, *sauber("idle", "app"))])
+        self.assertEqual([(s, kv["nachricht"]) for s, kv in self.ende], [(590, "onCleanInfo_V2 zustand=goCharging")])
+        self.assertEqual(len(self.fragen), 1)
+
+    def test_a_robot_that_never_says_its_state_ends_after_its_last_stats(self):  # Ablauf A-77
+        folge = saugen(0, 20)
+        self.spiel(folge)
+        self.assertEqual([(s, kv["nachricht"]) for s, kv in self.ende], [(folge[-1][0] + 90, "onStats")])
+        self.assertEqual(len(self.fragen), 1)
+        self.uhr.t += 3600
+        self.assertEqual(self.m.takt(), [], "nothing more after the one end")
