@@ -18,12 +18,16 @@ const ALT = { grundriss_px: [800, 800], karte: { typ: 'image/svg+xml', stand: '2
 // Robert's Wi-Fi measured on that map (bumper-wlan, relayed by Homes in sauger.json): rectangles in its viewBox, good on
 // the left, weak on the right
 const WLAN = { karte: 'EG', gemessen: '2026-12-19T11:23:02Z', stufen: { gut: [[0, 0, 80, 150]], mittel: [[80, 0, 50, 150]], schwach: [[130, 0, 30, 150]] } };
+// and the day before on his upstairs map, 31415926, a number without a name (bumper-wlan keeps one per map, Homes relays
+// every map's as wlan_karten): weak on the left, good on the right; the Rundgang kept its picture then (playwright.config.js)
+const WLAN_OBEN = { karte: '31415926', gemessen: '2026-12-18T10:00:00Z', stufen: { gut: [[100, 0, 60, 150]], mittel: [], schwach: [[0, 0, 100, 150]] } };
 
-// the robots as Homes relays them from HA (sauger.json): Robert on that map, its Wi-Fi; a second robot upstairs whose
+// the robots as Homes relays them from HA (sauger.json): Robert on that map, its Wi-Fi, and his upstairs map, which no
+// name puts on a floor (for „Neue Karte von Robert – welche Etage?“); a second robot upstairs whose
 // one map no name or area puts on a floor (for „Einrichten › Ebenen“); each serves the same picture as its active map
 const SAUGER = { sauger: [
-  { id: 'vacuum.robert', name: 'Robert', etage: 'erdgeschoss', karte: 'EG', karten: ['EG'], bild: { typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z' }, wlan: WLAN },
-  { id: 'vacuum.oben', name: 'Flitzer', etage: '', karte: 'Wohnung', karten: ['Wohnung'], bild: { typ: 'image/svg+xml', stand: '2026-12-20T09:00:00Z' }, wlan: null },
+  { id: 'vacuum.robert', name: 'Robert', etage: 'erdgeschoss', karte: 'EG', karten: ['EG', '31415926'], bild: { typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z' }, wlan: WLAN, wlan_karten: [WLAN, WLAN_OBEN] },
+  { id: 'vacuum.oben', name: 'Flitzer', etage: '', karte: 'Wohnung', karten: ['Wohnung'], bild: { typ: 'image/svg+xml', stand: '2026-12-20T09:00:00Z' }, wlan: null, wlan_karten: [] },
 ] };
 
 const port = Number(process.env.PORT || 18642), token = process.env.TOKEN || 'e2e-homes';

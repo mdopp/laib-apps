@@ -99,4 +99,9 @@
 #   map, at most 20; GET /wlan the newest as before and every map's beside it; the one wlan.json of before moved once at
 #   start, logged) (the coordinator, 2026-12-21: Robert cleaned the 1 OG and then the EG, and the 1 OG's measurement was
 #   gone; a fix of a bug, need + 1)
-10751 apps
+# 10,785: the Rundgang shows each floor its own map's Wi-Fi, about 33 lines (kartenablage.go: wlan_karten from Homes'
+#   relay, a Homes of before's wlan alone, matched by the map's id or name; wlan.go: the laid map's among them;
+#   etagenWort: „1.OG“ ≈ „OG“ ≈ „1. Stock“ ≈ „Obergeschoss“); „Neue Karte von Robert – welche Etage?“ in „Ebenen“ is page
+#   script, not counted (the coordinator, 2026-12-21: Robert's new upstairs map lay on no floor and the 1 OG's Wi-Fi was
+#   gone; a fix of a bug, need + 1)
+10785 apps

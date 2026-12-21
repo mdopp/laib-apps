@@ -3,7 +3,7 @@ package main
 // Robert's maps, kept by the Rundgang (owner 2026-12-21: „is as much as possible moved out of Homes, not just the
 // UI?“ — the house model moves from Homes to the Rundgang, Homes ADR 0008). Homes keeps the Home Assistant
 // connection and relays what HA says now (GET /intern/rundgang/sauger.json: each robot, its floor, its active map
-// and every map it reports, when HA drew its picture, its last Wi-Fi measurement; /sauger/<id>/bild the picture);
+// and every map it reports, when HA drew its picture, its Wi-Fi measured per map; /sauger/<id>/bild the picture);
 // the Rundgang keeps the rest, in its own folder beside the plan (RUNDGANG_BILDER):
 //
 //   - karten/<vacuum>/<hex of the map's name>.svg|png and karten.json {vacuum: {map: {typ, stand, w, h}}}: every
@@ -63,7 +63,21 @@ type saugerHA struct {
 		Typ   string    `json:"typ"`
 		Stand time.Time `json:"stand"`
 	} `json:"bild"`
-	WLAN map[string]any `json:"wlan"`
+	WLAN       map[string]any   `json:"wlan"`        // the newest measurement
+	WLANKarten []map[string]any `json:"wlan_karten"` // every map's (homes#538); nil from a Homes of before: wlan alone
+}
+
+// messungen are s's Wi-Fi measurements, one per map
+func (s saugerHA) messungen() []map[string]any {
+	if s.WLANKarten == nil && s.WLAN != nil {
+		return []map[string]any{s.WLAN}
+	}
+	return s.WLANKarten
+}
+
+// wlanVon says measurement w is of map k: by the map's id as HA names it (karte) or the robot's name of it
+func wlanVon(w map[string]any, k string) bool {
+	return k != "" && (w["karte"] == k || w["name"] == k)
 }
 
 // gemeldet are the maps the robot reports: its list, else its active one
@@ -450,9 +464,17 @@ func (a *kartenAblage) namensEtage(k string) string {
 	return ""
 }
 
+// etagenWort is a floor's name in one spelling: „1.OG“, „1. OG“, „1_og“, „OG“, „Obergeschoss“, „1. Obergeschoss“,
+// „Erstes OG“, „1. Stock“ all „1og“ (the first upper floor; 2026-12-21: a robot's „1.OG“ and HA's floor „Obergeschoss“
+// did not meet); „EG“ ≈ Erdgeschoss
 func etagenWort(s string) string {
 	s = strings.NewReplacer(".", "", " ", "", "_", "", "-", "").Replace(strings.ToLower(s))
-	return strings.NewReplacer("erdgeschoss", "eg", "obergeschoss", "og", "untergeschoss", "ug", "dachgeschoss", "dg", "kellergeschoss", "kg", "keller", "kg").Replace(s)
+	s = strings.NewReplacer("erdgeschoss", "eg", "obergeschoss", "og", "untergeschoss", "ug", "dachgeschoss", "dg", "kellergeschoss", "kg", "keller", "kg",
+		"erstes", "1", "erster", "1", "zweites", "2", "zweiter", "2", "stockwerk", "og", "stock", "og", "etage", "og").Replace(s)
+	if s == "og" {
+		return "1og"
+	}
+	return s
 }
 
 // ---- what the plan uses ----
@@ -475,22 +497,24 @@ func (a *kartenAblage) auf(etage string) []etagenKarte {
 	return out
 }
 
-// wlanVon is Robert's last Wi-Fi measurement from sauger.json whose map is one of the floor's maps hbs; nil for none
-func (a *kartenAblage) wlanVon(hbs []etagenKarte) map[string]any {
+// wlanAuf are Robert's Wi-Fi measurements from sauger.json whose map is one of the floor's maps hbs, one per map
+// (never another floor's: the 1 OG's stays its own when he measures the EG, 2026-12-21)
+func (a *kartenAblage) wlanAuf(hbs []etagenKarte) []map[string]any {
 	if a == nil {
 		return nil
 	}
 	a.ml.Lock()
 	ss := a.letzte
 	a.ml.Unlock()
-	var w map[string]any
+	var out []map[string]any
 	for _, s := range ss {
-		k, _ := s.WLAN["karte"].(string)
-		if k != "" && slices.ContainsFunc(hbs, func(hb etagenKarte) bool { return hb.Sauger == s.ID && hb.Name == k }) {
-			w = s.WLAN
+		for _, w := range s.messungen() {
+			if slices.ContainsFunc(hbs, func(hb etagenKarte) bool { return hb.Sauger == s.ID && wlanVon(w, hb.Name) }) {
+				out = append(out, w)
+			}
 		}
 	}
-	return w
+	return out
 }
 
 // eigeneEtage is the floor of the robots' own area a place without a floor is on (the first robot's)

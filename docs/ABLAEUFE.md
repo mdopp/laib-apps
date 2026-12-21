@@ -395,6 +395,11 @@ Wenn Robert auf einer Karte gemessen hat, wie gut das WLAN ist, und der Plan des
 Dann zeigt die Draufsicht die Ebene „WLAN“ mit gut, mittel und schwach in drei Farben und dem Tag der Messung, und im Rundgang färbt „WLAN“ den Boden leicht,
 Und liegt der Plan auf einer anderen Karte als die Messung, sagt die Draufsicht das in einem Satz, statt etwas Falsches zu zeigen.
 
+### A-82 Jedes Geschoss zeigt sein eigenes WLAN
+Wenn Robert erst oben auf seiner Karte vom 1 OG gesaugt hat und danach unten auf der vom Erdgeschoss,
+Dann zeigt „WLAN“ auf dem Erdgeschoss die Messung der Erdgeschoss-Karte und auf dem 1 OG die der 1-OG-Karte, jede mit ihrem Tag,
+Und kein Geschoss zeigt die Messung eines anderen; die Karte wird an ihrer Nummer oder an ihrem Namen erkannt.
+
 ### A-63 Backofen und Mikrowelle im Hochschrank
 Wenn die Einrichtung einen Backofen oder eine Mikrowelle (die Form `geraet`) in einem Hochschrank nennt,
 Dann sieht man an der Front des Schranks die Tür aus dunklem Glas mit Griff und darüber die Leiste mit Knöpfen und Anzeige,
@@ -461,6 +466,17 @@ Wenn ein Admin in „Einrichten“ den Reiter „Ebenen“ öffnet,
 Dann sieht er die Karten, die auf diesem Geschoss liegen, und darunter die anderen, jede mit Bild, Name, Sauger und wer sie wohin gelegt hat,
 Und wählt er für eine Karte ein Geschoss oder „keine Etage“, steht sofort „Speichert …“ darunter und danach der Satz des Servers; geht es schief, sagt ein Satz warum und die Wahl bleibt wie vorher,
 Und „Löschen“ fragt erst und nimmt die Karte dann weg, bis Robert sie neu zeichnet; ein Familienmitglied kann nichts davon.
+
+### A-83 Der Name einer Karte sagt ihr Geschoss, wie man ihn auch schreibt
+Wenn eine Karte von Robert „1.OG“, „1. OG“, „OG“ oder „1. Stock“ heißt und Home Assistant das Geschoss „Obergeschoss“ oder „1 OG“ nennt,
+Dann legt der Rundgang die Karte selbst auf dieses Geschoss, wie „EG“ auf das Erdgeschoss,
+Und eine Karte, die nur eine Nummer hat, legt er auf keines: danach fragt „Ebenen“ (A-84).
+
+### A-84 Eine neue Karte von Robert fragt nach ihrem Geschoss
+Wenn Robert eine Karte meldet, die auf keinem Geschoss liegt (kein Name sagt eins, kein Admin hat eins oder „keine Etage“ gewählt),
+Dann steht oben in „Einrichten › Ebenen“, auf jedem Geschoss, „Neue Karte von Robert – welche Etage?“ mit ihrem Bild und einem Knopf je Geschoss,
+Und ein Tipp auf ein Geschoss speichert es: der Knopf sagt sofort „Speichert …“, danach steht die Karte mit einem Satz bei ihrem Geschoss, und die Frage ist weg,
+Und geht es schief, sagt ein Satz warum und die Knöpfe sind wieder da.
 
 ### A-75 Homes' Hauskarte fragt das Hausmodell des Rundgangs
 Wenn Homes mit seinem Schlüssel `GET /intern/hauskarte.json` fragt (nie über die Anmeldung),

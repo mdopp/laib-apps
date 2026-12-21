@@ -26,6 +26,14 @@ if (!fs.existsSync(fotos)) {
   fs.mkdirSync(fotos, { recursive: true });
   for (const n of ['20261219-120000-abcdef.jpg', '20261219-120000-abcdef.klein.jpg']) fs.writeFileSync(path.join(fotos, n), JPEG);
 }
+// Robert's upstairs map (31415926, a number without a name), kept when he cleaned there the day before (kartenablage.go):
+// HA has his Erdgeschoss loaded now, so only the kept picture shows the upstairs
+const oben = path.join(bilder, 'karten', 'vacuum.robert');
+if (!fs.existsSync(oben)) {
+  fs.mkdirSync(oben, { recursive: true });
+  fs.copyFileSync(path.join(__dirname, 'karte-erdgeschoss.svg'), path.join(oben, Buffer.from('31415926').toString('hex') + '.svg'));
+  fs.writeFileSync(path.join(bilder, 'karten.json'), JSON.stringify({ 'vacuum.robert': { 31415926: { typ: 'image/svg+xml', stand: '2026-12-18T09:00:00Z', w: 160, h: 150 } } }));
+}
 if (!fs.existsSync(platz)) fs.writeFileSync(platz, JSON.stringify({ 'erdgeschoss/wohnzimmer': { 'light.stehlampe': { x: 4.5, y: 2, w: 0 }, 'cover.wohnzimmer': { x: 0.5, y: 0.1, w: 0 } } }));
 module.exports = defineConfig({
   testDir: '.',

@@ -101,7 +101,7 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 		geraeteStellen(eg.em, eg.g.ID, eigen)
 		eg.em["karte_grund"] = ks.grund()
 		eg.em["roberts_karte"] = ks.ebene(eg.g.ID) // for everyone since 2026-12-21; an admin's only to lay it
-		wlanSetzen(eg.em, p.ablage.wlanVon(p.ablage.auf(eg.haID())), ks)
+		wlanSetzen(eg.em, p.ablage.wlanAuf(p.ablage.auf(eg.haID())), ks)
 	}
 	p.stellenAlle(fmt.Sprintf("%x", h.Sum(nil)), alle, karten, eigen)
 	for k, v := range extra {

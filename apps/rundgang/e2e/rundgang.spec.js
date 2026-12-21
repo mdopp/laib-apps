@@ -1887,8 +1887,9 @@ test('ablauf:A-70 Homes\' link „Im Haus einrichten“ opens the room\'s tab wi
 
 test('ablauf:A-74 an admin sees Robert\'s kept maps in „Einrichten › Ebenen“, puts one on the floor and on none, a failed save says so, deletes one; a family member may not', async ({ page }, info) => {
   await admin(page);
-  // the Rundgang asked Homes' relay at its start: Robert's EG (on the Erdgeschoss by its name) and Flitzer's one map (no floor)
-  await expect.poll(async () => page.evaluate(async () => ((await (await fetch('karten')).json()).karten || []).length), { timeout: 15_000 }).toBe(2);
+  // the Rundgang asked Homes' relay at its start: Robert's EG (on the Erdgeschoss by its name) and Flitzer's one map (no
+  // floor); Robert's upstairs map, kept the day before, no floor either (ablauf:A-84 below)
+  await expect.poll(async () => page.evaluate(async () => ((await (await fetch('karten')).json()).karten || []).length), { timeout: 15_000 }).toBe(3);
   await page.locator('#stellen').click();
   await page.locator('#draufsicht [data-tab="ebenen"]').click();
   const feld = page.locator('#draufsicht [data-karten-feld]');
@@ -1896,9 +1897,9 @@ test('ablauf:A-74 an admin sees Robert\'s kept maps in „Einrichten › Ebenen�
   await expect(hier).toHaveCount(1, { timeout: 10_000 });
   await expect(hier.first()).toContainText('Karte „EG“');
   await expect(hier.first()).toContainText('Robert · Erdgeschoss, vom Rundgang selbst zugeordnet');
-  await expect(andere).toHaveCount(1);
+  await expect(andere).toHaveCount(2);
   await expect(andere.first()).toContainText('Flitzer · noch keiner Etage zugeordnet');
-  expect(ereignisse('karten').at(-1)).toMatchObject({ etage: 'erdgeschoss', hier: 1, andere: 1 });
+  expect(ereignisse('karten').at(-1)).toMatchObject({ etage: 'erdgeschoss', hier: 1, andere: 2, neu: 2 });
   await expect.poll(() => hier.first().locator('img').evaluate((i) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
   await expect(feld.locator('[data-karte="vacuum.oben/576f686e756e67"] select')).toHaveValue('');
   await page.screenshot({ path: info.outputPath('einrichten-ebenen.png') });
@@ -1922,18 +1923,19 @@ test('ablauf:A-74 an admin sees Robert\'s kept maps in „Einrichten › Ebenen�
   await expect(hier).toHaveCount(2, { timeout: 10_000 });
   await expect(flitzer.locator('.satz')).toHaveText('Gespeichert: diese Karte liegt jetzt auf dieser Etage.');
   await expect(flitzer).toContainText('Flitzer · Erdgeschoss, von einem Admin gelegt');
-  await expect(feld.locator('[data-karten-andere]')).toHaveCount(0);
+  await expect(andere).toHaveCount(1); // Robert's upstairs map
+  await expect(feld.locator('[data-neue-karte="vacuum.oben/576f686e756e67"]')).toHaveCount(0);
   expect(ereignisse('karte_etage').at(-1)).toMatchObject({ sauger: 'vacuum.oben', etage: 'erdgeschoss', gut: true });
   await page.screenshot({ path: info.outputPath('einrichten-ebenen-gelegt.png') });
   // on no floor again
   await flitzer.locator('select').selectOption('');
-  await expect(andere).toHaveCount(1, { timeout: 10_000 });
+  await expect(andere).toHaveCount(2, { timeout: 10_000 });
   await expect(flitzer.locator('.satz')).toHaveText('Gespeichert: diese Karte liegt auf keiner Etage.');
   await expect(flitzer).toContainText('Flitzer · von einem Admin auf keine Etage gelegt');
   // deleted, asked first: gone, said at the top
   page.once('dialog', (d) => d.accept());
   await flitzer.locator('[data-karte-weg]').click();
-  await expect(andere).toHaveCount(0, { timeout: 10_000 });
+  await expect(andere).toHaveCount(1, { timeout: 10_000 });
   await expect(feld.locator('[data-karten-satz]')).toHaveText('Gelöscht. Zeichnet Robert die Karte neu, ist sie wieder da.');
   expect(ereignisse('karte_weg').at(-1)).toMatchObject({ sauger: 'vacuum.oben', gut: true });
   await expect(hier).toHaveCount(1);
@@ -2272,4 +2274,76 @@ test('ablauf:A-80 a new device: the plan and its devices only, no hint, only roo
   await expect(page.locator('#draufsicht .ebenen-wahl')).toBeHidden();
   await page.locator('#draufsicht [data-tab="moebel"]').click();
   await expect(page.locator('#draufsicht [data-mehr]')).toHaveAttribute('aria-expanded', 'false');
+});
+
+// 2026-12-21: Robert cleaned the 1 OG on a new map (a number, no name) and then the EG; the new map lay on no floor and
+// nobody saw it, and the 1 OG's Wi-Fi was gone. Now the new map stands at the top of „Einrichten › Ebenen“, one tap puts
+// it on its floor, and each floor shows its own map's Wi-Fi. (After ablauf:A-74, which deletes Flitzer's map.)
+test('ablauf:A-84 ablauf:A-82 a new map of Robert stands at the top of „Ebenen“, one tap puts it on the 1 OG; then each floor shows its own Wi-Fi', async ({ page }, info) => {
+  await admin(page);
+  await page.locator('#stellen').click();
+  await page.locator('#draufsicht [data-tab="ebenen"]').click();
+  const feld = page.locator('#draufsicht [data-karten-feld]');
+  const neu = feld.locator('[data-neue-karte="vacuum.robert/3331343135393236"]');
+  await expect(neu).toBeVisible({ timeout: 10_000 });
+  await expect(feld.locator('[data-neue-karte="vacuum.robert/4547"]')).toHaveCount(0); // the EG's lies on its floor by its name
+  await expect(neu).toContainText('Neue Karte von Robert – welche Etage?');
+  await expect(neu).toContainText('Karte ohne Namen. Tipp das Geschoss an, auf dem Robert sie gezeichnet hat.');
+  await expect(neu.locator('[data-neue-etage]')).toHaveText(['Keller', 'Erdgeschoss', '1 OG']); // HA's floors in its order
+  expect(await feld.evaluate((f) => f.firstElementChild.matches('[data-neue-karte]')), 'at the top of the tab').toBe(true);
+  expect(ereignisse('karten').at(-1).neu).toBeGreaterThanOrEqual(1); // Flitzer's too, unless ablauf:A-74 deleted it
+  await expect.poll(() => neu.locator('img').evaluate((i) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
+  await neu.screenshot({ path: info.outputPath('wlan-ebenen-neu.png') });
+  await page.screenshot({ path: info.outputPath('wlan-ebenen-neu-seite.png') });
+  // a save that fails: the chip pressed and „Speichert …“, then the sentence in its colour, the chips again
+  await page.route('**/karten/vacuum.robert/*', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await new Promise((r) => setTimeout(r, 1200));
+    await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ satz: 'Das ließ sich nicht speichern. Versuch es gleich noch einmal.' }) });
+  });
+  const og = neu.locator('[data-neue-etage="1_og"]');
+  await og.click();
+  await expect(og).toHaveText('Speichert …');
+  await expect(og).toHaveAttribute('aria-pressed', 'true');
+  await expect(neu.locator('[data-neue-etage="keller"]')).toBeDisabled();
+  await expect(neu.locator('.satz')).toHaveText('Das ließ sich nicht speichern. Versuch es gleich noch einmal.', { timeout: 10_000 });
+  await expect(neu.locator('.satz')).toHaveAttribute('data-art', 'fehler');
+  await expect(og).toHaveText('1 OG');
+  await expect(og).toHaveAttribute('aria-pressed', 'false');
+  await expect(og).toBeEnabled();
+  expect(ereignisse('karte_etage').at(-1)).toMatchObject({ sauger: 'vacuum.robert', karte: '31415926', etage: '1_og', gut: false, wo: 'neu' });
+  await page.unroute('**/karten/vacuum.robert/*');
+  // one tap: saved, the line goes, the map says where it lies and who put it there
+  await og.click();
+  await expect(neu).toHaveCount(0, { timeout: 10_000 });
+  const zeile = feld.locator('[data-karte="vacuum.robert/3331343135393236"]');
+  await expect(zeile).toContainText('Robert · 1 OG, von einem Admin gelegt');
+  await expect(feld.locator('[data-karten-satz]')).toHaveText('Gespeichert: Karte ohne Namen von Robert liegt jetzt auf „1 OG“.'); // where it was tapped
+  await expect(feld.locator('[data-karten-satz]')).toHaveAttribute('data-art', 'fertig');
+  expect(ereignisse('karte_etage').at(-1)).toMatchObject({ sauger: 'vacuum.robert', karte: '31415926', etage: '1_og', gut: true, wo: 'neu' });
+  await page.screenshot({ path: info.outputPath('wlan-ebenen-gelegt.png') });
+  // the admin lays it on the 1 OG's plan („Übernehmen“, ablauf:A-44): three tie points, 5 cm a pixel
+  const gelegt = await page.evaluate(async () => (await fetch('ausrichten/1_og', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vorschlag: {
+    sauger: 'vacuum.robert', karte: '3331343135393236', bild_px: [160, 150], m_pro_px: 0.05, gespiegelt: true,
+    passpunkte: [{ px: [10, 20], m: [0, 0] }, { px: [30, 20], m: [0, 1] }, { px: [10, 40], m: [1, 0] }] } }) })).status);
+  expect(gelegt).toBe(200);
+  // the Wi-Fi: on the Erdgeschoss the EG's, on the 1 OG its own (weak left, good right), never the other's
+  await page.reload();
+  await geladen(page);
+  await expect.poll(() => page.evaluate(() => window.rundgangDinge.wlanIrgendwo)).toBe(true);
+  await expect.poll(() => ereignisse('geraete').at(-1).wlan).toEqual(['erdgeschoss', '1_og']);
+  await zweiD(page);
+  const knopf = page.locator('#draufsicht [data-wlan]');
+  if ((await knopf.getAttribute('aria-pressed')) !== 'true') await knopf.click();
+  await expect(knopf).toHaveAttribute('aria-pressed', 'true');
+  const legende = page.locator('#draufsicht [data-legende]');
+  await page.locator('#etagen button', { hasText: 'Erdgeschoss' }).click();
+  await expect(legende).toContainText('WLAN, von Robert gemessen am 19.12.');
+  await page.screenshot({ path: info.outputPath('wlan-eg.png') });
+  await page.locator('#etagen button', { hasText: '1 OG' }).click();
+  await expect.poll(async () => (await draufsicht(page)).etage).toBe('1_og');
+  await expect(legende).toContainText('WLAN, von Robert gemessen am 18.12.');
+  await expect(legende).not.toContainText('19.12.');
+  await page.screenshot({ path: info.outputPath('wlan-og.png') });
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 500/.test(f)); // the failed save, on purpose
 });

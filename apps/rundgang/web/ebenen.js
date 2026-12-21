@@ -7,8 +7,14 @@
 // (the layer „Roberts Karte“ and the furniture follow the floor's maps). Laying the floor's map on the plan stays the
 // buttons below („Karte ausrichten“, „Vorschlag suchen“).
 //
-// It tells what it does: '[rundgang]' lines `karten` {etage, hier, andere} or {gut: false, satz}, `karte_etage`
-// {sauger, karte, etage, gut, satz}, `karte_weg` {sauger, karte, gut, satz}.
+// A map Robert reports that lies on no floor yet (no name told the Rundgang one, no admin chose one or „keine Etage“)
+// stands at the top of the tab, on every floor, while there is one: „Neue Karte von Robert – welche Etage?“, its
+// picture and a chip per floor; one tap puts it there (the same POST; the chip says „Speichert …“, then the server's
+// sentence at the top, where it was tapped; a failure in its colour, the chips again) (2026-12-21: Robert's new upstairs map, a number
+// without a name, lay on no floor and nobody saw it).
+//
+// It tells what it does: '[rundgang]' lines `karten` {etage, hier, andere, neu} or {gut: false, satz}, `karte_etage`
+// {sauger, karte, etage, gut, satz, wo}, `karte_weg` {sauger, karte, gut, satz}.
 
 import { h, fragen } from './raeume.js';
 
@@ -48,8 +54,9 @@ export function ebenenStarten({ feld, dinge, erzaehle }) {
 
   function liste(ks, satz) {
     const he = dinge.homesEtage(E.id), hier = ks.filter((k) => he && k.etage === he.id), andere = ks.filter((k) => !hier.includes(k));
-    erzaehle('karten', { etage: E.id, hier: hier.length, andere: andere.length });
-    const teile = [h('h3', { text: 'Roberts Karten' })];
+    const neu = ks.filter((k) => !k.etage && k.von !== 'admin' && (!k.fehlt || k.fehlt.startsWith('0001')));
+    erzaehle('karten', { etage: E.id, hier: hier.length, andere: andere.length, neu: neu.length });
+    const teile = [...neu.map(neueKarte), h('h3', { text: 'Roberts Karten' })];
     if (!ks.length) teile.push(h('p', { class: 'leise', 'data-keine-karten': true, text: 'Der Rundgang hat noch keine Karte von Robert. Sobald Robert putzt, kommt seine Karte von selbst.' }));
     else {
       if (!he) teile.push(h('p', { class: 'leise', text: 'Dieses Geschoss kennt Home Assistant nicht – ihm lässt sich keine Karte zuordnen.' }));
@@ -93,12 +100,35 @@ export function ebenenStarten({ feld, dinge, erzaehle }) {
         h('span', { class: 'knoepfe' }, h('label', {}, 'Etage ', wahl), weg), satz));
   }
 
+  // a map on no floor yet, at the top: one chip per floor, one tap puts it there
+  function neueKarte(k) {
+    const wer = k.sauger_name || k.sauger, satz = h('p', { class: 'satz', 'aria-live': 'polite' });
+    const url = `karten/${encodeURIComponent(k.sauger)}/${encodeURIComponent(k.id)}`;
+    const chips = dinge.homesEtagen.map((x) => {
+      const b = h('button', { class: 'chip', 'data-neue-etage': x.id, 'aria-pressed': 'false', text: x.name || x.id, onclick: async () => {
+        chips.forEach((c) => { c.disabled = true; });
+        b.setAttribute('aria-pressed', 'true');
+        const { ok, j } = await fragen(b, 'Speichert …', satz, url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ etage: x.id }) });
+        erzaehle('karte_etage', { sauger: k.sauger, karte: k.karte, etage: x.id, gut: ok, satz: j.satz, wo: 'neu' });
+        chips.forEach((c) => { c.disabled = false; });
+        if (!ok) { b.setAttribute('aria-pressed', 'false'); return; }
+        await nachher(null, `Gespeichert: ${kartenName(k.karte)} von ${wer} liegt jetzt auf „${x.name || x.id}“.`); // said at the top, where it was tapped
+      } });
+      return b;
+    });
+    return h('div', { class: 'neue-karte', role: 'group', 'data-neue-karte': `${k.sauger}/${k.id}`, 'aria-label': `Neue Karte von ${wer}` },
+      h('img', { src: k.bild, alt: `${kartenName(k.karte)} von ${wer}`, loading: 'lazy' }),
+      h('div', {}, h('b', { text: `Neue Karte von ${wer} – welche Etage?` }),
+        h('small', { text: `${kartenName(k.karte)}. Tipp das Geschoss an, auf dem ${wer} sie gezeichnet hat.` }),
+        h('span', { class: 'chips' }, ...chips), satz));
+  }
+
   // after a change: the house again (its layer and furniture), then the list, the sentence at the map (or at the top)
   async function nachher(k, text) {
     await dinge.neu();
     if (!E) return;
     await zeigen(E, k ? { wo: `${k.sauger}/${k.id}`, text } : null);
-    if (!k) { const z = el.querySelector('[data-karten-satz]') || h('p', { class: 'satz', 'data-karten-satz': true }); z.textContent = text; z.dataset.art = 'fertig'; el.firstChild.after(z); }
+    if (!k) { const z = el.querySelector('[data-karten-satz]') || h('p', { class: 'satz', 'data-karten-satz': true }); z.textContent = text; z.dataset.art = 'fertig'; el.querySelector('h3').after(z); }
   }
 
   return { zeigen };

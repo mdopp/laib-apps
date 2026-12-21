@@ -82,9 +82,12 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   `roberts_karte {bild, w, h, px_zu_m, quelle}` and `GET karte/<floor>.png` the picture: the top view's layer „Roberts
   Karte“ draws it under the plan, on or off as this device last had it (`localStorage`). Robert's Wi-Fi measurement
   (owner 2026-12-21: „Wäre cool, wenn man Roberts WLAN-Abdeckung auch beim Haus begehen sieht“; `wlan.go`): Homes relays
-  each robot's last `wlan {karte, gemessen, stufen: {gut, mittel, schwach: [[x, y, w, h] in the map's viewBox]}}` in
-  `sauger.json` (Bumper's measurement; the Rundgang holds no key of its own); a floor takes the one whose map lies on it. Only when its `karte` is the map that floor is laid
-  on (`roboterkarte.karte`, or its name, or that in hex) it goes into `roberts_karte.wlan` in the picture's pixels (`px`,
+  each robot's measurement of every map, `wlan_karten: [{karte, name?, gemessen, stufen: {gut, mittel, schwach: [[x, y, w,
+  h] in the map's viewBox]}}]` (bumper-wlan keeps one per map; `wlan`, the newest alone, from a Homes of before) in
+  `sauger.json` (Bumper's measurement; the Rundgang holds no key of its own); a floor takes those of its maps, by the
+  map's id (`karte`) or the robot's name of it (`name`), never another floor's (2026-12-21: Robert measured the 1 OG,
+  then the EG, Ablauf A-82). Only the one of the map that floor is laid on (`roboterkarte.karte`, or its name, or that
+  in hex) goes into `roberts_karte.wlan` in the picture's pixels (`px`,
   `w`, `h`, `gemessen`); else `wlan_grund` says why (`andere_karte`, `keine_karte`) and the top view says it in a
   sentence. The layer „WLAN“ draws the three levels over the plan with the day measured; in the walk the same layer
   tints the floor of each room softly. `GET ausrichten/<floor>` (admins) searches the turn (3° steps, both mirrors), the scale
@@ -147,21 +150,27 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   - „Möbel & Geräte“: the placing below. „Ebenen“ (`web/ebenen.js`): Robert's maps the Rundgang keeps
     (`kartenablage.go`, below), those on the floor shown first, each with its picture, robot, floor and who put it
     there; a choice of floor or „keine Etage“ is saved at once, „Löschen“ asks first; then the floor's map laid (a
-    proposal or by hand, the list hidden meanwhile), the Wi-Fi.
+    proposal or by hand, the list hidden meanwhile), the Wi-Fi. A map the robot reports that lies on no floor (no name
+    told one, no admin chose one or „keine Etage“) stands at the top on every floor: „Neue Karte von Robert – welche
+    Etage?“, its picture and a chip per HA floor; one tap saves it (the same `POST karten/<vacuum>/<id>`; „Speichert …“
+    on the chip, the others disabled, then the sentence at the map; a failure in its colour, the chips again) (Ablauf
+    A-84; 2026-12-21: Robert's new upstairs map, a number without a name, lay on no floor and nobody saw it).
   Every write is an admin's (403 „Das Haus einrichten dürfen nur Admins.“), logs `grundriss`, `grundriss_gelegt`,
   `grundriss_weg`, `foto`, `foto_weg`, `raum`; the page logs `reiter`, `verlinkt`, `raum`, `foto_hoch`, `erkennen`.
 - `kartenablage.go`, `hausmodell.go`: the house model moves out of Homes (owner 2026-12-21: „is as much as possible
   moved out of Homes, not just the UI?“; Homes ADR 0008). Homes keeps the Home Assistant connection and relays what HA
   says now: `GET /intern/rundgang/sauger.json` `{sauger: [{id, name, etage (HA's floor of its area), karte (the active
-  map), karten, bild {typ, stand} | null, wlan | null}]}` and `GET /intern/rundgang/sauger/<vacuum>/bild` (the picture,
+  map), karten, bild {typ, stand} | null, wlan | null, wlan_karten}]}` and `GET /intern/rundgang/sauger/<vacuum>/bild` (the picture,
   `X-Karte`: the map's name, URL-escaped). Every minute the Rundgang asks and keeps, beside the plan or in
   `RUNDGANG_BILDER` (Ablauf A-72):
   - `karten/<vacuum>/<hex of the map's name>.svg|png` and `karten.json {vacuum: {map: {typ, stand, w, h, weg?}}}`: the
     active map's picture when HA drew it after the one kept; at most 20 a robot; a map the robot no longer reports is
     dropped after 14 days; one an admin deleted (`weg`) stays away until Robert draws it anew;
   - `kartenetagen.json {vacuum: {map: floor}}`: an admin's word („Ebenen“; `""` none); `kartenstand.json {vacuum: {map:
-    {etage, am, fehlt}}}`: what it decided itself, Homes' rule (a name that says a floor, „EG“ ≈ Erdgeschoss, HA's
-    floors from `/intern/rundgang.json` at most once an hour; a robot's one map, none put: its area's floor), once a map;
+    {etage, am, fehlt}}}`: what it decided itself, Homes' rule (a name that says a floor, „EG“ ≈ Erdgeschoss, „1.OG“ ≈
+    „OG“ ≈ „1. Stock“ ≈ „Obergeschoss“ ≈ `1_og`, Ablauf A-83; HA's floors from `/intern/rundgang.json` at most once an
+    hour; a robot's one map, none put: its area's floor), once a map. A map Bumper's robot made new has no name, only
+    its number (`496172622`): no name tells its floor, „Ebenen“ asks for it;
   - `kartenplaetze.json {entity: {x, y, etage, karte}}`: a device's place as fractions of a map picture (what Homes
     kept before the move; live data on the box), served to Homes' Hauskarte as it is until that floor's map is laid
     (`roboterkarte.json`), then put into `platz.json` in metres by the minute's loop (`plaetzeLegen`).
