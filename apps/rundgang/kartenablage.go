@@ -13,7 +13,10 @@ package main
 //   - kartenetagen.json {vacuum: {map: floor}}: an admin's word („Einrichten › Ebenen“), "" for „keine Etage“;
 //   - kartenstand.json {vacuum: {map: {etage, am, fehlt}}}: what it decided itself, Homes' rule ported (a map whose
 //     name says a floor goes there, „EG“ ≈ Erdgeschoss; a robot's one map, none put, the floor of its own area); a
-//     map it judged is not decided again; fehlt: since the robot stopped reporting it.
+//     map it judged is not decided again; fehlt: since the robot stopped reporting it;
+//   - kartenplaetze.json {entity: {x, y, etage, karte}}: a device's place as fractions of a map picture (what Homes
+//     kept before the move), served to Homes' Hauskarte as it is until that map is laid on its floor
+//     (roboterkarte.json), then in metres in platz.json (hausmodell.go plaetzeLegen, every takt).
 //
 // A floor's maps (etagenKarte) and their pictures come from here alone. One '[rundgang]' line for each thing it keeps,
 // decides, forgets or an admin does.
@@ -88,16 +91,26 @@ type kartenUrteil struct {
 	Fehlt time.Time `json:"fehlt,omitzero"`
 }
 
-// modell is the three files, read and written together
-type modell struct {
-	Karten map[string]map[string]kartenBild
-	Etagen map[string]map[string]string
-	Stand  map[string]map[string]kartenUrteil
+// kartenPlatz is a device's place waiting for its floor's map to be laid: fractions of the picture of the map on its
+// floor ("" etage: the robot's own); karte, when known, the map's name
+type kartenPlatz struct {
+	X     float64 `json:"x"`
+	Y     float64 `json:"y"`
+	Etage string  `json:"etage,omitempty"`
+	Karte string  `json:"karte,omitempty"`
 }
 
-var modellDateien = []string{"karten.json", "kartenetagen.json", "kartenstand.json"}
+// modell is the three files, read and written together
+type modell struct {
+	Karten  map[string]map[string]kartenBild
+	Etagen  map[string]map[string]string
+	Stand   map[string]map[string]kartenUrteil
+	Plaetze map[string]kartenPlatz
+}
 
-func (m *modell) teile() []any { return []any{&m.Karten, &m.Etagen, &m.Stand} }
+var modellDateien = []string{"karten.json", "kartenetagen.json", "kartenstand.json", "kartenplaetze.json"}
+
+func (m *modell) teile() []any { return []any{&m.Karten, &m.Etagen, &m.Stand, &m.Plaetze} }
 
 // etage is the floor map k of robot v is on and who said so (admin, selbst); "" none
 func (m modell) etage(v, k string) (string, string) {
@@ -138,7 +151,7 @@ func (a *kartenAblage) zeit() time.Time {
 }
 
 func (a *kartenAblage) lesen() (modell, error) {
-	m := modell{map[string]map[string]kartenBild{}, map[string]map[string]string{}, map[string]map[string]kartenUrteil{}}
+	m := modell{map[string]map[string]kartenBild{}, map[string]map[string]string{}, map[string]map[string]kartenUrteil{}, map[string]kartenPlatz{}}
 	if a == nil || a.b == nil || a.b.dir == "" {
 		return m, nil
 	}
@@ -168,7 +181,7 @@ func (a *kartenAblage) aendern(f func(m *modell) error) error {
 	if err != nil {
 		return err
 	}
-	vorher := [3][]byte{}
+	vorher := [4][]byte{}
 	for i, t := range m.teile() {
 		vorher[i], _ = json.Marshal(t)
 	}
@@ -311,7 +324,8 @@ func (a *kartenAblage) abgleichen() error {
 		}
 		return nil
 	}))
-	return errors.Join(fehler...)
+	_, err = a.plaetzeLegen()
+	return errors.Join(append(fehler, err)...)
 }
 
 // neuesBild keeps s's active map's picture when HA drew it after the one kept
@@ -477,6 +491,16 @@ func (a *kartenAblage) wlanVon(hbs []etagenKarte) map[string]any {
 		}
 	}
 	return w
+}
+
+// eigeneEtage is the floor of the robots' own area a place without a floor is on (the first robot's)
+func (a *kartenAblage) eigeneEtage() string {
+	a.ml.Lock()
+	defer a.ml.Unlock()
+	if len(a.letzte) == 0 {
+		return ""
+	}
+	return a.letzte[0].Etage
 }
 
 // ---- „Einrichten › Ebenen“ ----

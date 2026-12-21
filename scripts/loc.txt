@@ -88,10 +88,10 @@
 #   clean/pause, reportStats, onStats only for a robot that says no state, each 90 s later in takt(), logged once with
 #   the area and time) (the coordinator, 2026-12-21: the T9 sends onStats every minute while it cleans, so one clean
 #   logged „reinigung-zu-ende“ 32 times; a fix of a bug, need + 1)
-# 10,574 (lowered): the cleanup after the move (Homes ADR 0008; the box had moved and Homes deleted its copies), about
-#   840 lines less: the one-time takeovers (uebernahme.go; hausmodell.go's and kartenablage.go's hausmodell-alt and
-#   kartenplaetze.json; erkennung.go's erkennen-alt) and every fallback to Homes' old data (its photos, its plan
+# 10,672 (lowered): the cleanup after the move (Homes ADR 0008; the box had moved and Homes deleted its copies), about
+#   740 lines less: the one-time takeovers (uebernahme.go; hausmodell.go's hausmodell-alt; erkennung.go's erkennen-alt;
+#   kartenplaetze.json stays, live data the box's Hauskarte still serves until its map is laid) and every fallback to Homes' old data (its photos, its plan
 #   alignment and plan_px, its maps and karte/<floor>, its per-floor wlan) are gone; a device is drawn by one page
 #   module (web/geraete.js) in 3D, in the top view and on the walk's small map, page script, not counted (the
 #   coordinator's cleanup card E, 2026-12-21; lowered to what it needs + 1)
-10574 apps
+10672 apps

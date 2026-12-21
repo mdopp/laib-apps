@@ -285,7 +285,8 @@ func TestKartenEinrichten(t *testing.T) {
 
 // Ablauf A-75: Homes' Hauskarte fragt den Rundgang (nur mit seinem Schlüssel, nie über die Anmeldung): je Geschoss
 // jede Karte darauf mit ihrem Bild und jedes Gerät, das ein Admin gestellt hat, als Anteil des Kartenbilds; ein Gerät,
-// das der Rundgang nur schätzt, und ein Möbel sind nicht dabei.
+// das der Rundgang nur schätzt, und ein Möbel sind nicht dabei; ein Platz, der noch auf eine gelegte Karte wartet
+// (kartenplaetze.json), kommt so, wie er dort steht.
 func TestHauskarteFuerHomes(t *testing.T) {
 	haus := hausMitRoboterkarte(t, demoRoboterkarte())
 	jetzt := time.Now()
@@ -299,6 +300,10 @@ func TestHauskarteFuerHomes(t *testing.T) {
 	// (2, 3) m is Robert's pixel (70, 60) by the demo's tie points: 70/160 and 60/150 of his picture
 	ab.p.eigen.setzen("erdgeschoss/wohnzimmer", "light.stehlampe", &eigenPlatz{X: 2, Y: 3})
 	ab.p.eigen.setzen("erdgeschoss/wohnzimmer", "Ecksofa", &eigenPlatz{X: 2, Y: 3})
+	ab.aendern(func(m *modell) error {
+		m.Plaetze["light.wartet"] = kartenPlatz{X: 0.1, Y: 0.2, Etage: "erdgeschoss"}
+		return nil
+	})
 	vonHomes := map[string]string{"Authorization": "Bearer k"}
 	for _, c := range []struct {
 		hdr  map[string]string
@@ -320,8 +325,8 @@ func TestHauskarteFuerHomes(t *testing.T) {
 	if eg.ID != "erdgeschoss" || len(eg.Karten) != 1 || eg.Karten[0].Bild != "/intern/hauskarte/karte/vacuum.robert/4547" || eg.Karten[0].Px != [2]int{kartenB, kartenH} || !nahe(p.X, 0.4375, 1e-3) || !nahe(p.Y, 0.4, 1e-3) || p.Karte != "EG" {
 		t.Errorf("the Erdgeschoss: %+v", eg)
 	}
-	if _, da := eg.Plaetze["Ecksofa"]; da || len(eg.Plaetze) != 1 {
-		t.Errorf("only devices: %+v", eg.Plaetze)
+	if _, da := eg.Plaetze["Ecksofa"]; da || len(eg.Plaetze) != 2 || eg.Plaetze["light.wartet"] != (hkPlatz{X: 0.1, Y: 0.2, Karte: "EG"}) {
+		t.Errorf("only devices, and the one waiting: %+v", eg.Plaetze)
 	}
 	if code, body, hdr := get(t, h, eg.Karten[0].Bild, vonHomes); code != 200 || hdr.Get("Content-Type") != "image/svg+xml" || !strings.HasPrefix(body, "<svg") {
 		t.Errorf("the picture: %d %.40s", code, body)
@@ -349,4 +354,42 @@ func demoMitKarte(t *testing.T, p *platzer) planGeschoss {
 		t.Fatal(err)
 	}
 	return gs[i]
+}
+
+// Ablauf A-75: a place waiting in kartenplaetze.json (fractions of its floor's map) stays there while that map is not
+// laid; once an admin lays it (roboterkarte.json), the next minute puts it into platz.json in metres and takes it out
+func TestPlatzWartetAufKarte(t *testing.T) {
+	haus := hausMitRoboterkarte(t, nil) // the Erdgeschoss without its tie points: its map is not laid
+	jetzt := time.Now()
+	f := &saugerHomes{aktiv: "EG", sauger: strings.Replace(robertHA, "STAND", "2026-12-21T08:00:00Z", 1)}
+	_, ab := mitAblage(t, f, haus, &jetzt)
+	ab.aendern(func(m *modell) error {
+		m.Plaetze["light.stehlampe"] = kartenPlatz{X: 0.5, Y: 0.4, Etage: "erdgeschoss"}
+		return nil
+	})
+	ab.abgleichen()
+	if m := modellVon(t, ab); len(m.Plaetze) != 1 {
+		t.Fatalf("laid without a laid map: %+v", m.Plaetze)
+	}
+	if eigen, _ := ab.p.eigen.lesen(); len(eigen) != 0 {
+		t.Fatalf("in platz.json before: %+v", eigen)
+	}
+	if err := ab.p.roboterkarteSetzen("erdgeschoss", demoRoboterkarte()); err != nil {
+		t.Fatal(err)
+	}
+	zeilen := protokoll(t, func() { ab.abgleichen() })
+	eigen, _ := ab.p.eigen.lesen()
+	p, da := eigen["erdgeschoss/wohnzimmer"]["light.stehlampe"]
+	l := ab.lage(modellVon(t, ab), etagenPaar{em: map[string]any{"id": "erdgeschoss"}, g: demoMitKarte(t, ab.p)})
+	if l == nil {
+		t.Fatal("the map is not laid")
+	}
+	x, y := l.inM(0.5, 0.4)
+	if !da || !nahe(p.X, x, 1e-3) || !nahe(p.Y, y, 1e-3) || len(modellVon(t, ab).Plaetze) != 0 || len(ereignisse(zeilen, "plaetze_gelegt")) != 1 {
+		t.Errorf("in metres once laid: %+v %v %v %v", p, x, y, zeilen)
+	}
+	// and back through the Hauskarte: the same fraction of the picture
+	if fx, fy, ok := l.anteil(x, y); !ok || !nahe(fx, 0.5, 1e-3) || !nahe(fy, 0.4, 1e-3) {
+		t.Errorf("as a fraction again: %v %v %v", fx, fy, ok)
+	}
 }

@@ -458,7 +458,8 @@ Und „Löschen“ fragt erst und nimmt die Karte dann weg, bis Robert sie neu z
 ### A-75 Homes' Hauskarte fragt das Hausmodell des Rundgangs
 Wenn Homes mit seinem Schlüssel `GET /intern/hauskarte.json` fragt (nie über die Anmeldung),
 Dann bekommt es je Geschoss jede Karte darauf mit ihrem Bild (`/intern/hauskarte/karte/<sauger>/<hex>`) und jedes Gerät, das ein Admin gestellt hat, als Anteil des Kartenbilds,
-Und ein Gerät, dessen Platz der Rundgang nur schätzt, und ein Möbel sind nicht dabei.
+Und ein Gerät, dessen Platz der Rundgang nur schätzt, und ein Möbel sind nicht dabei,
+Und ein Platz, der noch auf eine gelegte Karte wartet (`kartenplaetze.json`, als Anteil des Kartenbilds), kommt so, wie er dort steht; legt ein Admin die Karte des Geschosses, steht er in der nächsten Minute in Metern in `platz.json`.
 
 ### A-77 Die kleine Karte im Rundgang zeigt die Geräte und die Ebenen
 Wenn jemand im Rundgang (3D) geht,

@@ -3,10 +3,12 @@ package main
 // Homes' Hauskarte draws from the Rundgang's house model (owner 2026-12-21, Homes ADR 0008; kartenablage.go keeps it):
 // GET /intern/hauskarte.json, per HA floor every map put on it (its picture at /intern/hauskarte/karte/<vacuum>/<hex>)
 // and each device an admin placed (platz.json, in metres) as a fraction of the floor's laid map's picture, through that
-// map's tie points. A device the Rundgang only estimated is not there: the Hauskarte lists it, as a device without a
-// place.
+// map's tie points, and each place still waiting in kartenplaetze.json for its floor's map to be laid, as it is (once
+// the map is laid, plaetzeLegen puts it into platz.json in metres). A device the Rundgang only estimated is not
+// there: the Hauskarte lists it, as a device without a place.
 
 import (
+	"cmp"
 	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
@@ -35,6 +37,12 @@ type kartenLage struct {
 	zuM          affin  // the PNG's pixels → metres
 	vb, platz    [4]float64
 	w, h         int
+}
+
+func (l kartenLage) inM(x, y float64) (float64, float64) {
+	u := (l.vb[0] + x*l.vb[2] - l.platz[0]) * float64(l.w) / l.platz[2]
+	v := (l.vb[1] + y*l.vb[3] - l.platz[1]) * float64(l.h) / l.platz[3]
+	return l.zuM.an(pt{u, v})
 }
 
 // anteil is the metre point (x, y) as fractions of the picture; false off it
@@ -136,6 +144,12 @@ func (a *kartenAblage) hauskarte(w http.ResponseWriter, _ *http.Request) {
 		out = append(out, e)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].ID < out[j].ID })
+	eigene := a.eigeneEtage()
+	for id, kp := range m.Plaetze {
+		if e := etagen[cmp.Or(kp.Etage, eigene)]; e != nil {
+			e.Plaetze[id] = hkPlatz{X: kp.X, Y: kp.Y, Karte: cmp.Or(kp.Karte, e.Karten[0].Karte)}
+		}
+	}
 	if err := a.metrePlaetze(m, etagen); err != nil {
 		log.Printf("rundgang: hauskarte: the places in metres left out: %v", err)
 	}
@@ -183,4 +197,64 @@ func nurHomes(token string, h http.HandlerFunc) http.HandlerFunc {
 			h(w, r)
 		}
 	}
+}
+
+// plaetzeLegen puts each place of kartenplaetze.json whose floor's map is laid into platz.json in metres (under its
+// room, as an admin's place, where none is) and takes it out there; how many
+func (a *kartenAblage) plaetzeLegen() (int, error) {
+	m, err := a.lesen()
+	if err != nil || len(m.Plaetze) == 0 {
+		return 0, err
+	}
+	ps, err := a.hausPaare()
+	if err != nil {
+		return 0, err
+	}
+	eigen, err := a.p.eigenLesen()
+	if err != nil {
+		return 0, err
+	}
+	eigene, gelegt := a.eigeneEtage(), map[string]bool{}
+	var fehler []error
+	for _, eg := range ps {
+		l := a.lage(m, eg)
+		ds, _ := eg.em["geraete"].([]any)
+		for _, x := range ds {
+			d, _ := x.(map[string]any)
+			id, _ := d["id"].(string)
+			raum, _ := d["raum"].(string)
+			kp, da := m.Plaetze[id]
+			if l == nil || !da || raum == "" || cmp.Or(kp.Etage, eigene) != l.etage {
+				continue
+			}
+			if !platziert(eigen, id) {
+				x, y := l.inM(kp.X, kp.Y)
+				if err := a.p.eigen.setzen(eg.g.ID+"/"+raum, id, &eigenPlatz{X: x, Y: y}); err != nil {
+					fehler = append(fehler, err)
+					continue
+				}
+			}
+			gelegt[id] = true
+		}
+	}
+	if len(gelegt) > 0 {
+		fehler = append(fehler, a.aendern(func(m *modell) error {
+			for id := range gelegt {
+				delete(m.Plaetze, id)
+			}
+			return nil
+		}))
+		zeile(map[string]any{"ereignis": "plaetze_gelegt", "geraete": len(gelegt)})
+	}
+	return len(gelegt), errors.Join(fehler...)
+}
+
+// platziert: whether an admin placed id anywhere
+func platziert(eigen map[string]map[string]eigenPlatz, id string) bool {
+	for _, dinge := range eigen {
+		if _, da := dinge[id]; da {
+			return true
+		}
+	}
+	return false
 }
