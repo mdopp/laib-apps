@@ -2136,6 +2136,25 @@ test('ablauf:A-80 the page in one order: the switch 2D | 3D and the floors on to
   expect((await box('#bedienung')).y).toBeGreaterThan(vp.height / 2);
 });
 
+test('ablauf:A-80 a room too small for its name stays unnamed; the others are named once, the stairwell „Treppe“', async ({ page }) => {
+  await page.route('**/haus.json', async (route) => {
+    const plan = await (await route.fetch()).json();
+    const eg = plan.geschosse.find((x) => x.id === 'erdgeschoss');
+    eg.raeume.push({ name: 'kammer', begehbar: true, umriss: [[7.0, 0.3], [7.4, 0.3], [7.4, 0.6], [7.0, 0.6]] });
+    await route.fulfill({ json: plan });
+  });
+  await page.reload();
+  await geladen(page);
+  await zweiD(page);
+  await page.locator('#etagen button[data-etage="erdgeschoss"]').click();
+  await page.waitForTimeout(300);
+  const g = await page.evaluate(() => window.rundgangDraufsicht.gezeichnet);
+  expect(g.raeume).toContain('kammer'); // drawn, but too small for „Kammer“
+  const texte = await page.evaluate(() => window.rundgangDraufsicht.etiketten.map((x) => x.text));
+  expect(texte).not.toContain('Kammer');
+  for (const t of ['Wohnzimmer', 'Küche', 'Flur', 'Treppe']) expect(texte.filter((x) => x === t)).toEqual([t]);
+});
+
 test('ablauf:A-79 a room two floors write (a half floor\'s garage) is drawn on the floor whose height it is at, its walls with it', async ({ page }) => {
   await page.route('**/haus.json', async (route) => {
     const plan = await (await route.fetch()).json();
@@ -2165,7 +2184,7 @@ test('ablauf:A-79 a room two floors write (a half floor\'s garage) is drawn on t
 });
 
 // owner 2026-12-21, „radikal einfach“: a new device starts calm, says its hint once, cuts no label, hides the rare
-test('ablauf:A-80 a new device: the plan and its devices only, no hint, only devices named and never cut, the rare buttons behind „Mehr …“, a light Wi-Fi', async ({ page }, info) => {
+test('ablauf:A-80 a new device: the plan and its devices only, no hint, only rooms named (a device on its tap) and never cut, the rare buttons behind „Mehr …“, a light Wi-Fi', async ({ page }, info) => {
   await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
   await page.reload();
   await geladen(page);
@@ -2180,23 +2199,34 @@ test('ablauf:A-80 a new device: the plan and its devices only, no hint, only dev
   await expect(status).toHaveText('');
   // no heading repeats the floor's chip
   await expect(page.locator('#draufsicht h2')).toBeHidden();
-  // labels: devices' only (never a piece of furniture), never „…“; no ceiling spot or sensor of the plan as an empty
-  // ring or dot (the 1 OG's bath has four spots, one with no device, and a motion sensor)
+  // the only words on the family map: each room's name once (faint) and „Treppe“; a device's name only on its tap,
+  // never a piece of furniture's, never „…“; no ceiling spot or sensor of the plan as an empty ring or dot
   const moebel = await page.evaluate(() => window.rundgangDinge.liste.map((m) => m.name));
   for (const id of ['keller', 'erdgeschoss', '1_og']) {
     await page.locator(`#etagen button[data-etage="${id}"]`).click();
     await page.waitForTimeout(300);
-    const e = await page.evaluate(() => window.rundgangDraufsicht.etiketten.map((x) => x.text));
-    const formen = await page.evaluate(async (f) => {
-      const g = await import('./geraete.js');
-      return window.rundgangDinge.geraeteListe.filter((d) => d.etage === f).flatMap((d) => g.kurzFormen(d.name, d.raumName));
-    }, id);
-    expect(e.length).toBeGreaterThan(0);
-    for (const t of e) { expect(t).not.toContain('…'); expect(formen, t).toContain(t); }
+    const { e, kreise } = await page.evaluate(() => ({ e: window.rundgangDraufsicht.etiketten, kreise: window.rundgangDraufsicht.kreise }));
+    const texte = e.map((x) => x.text);
+    expect(e.every((x) => x.raum), JSON.stringify(texte)).toBe(true);
+    expect(texte.filter((t) => t === 'Treppe')).toEqual(['Treppe']);
+    expect(new Set(texte).size).toBe(texte.length); // each once
+    for (const t of texte) expect(t).not.toContain('…');
+    for (const x of e) for (const k of kreise) { // never over a symbol
+      expect(x.x1 < k.x - k.r || x.x0 > k.x + k.r || x.y1 < k.y - k.r || x.y0 > k.y + k.r, `${x.text} over ${k.id}`).toBe(true);
+    }
+    for (const t of moebel) expect(texte).not.toContain(t);
     const gemalt = await page.evaluate(() => window.rundgangDraufsicht.gezeichnet.dinge);
     expect(gemalt.filter((m) => m.form === 'sensor' || (m.form === 'spot' && !m.an))).toEqual([]); // a spot only while its lamp is on
     expect(gemalt.length).toBeGreaterThan(0); // the furniture is there, as shapes
   }
+  // the Erdgeschoss: its rooms by name; a tap on the Stehlampe says its name on the map
+  await page.locator('#etagen button[data-etage="erdgeschoss"]').click();
+  await page.waitForTimeout(300);
+  expect((await page.evaluate(() => window.rundgangDraufsicht.etiketten.map((x) => x.text)))).toEqual(expect.arrayContaining(['Wohnzimmer', 'Küche', 'Flur', 'Treppe']));
+  const lampe = await page.evaluate(() => window.rundgangDraufsicht.symbol('light.stehlampe'));
+  await page.mouse.click(lampe.x, lampe.y);
+  await expect.poll(() => page.evaluate(() => window.rundgangDraufsicht.etiketten.filter((x) => x.gewaehlt).map((x) => x.text))).toEqual(['Stehlampe']);
+  await page.mouse.click(lampe.x, lampe.y); // back as it was
   expect(moebel.length).toBeGreaterThan(0);
   // „Einrichten › Möbel & Geräte“ names the furniture and shows the spots and the sensor
   await page.locator('#stellen').click();

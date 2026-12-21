@@ -12,7 +12,7 @@ import { dingeStarten } from './dinge.js';
 import { draufsichtStarten } from './draufsicht.js';
 import { exportStarten } from './export.js';
 import { dachLesen, dachBauen, wandAnDach } from './dach.js';
-import { grundMalen, pfeilMalen, bilderLader, karteVon, grundrissVon, bildMalen, wlanMalen } from './plan.js';
+import { grundMalen, raumName, pfeilMalen, bilderLader, karteVon, grundrissVon, bildMalen, wlanMalen } from './plan.js';
 import { symboleLegen, symboleMalen } from './geraete.js';
 import { treppenLesen, gelaenderBauen, gelaenderIm, stehen, richtung, treppenZeichnen, treppenBeschreiben } from './treppen.js';
 
@@ -123,10 +123,6 @@ const NAMEN = { keller: 'Keller', kg: 'Keller', erdgeschoss: 'Erdgeschoss', eg: 
 
 function etagenName(g) {
   return g.name || NAMEN[g.id] || g.id;
-}
-
-function raumName(n) {
-  return n ? n.charAt(0).toUpperCase() + n.slice(1) : '';
 }
 
 // a slope of the roof in a room: its height above the room's floor at y, and where it holds

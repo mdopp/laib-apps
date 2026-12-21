@@ -63,7 +63,7 @@
 // gespiegelt, treffer, wie}; window.rundgangDraufsicht for tests.
 
 
-import { grundMalen, pfeilMalen, bilderLader, karteVon, grundrissVon, bildMalen, aufBild, wlanMalen } from './plan.js';
+import { grundMalen, raumName, pfeilMalen, bilderLader, karteVon, grundrissVon, bildMalen, aufBild, wlanMalen } from './plan.js';
 import { suchWorte, artWort, kurzFormen, symboleLegen, symboleMalen, glimmen, farbeCss } from './geraete.js';
 import { raeumeStarten } from './raeume.js';
 import { ebenenStarten } from './ebenen.js';
@@ -341,7 +341,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
       || symbole.some((s) => s !== eigen && b.x0 < s.x + mass.dpr * SYMBOL && s.x - mass.dpr * SYMBOL < b.x1 && b.y0 < s.y + mass.dpr * SYMBOL && s.y - mass.dpr * SYMBOL < b.y1);
     const box = (x, y, w) => ({ x0: x - w / 2 - 2 * dpr, x1: x + w / 2 + 2 * dpr, y0: y - h / 2, y1: y + h / 2 });
     const kandidaten = [];
-    const sym = symbole.find((q) => q.d.k === gewaehlt), mg = !sym && gewaehlt && ms.find((m) => schluessel(m) === gewaehlt);
+    const sym = symbole.find((q) => q.d.k === gewaehlt), mg = !sym && mitMoebel && gewaehlt && ms.find((m) => schluessel(m) === gewaehlt);
     if (sym) kandidaten.push({ text: kurzFormen(sym.d.name), x: sym.x, y: sym.y + mass.dpr * SYMBOL + h / 2 + 3 * dpr, breite: 220 * dpr, sel: true, eigen: sym });
     if (mg) { const [x, y] = px([mg.x, mg.y]); kandidaten.push({ text: kurzFormen(mg.name), x, y, breite: 220 * dpr, sel: true }); }
     // a piece too small for its word: under it, last, only where no other piece, label or symbol is, inside the picture
@@ -360,24 +360,54 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
       // its middle, else its upper or lower part (a lamp's symbol may sit on a table's middle)
       kandidaten.push({ text: kurzFormen(m.name), x, y, breite: w - 4 * dpr, orte: [0, -rand, rand] });
     }
-    for (const s of symbole) if (s !== sym) kandidaten.push({ text: kurzFormen(s.d.name, s.d.raumName), x: s.x, y: s.y + mass.dpr * SYMBOL + h / 2 + 2 * dpr, breite: 90 * dpr, eigen: s, frei: !mitMoebel });
+    // the family's view: each room's name once, faint, in its middle (or a little above or below it, never over a
+    // symbol, left out where the room is too small); the stairwell reads „Treppe“. A device's name only on its tap.
+    if (!mitMoebel) {
+      const aufMeter = (X, Y) => [(X - mass.bx) / mass.s, (mass.by - Y) / mass.s];
+      const flaeche = (u) => Math.abs(u.reduce((a, p, i) => { const q = u[(i + 1) % u.length]; return a + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+      const raum = (umriss, text) => {
+        const xs = umriss.map((p) => px(p)), x0 = Math.min(...xs.map((p) => p[0])), x1 = Math.max(...xs.map((p) => p[0]));
+        const y0 = Math.min(...xs.map((p) => p[1])), y1 = Math.max(...xs.map((p) => p[1])), hh = y1 - y0;
+        if (hh < 2 * h) return;
+        const [mx, my] = px(umriss.reduce((a, p) => [a[0] + p[0] / umriss.length, a[1] + p[1] / umriss.length], [0, 0]));
+        // places near the middle, first those on no piece of furniture, then any (never on a symbol)
+        const nah = [];
+        for (const dy of [0, -1.5, 1.5, -3, 3, -4.5, 4.5]) for (const dx of [0, -0.25, 0.25]) nah.push([mx + dx * (x1 - x0), my + dy * h]);
+        const orte = nah.filter(([x, y]) => y - h / 2 >= y0 && y + h / 2 <= y1 && innen(aufMeter(x, y), umriss));
+        // „Heizung/HV“: the whole name, else its first part
+        kandidaten.push({ text: [...new Set([text, text.split(/\s*\/\s*/)[0]])], breite: x1 - x0 - 8 * dpr, orte: [...orte.map((o) => [...o, true]), ...orte], raum: true, umriss });
+      };
+      for (const r of E.raeume) if (!r.fremd && !r.draussen && r.umriss && r.umriss.length > 2) raum(r.umriss, raumName(r.anzeige || r.name));
+      const tr = E.treppen.filter((t) => t.umriss && t.umriss.length > 2).sort((a, b) => flaeche(b.umriss) - flaeche(a.umriss))[0];
+      if (tr) raum(tr.umriss, 'Treppe');
+    } else for (const s of symbole) if (s !== sym) kandidaten.push({ text: kurzFormen(s.d.name, s.d.raumName), x: s.x, y: s.y + mass.dpr * SYMBOL + h / 2 + 2 * dpr, breite: 90 * dpr, eigen: s });
     kandidaten.push(...draussen);
     etiketten = [];
     for (const k of kandidaten) {
-      const t = passend(k.text, k.breite, messen);
+      cx.font = `${(k.raum ? 10 : 12) * dpr}px ${tok('--font') || 'sans-serif'}`;
+      let t = passend(k.text, k.breite, messen);
       if (!t) continue;
       const ok = (b) => !kollidiert(b, k.eigen) && b.x0 >= 0 && b.x1 <= leinwand.width && b.y0 >= 0 && b.y1 <= leinwand.height
-        && (!k.meiden || !stuecke.some((q) => q.m !== k.meiden && b.x0 < q.x1 && q.x0 < b.x1 && b.y0 < q.y1 && q.y0 < b.y1))
-        && (!k.frei || !stuecke.some((q) => b.x0 < q.x1 && q.x0 < b.x1 && b.y0 < q.y1 && q.y0 < b.y1 && !(q.x0 <= b.x0 && b.x1 <= q.x1 && q.y0 <= b.y0 && b.y1 <= q.y1)));
-      const y = (k.orte || [0]).map((d) => k.y + d).find((yy) => k.sel || ok(box(k.x, yy, messen(t))));
-      if (y == null) continue;
-      k.y = y;
+        && (!k.meiden || !stuecke.some((q) => q.m !== k.meiden && b.x0 < q.x1 && q.x0 < b.x1 && b.y0 < q.y1 && q.y0 < b.y1));
+      if (k.raum) { // a room's name: its own places (x, y, on no furniture), clear of every symbol by a margin
+        const rund = (b) => ({ x0: b.x0 - SYMBOL * dpr * 0.6, x1: b.x1 + SYMBOL * dpr * 0.6, y0: b.y0 - SYMBOL * dpr * 0.6, y1: b.y1 + SYMBOL * dpr * 0.6 });
+        const drin = (b) => [[b.x0, b.y0], [b.x1, b.y0], [b.x0, b.y1], [b.x1, b.y1]].every(([x, y]) => innen([(x - mass.bx) / mass.s, (mass.by - y) / mass.s], k.umriss));
+        const platz = (w) => k.orte.find(([x, y, ohne]) => { const b = box(x, y, messen(w)); return ok(rund(b)) && ok(b) && drin(b)
+          && (!ohne || !stuecke.some((q) => b.x0 < q.x1 && q.x0 < b.x1 && b.y0 < q.y1 && q.y0 < b.y1)); });
+        const w = k.text.slice(k.text.indexOf(t)).find((x) => platz(x)); // the longest form that has a place
+        if (!w) continue;
+        t = w; [k.x, k.y] = platz(w);
+      } else {
+        const y = (k.orte || [0]).map((d) => k.y + d).find((yy) => k.sel || ok(box(k.x, yy, messen(t))));
+        if (y == null) continue;
+        k.y = y;
+      }
       const b = box(k.x, k.y, messen(t));
       frei.push(b);
       if (k.sel) { cx.fillStyle = tok('--panel'); cx.fillRect(b.x0 - 3 * dpr, b.y0 - 2 * dpr, b.x1 - b.x0 + 6 * dpr, b.y1 - b.y0 + 4 * dpr); }
-      cx.fillStyle = tok('--ink');
+      cx.fillStyle = tok(k.raum ? '--muted' : '--ink');
       cx.fillText(t, k.x, k.y);
-      etiketten.push({ text: t, x0: b.x0 / dpr, x1: b.x1 / dpr, y0: b.y0 / dpr, y1: b.y1 / dpr, gewaehlt: !!k.sel });
+      etiketten.push({ text: t, x0: b.x0 / dpr, x1: b.x1 / dpr, y0: b.y0 / dpr, y1: b.y1 / dpr, gewaehlt: !!k.sel, raum: !!k.raum });
     }
     cx.textBaseline = 'alphabetic';
   }
@@ -1095,6 +1125,8 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     // the devices' symbols and the labels as drawn, in css px of the canvas (a test: none overlaps another)
     get symbole() { return symbole.map((q) => ({ id: q.d.id, name: q.d.name, x: q.x / mass.dpr, y: q.y / mass.dpr, r: SYMBOL })); },
     get etiketten() { return etiketten; },
+    // the device symbols as drawn (css px within the canvas, like the labels): their middles and radius
+    get kreise() { return symbole.map((q) => ({ id: q.d.id, x: q.x / mass.dpr, y: q.y / mass.dpr, r: SYMBOL })); },
     // where a device's symbol is on the screen
     symbol(id) {
       const q = symbole.find((x) => x.d.id === id);

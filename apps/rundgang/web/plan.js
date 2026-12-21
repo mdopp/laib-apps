@@ -8,6 +8,9 @@
 // through), its stairs and its solid walls (wand: their colour), on cx with px (metres → canvas px), s canvas px a
 // metre, d the thinnest line. Only floor e (owner 2026-12-21: „Die Linien aus der anderen Etage“): never a room, wall or
 // roof of another floor; what it drew is cx.canvas.gezeichnet {etage, raeume, waende, treppen} (names, ids; for tests)
+// a room's name as the family reads it: its display name, else the plan's, capitalised
+export const raumName = (n) => (n ? String(n).charAt(0).toUpperCase() + String(n).slice(1) : '');
+
 export function grundMalen(cx, e, { px, s, d = 1, tok, hier = null, alpha = 1, treppen = true, wand = '--muted' }) {
   const pfad = (poly) => { cx.beginPath(); poly.forEach((p, i) => (i ? cx.lineTo(...px(p)) : cx.moveTo(...px(p)))); cx.closePath(); };
   const g = { etage: e.id, raeume: [], waende: [], treppen: [], draussen: [] };
@@ -20,9 +23,9 @@ export function grundMalen(cx, e, { px, s, d = 1, tok, hier = null, alpha = 1, t
   for (const r of e.raeume.filter((x) => x.draussen)) {
     pfad(r.umriss); cx.fillStyle = tok('--ok-soft'); cx.fill();
     const xs = r.umriss.map((p) => px(p)), mx = xs.reduce((a, p) => a + p[0], 0) / xs.length, my = xs.reduce((a, p) => a + p[1], 0) / xs.length;
-    const name = String(r.anzeige || r.name || ''), w = Math.max(...xs.map((p) => p[0])) - Math.min(...xs.map((p) => p[0]));
+    const w = Math.max(...xs.map((p) => p[0])) - Math.min(...xs.map((p) => p[0]));
     cx.font = `${11 * d}px ${tok('--font') || 'sans-serif'}`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    const t = name.replace(/^./, (c) => c.toUpperCase());
+    const t = raumName(r.anzeige || r.name);
     if (cx.measureText(t).width <= w - 4 * d) { cx.fillStyle = tok('--muted'); cx.fillText(t, mx, my); }
     g.draussen.push(r.name);
   }
