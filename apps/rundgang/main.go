@@ -29,7 +29,7 @@ import (
 
 const proxyHeader = "X-Rundgang-Proxy" // the header laib renders for the route's proxySecret
 
-//go:embed web/index.html web/rundgang.js web/dinge.js web/draufsicht.js web/formen.js web/export.js web/treppen.js web/dach.js web/plan.js web/three.min.js web/gestaltung.css
+//go:embed web/index.html web/rundgang.js web/dinge.js web/draufsicht.js web/formen.js web/export.js web/treppen.js web/dach.js web/plan.js web/raeume.js web/three.min.js web/gestaltung.css
 var web embed.FS
 
 // errKeinHaus: the plan is not there yet (the page says so in German)
@@ -37,6 +37,14 @@ var errKeinHaus = errors.New("kein Haus hinterlegt")
 
 // hausLesen is the house's plan, as JSON with its floors ("geschosse"). Today
 // one file; later Homes' Hauskarte, service to service.
+// bilderOrdner is where the house's pictures and the rooms' words are kept: RUNDGANG_BILDER, else beside the plan
+func bilderOrdner(pfad string) string {
+	if d := os.Getenv("RUNDGANG_BILDER"); d != "" {
+		return d
+	}
+	return filepath.Dir(pfad)
+}
+
 func hausLesen(pfad string) ([]byte, error) {
 	b, err := os.ReadFile(pfad)
 	if errors.Is(err, os.ErrNotExist) || pfad == "" {
@@ -51,7 +59,7 @@ func hausLesen(pfad string) ([]byte, error) {
 	if err := json.Unmarshal(b, &plan); err != nil || len(plan.Geschosse) == 0 {
 		return nil, fmt.Errorf("%s ist kein Hausplan mit Geschossen", pfad)
 	}
-	return b, nil
+	return (&bilder{dir: bilderOrdner(pfad)}).raeumeAnwenden(b), nil // an admin's names and areas of its rooms (bilder.go)
 }
 
 func handler(secret, hausPfad string, hs homes) http.Handler {
@@ -93,6 +101,15 @@ func handler(secret, hausPfad string, hs homes) http.Handler {
 	mux.HandleFunc("GET /geraete.json", nur(hs.geraete))
 	mux.HandleFunc("POST /schalten", nur(hs.schalten))
 	mux.HandleFunc("GET /foto/{raum}/{id}", nur(hs.foto))
+	if b := hs.bild; b != nil { // the tabs „Grundriss“ and „Räume“ of „Einrichten“ (bilder.go)
+		mux.HandleFunc("GET /grundriss/{datei}", nur(b.grundrissBild))
+		mux.HandleFunc("POST /grundriss/{etage}", nur(b.grundrissHochladen))
+		mux.HandleFunc("POST /grundriss/{etage}/lage", nur(b.grundrissLegen))
+		mux.HandleFunc("DELETE /grundriss/{etage}", nur(b.grundrissLoeschen))
+		mux.HandleFunc("POST /foto/{raum}", nur(b.fotoHochladen))
+		mux.HandleFunc("DELETE /foto/{raum}/{id}", nur(b.fotoLoeschen))
+		mux.HandleFunc("POST /raum", nur(b.raumSetzen))
+	}
 	if hs.platz != nil {
 		a := ausrichter{hs}
 		mux.HandleFunc("GET /karte/{datei}", nur(hs.platz.karteBild))
@@ -103,6 +120,9 @@ func handler(secret, hausPfad string, hs homes) http.Handler {
 		mux.HandleFunc("GET /intern/erkennen", e.intern(e.sicht))
 		mux.HandleFunc("POST /intern/erkennen/start", e.intern(e.starten))
 		mux.HandleFunc("POST /intern/erkennen/wort", e.intern(e.wort))
+		mux.HandleFunc("GET /erkennen", nur(e.vonSeite(e.sicht))) // the same for an admin's tab „Räume“
+		mux.HandleFunc("POST /erkennen/start", nur(e.vonSeite(e.starten)))
+		mux.HandleFunc("POST /erkennen/wort", nur(e.vonSeite(e.wort)))
 	}
 	mux.HandleFunc("POST /platz", nur(func(w http.ResponseWriter, r *http.Request) {
 		if eigen == nil || eigen.pfad == "" {
@@ -111,7 +131,7 @@ func handler(secret, hausPfad string, hs homes) http.Handler {
 		}
 		eigen.platzSetzen(w, r)
 	}))
-	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "draufsicht.js": "text/javascript", "formen.js": "text/javascript", "export.js": "text/javascript", "treppen.js": "text/javascript", "dach.js": "text/javascript", "plan.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
+	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "draufsicht.js": "text/javascript", "formen.js": "text/javascript", "export.js": "text/javascript", "treppen.js": "text/javascript", "dach.js": "text/javascript", "plan.js": "text/javascript", "raeume.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
 		mux.HandleFunc("GET /"+name, nur(func(w http.ResponseWriter, r *http.Request) { datei(w, name, typ) }))
 	}
 	return mux
@@ -160,6 +180,10 @@ func main() {
 		ueber = filepath.Join(filepath.Dir(pfad), "roboterkarte.json")
 	}
 	hs.platz = &platzer{haus: pfad, ueber: ueber, eigen: &eigene{pfad: platzPfad}, karteHole: hs.karte}
+	if pfad != "" { // the house's pictures beside the plan, Homes' coming over once (bilder.go, uebernahme.go)
+		hs.bild = &bilder{dir: bilderOrdner(pfad)}
+		go (&uebernahme{hs: hs, b: hs.bild, takt: time.Minute}).schleife()
+	}
 	if pfad != "" { // the recognition's results beside the plan; the model proxy is laib's builtins
 		hs.erk = &erkennung{p: erkennen.Open(filepath.Dir(pfad), ki.Neu(os.Getenv("MODEL_URL"), os.Getenv("MODEL_LEASE"), os.Getenv("MODEL_KEY"))),
 			hs: hs, takt: time.Minute, frisch: 10 * time.Second}

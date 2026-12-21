@@ -257,3 +257,48 @@ func TestUebernahmeVonHomes(t *testing.T) {
 		t.Errorf("410: done without taking again: %v", f.gefragt)
 	}
 }
+
+// Ablauf A-70: in „Einrichten › Räume“ an admin starts „Möbel erkennen“ himself, on the photos the Rundgang keeps
+// (made 1024 pixels here, Homes not asked for them), reads the step and the list and gives his word; the family
+// may not
+func TestErkennenAufDerSeite(t *testing.T) {
+	p := kifake.New("qwen3.6-35b-a3b")
+	t.Cleanup(p.Close)
+	p.Modelle = kifake.KatalogMit("inkling-2-mini", "Inkling 2 Mini")
+	p.Lease, p.Leihen = kifake.Lease{State: "none", Alias: "qwen3.6-35b-a3b"}, true
+	p.ProModell = map[string]kifake.Antwort{"inkling-2-mini": {Content: `{"dinge":[{"name":"Esstisch"}]}`}, "qwen3.6-35b-a3b": {Content: `{"dinge":[{"name":"Esstisch"}]}`}}
+	f := &erkHomes{alt: http.StatusGone}
+	_, e := mitErkennung(t, f, p)
+	e.hs.bild = &bilder{dir: t.TempDir()}
+	id, err := e.hs.bild.fotoNeu("kueche", "", einBild(t, 2000, 1500, false))
+	if err != nil {
+		t.Fatal(err)
+	}
+	hs := e.hs
+	hs.erk = e
+	h := handler(geheim, "", hs)
+	if code, _ := post(t, h, "/erkennen/start", `{"raum":"kueche","fotos":["`+id+`"]}`, viaCaddy); code != 403 {
+		t.Errorf("family: %d", code)
+	}
+	if code, _, _ := get(t, h, "/erkennen", viaCaddy); code != 403 {
+		t.Errorf("family reads: %d", code)
+	}
+	if code, body := post(t, h, "/erkennen/start", `{"raum":"kueche","fotos":["`+id+`"]}`, alsAdmin); code != 202 {
+		t.Fatalf("start: %d %s", code, body)
+	}
+	if fotos := f.asked("GET /intern/rundgang/foto/"); len(fotos) != 0 {
+		t.Errorf("Homes asked for a photo kept here: %v", fotos)
+	}
+	for bis := time.Now().Add(10 * time.Second); e.p.Jetzt().Laeuft; time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(bis) {
+			t.Fatal("the run never ended")
+		}
+	}
+	code, body, _ := get(t, h, "/erkennen", alsAdmin)
+	if code != 200 || !strings.Contains(body, `"Esstisch"`) {
+		t.Fatalf("the list: %d %s", code, body)
+	}
+	if code, body := post(t, h, "/erkennen/wort", `{"raum":"kueche","name":"Esstisch","tun":"urteil","urteil":"ja"}`, alsAdmin); code != 200 {
+		t.Errorf("his word: %d %s", code, body)
+	}
+}

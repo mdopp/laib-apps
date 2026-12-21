@@ -171,7 +171,7 @@ function lesen(plan) {
       const rb = eigen ? r.boden_m : boden;
       const begehbar = r.begehbar !== false && !/^hohlraum/i.test(r.name || '');
       return {
-        name: r.name || '', umriss: r.umriss, boden: rb, begehbar, aussen: begehbar && r.aussen === true, farben: r.farben || null,
+        name: r.name || '', anzeige: r.anzeige || null, umriss: r.umriss, boden: rb, begehbar, aussen: begehbar && r.aussen === true, farben: r.farben || null,
         fuerKarte: r.begehbar !== false && r.aussen !== true, // what the map's fit counts, as the server does (ausrichten.go maskeVon)
         // in the open (`aussen`: a terrace, a balcony), or on a floor whose rooms name their ceilings one without: no ceiling
         offen: begehbar && (r.aussen === true || (mitDecken && r.decke_abs_m == null)),
@@ -614,7 +614,7 @@ function bauen(haus, f) {
       if (!r.aussen) schatten += raumSchatten(eigen ? ganz : gruppe, e, r);
       const [lx, ly] = mitte(r.umriss);
       const unterDecke = Math.min(...deckenStuecke(r).filter((st) => innen([lx, ly], st.umriss)).map((st) => st.hoehe(ly)), r.decke);
-      const sp = schild(raumName(r.name), f);
+      const sp = schild(raumName(r.anzeige || r.name), f);
       sp.position.set(lx, Math.min(r.boden + 2.05, unterDecke - 0.3), -ly);
       sp.userData.y = sp.position.y;
       schilder.push(sp);
@@ -1092,7 +1092,7 @@ async function los() {
     return e.raeume.find((r) => r.begehbar && innen(p, r.umriss)) || null;
   }
   function zeigeOrt() {
-    const wo = ich.raum ? raumName(ich.raum.name) : ich.teil ? (ich.teil.art === 'podest' ? 'Podest' : 'Treppe') : 'unterwegs';
+    const wo = ich.raum ? raumName(ich.raum.anzeige || ich.raum.name) : ich.teil ? (ich.teil.art === 'podest' ? 'Podest' : 'Treppe') : 'unterwegs';
     ort.textContent = `${ich.e.name} · ${wo}`;
   }
   function raumPruefen() {

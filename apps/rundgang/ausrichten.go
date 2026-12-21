@@ -15,8 +15,6 @@ package main
 // „Vorschlag suchen“ after the hand. „Übernehmen“ of a hand pose is the same POST.
 
 import (
-	"github.com/mdopp/laib-apps/apps/rundgang/ablage"
-
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -436,15 +434,7 @@ func (a ausrichter) uebernehmen(w http.ResponseWriter, r *http.Request) {
 		satzAntwort(w, http.StatusBadRequest, "Dieser Vorschlag ist unvollständig; such ihn noch einmal.")
 		return
 	}
-	a.h.platz.mu.Lock()
-	alle, _, err := roboterkartenLesen(a.h.platz.ueber)
-	if err == nil {
-		alle[etage] = &q.Vorschlag
-		b, _ := json.MarshalIndent(alle, "", " ")
-		err = ablage.Ersetzen(a.h.platz.ueber, b)
-	}
-	a.h.platz.mu.Unlock()
-	if err != nil {
+	if err := a.h.platz.roboterkarteSetzen(etage, &q.Vorschlag); err != nil {
 		zeile(map[string]any{"ereignis": "uebernommen", "etage": etage, "grund": err.Error()})
 		satzAntwort(w, http.StatusInternalServerError, "Das ließ sich nicht speichern. Versuch es gleich noch einmal.")
 		return

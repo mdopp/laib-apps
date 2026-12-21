@@ -229,6 +229,17 @@ func (e *erkennung) intern(h http.HandlerFunc) http.HandlerFunc {
 	}
 }
 
+// vonSeite lets an admin of the page in (the tab „Räume“ of „Einrichten“): the same answers as Homes gets
+func (e *erkennung) vonSeite(h http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if !nurAdmin(w, r, "Möbel erkennen dürfen nur Admins.") {
+			return
+		}
+		e.uebernehmen(false)
+		h(w, r)
+	}
+}
+
 type sichtModell struct {
 	Modell     string  `json:"modell"`
 	Name       string  `json:"name"`
@@ -369,10 +380,13 @@ func (e *erkennung) starten(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// foto is one room photo as Homes serves it, at most 1024 pixels.
+// foto is one room photo at most 1024 pixels: the Rundgang's own, else as Homes serves it.
 func (e *erkennung) foto(raum, id string) ([]byte, error) {
 	if !nameRE.MatchString(id) {
 		return nil, errors.New("kein Foto")
+	}
+	if b, err := e.hs.bild.fotoLesen(raum, id, false, 1024); err == nil {
+		return b, nil
 	}
 	res, err := e.hs.holen("GET", "/intern/rundgang/foto/"+raum+"/"+id+".jpg?px=1024", nil)
 	if err != nil {
