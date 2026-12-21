@@ -325,7 +325,7 @@ func TestBilderVonHomes(t *testing.T) {
 	s := f.server(t)
 	hs := homes{url: s.URL, token: "k", c: s.Client(), bild: &bilder{dir: dir}}
 	hs.platz = &platzer{haus: pfad, ueber: filepath.Join(dir, "roboterkarte.json"), eigen: &eigene{pfad: filepath.Join(dir, "platz.json")}, karteHole: hs.karte}
-	u := &uebernahme{hs: hs, b: hs.bild, takt: time.Hour}
+	u := neueUebernahme(hs, hs.bild, time.Hour, nil)
 	var fertig bool
 	zeilen := protokoll(t, func() { fertig = u.holen(true) })
 	if fertig || f.geloest != 0 {
@@ -370,7 +370,7 @@ func TestBilderVonHomes(t *testing.T) {
 	}{{http.StatusGone, true}, {http.StatusNotFound, false}} {
 		g := &altHomes{status: c.status}
 		s := g.server(t)
-		u := &uebernahme{hs: homes{url: s.URL, token: "k", c: s.Client(), bild: &bilder{dir: t.TempDir()}}, takt: time.Hour}
+		u := neueUebernahme(homes{url: s.URL, token: "k", c: s.Client(), bild: &bilder{dir: t.TempDir()}}, nil, time.Hour, nil)
 		u.b = u.hs.bild
 		if got := u.holen(true); got != c.fertig || g.geloest != 0 {
 			t.Errorf("%d: %v", c.status, got)

@@ -22,6 +22,7 @@ import (
 	"math"
 	"math/cmplx"
 	"net/http"
+	"slices"
 	"sync"
 	"time"
 
@@ -36,8 +37,28 @@ type uebernahme struct {
 	b        *bilder
 	takt     time.Duration
 	mu       sync.Mutex
-	fertig   bool
+	tueren   []*tuer
 	versucht time.Time
+}
+
+// tuer is one of Homes' one-time doors: GET what it still keeps (410: nothing, done; 404: a Homes from before,
+// asked again later), nehmen keeps what the Rundgang lacks and says how much of each (one '[rundgang]' line
+// ereignis), then DELETE and Homes deletes its copies; an error of nehmen keeps Homes' copies until next time
+type tuer struct {
+	pfad, ereignis string
+	nehmen         func(roh []byte) (map[string]any, error)
+	fertig         bool
+}
+
+// neueUebernahme brings Homes' plans and photos over (bilder-alt), and with ab Robert's maps, their floors and the
+// devices' places (hausmodell-alt, hausmodell.go)
+func neueUebernahme(hs homes, b *bilder, takt time.Duration, ab *kartenAblage) *uebernahme {
+	u := &uebernahme{hs: hs, b: b, takt: takt}
+	u.tueren = []*tuer{{pfad: bilderAltPfad, ereignis: "uebernahme", nehmen: u.bilderNehmen}}
+	if ab != nil {
+		u.tueren = append(u.tueren, &tuer{pfad: hausmodellAltPfad, ereignis: "hausmodell", nehmen: ab.altNehmen})
+	}
+	return u
 }
 
 // bilderAlt is Homes' list: per floor its plan's size, per area its photos' ids
@@ -56,54 +77,79 @@ func (u *uebernahme) schleife() {
 	}
 }
 
-// holen takes Homes' pictures over (jetzt: now, else at most every takt); true when nothing is left to take
+// holen takes what Homes' doors still hold (jetzt: now, else at most every takt); true when nothing is left to take
 func (u *uebernahme) holen(jetzt bool) bool {
 	u.mu.Lock()
 	defer u.mu.Unlock()
-	if u.fertig || !jetzt && time.Since(u.versucht) < u.takt {
-		return u.fertig
+	fertig := !slices.ContainsFunc(u.tueren, func(t *tuer) bool { return !t.fertig })
+	if fertig || !jetzt && time.Since(u.versucht) < u.takt {
+		return fertig
 	}
 	u.versucht = time.Now()
-	res, err := u.hs.holen("GET", bilderAltPfad, nil)
+	fertig = true
+	for _, t := range u.tueren {
+		if !t.fertig {
+			t.fertig = u.tuerHolen(t)
+		}
+		fertig = fertig && t.fertig
+	}
+	return fertig
+}
+
+// tuerHolen is one door once; true when it is done
+func (u *uebernahme) tuerHolen(t *tuer) bool {
+	res, err := u.hs.holen("GET", t.pfad, nil)
 	if err != nil {
-		log.Printf("rundgang: uebernahme: %v", err)
+		log.Printf("rundgang: %s: %v", t.ereignis, err)
 		return false
 	}
-	var alt bilderAlt
+	var roh []byte
 	switch res.StatusCode {
 	case http.StatusGone:
 		res.Body.Close()
-		u.fertig = true
 		return true
 	case http.StatusOK:
-		err = json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&alt)
+		roh, err = io.ReadAll(io.LimitReader(res.Body, 1<<20))
 		res.Body.Close()
 	default:
 		res.Body.Close()
 		return false // a Homes from before: asked again later
 	}
-	if err != nil {
-		log.Printf("rundgang: uebernahme: Homes' list does not read: %v", err)
+	var n map[string]any
+	if err == nil {
+		n, err = t.nehmen(roh)
+	}
+	if n == nil {
+		log.Printf("rundgang: %s: Homes' list does not read: %v", t.ereignis, err)
 		return false
 	}
-	n, err := u.nehmen(alt)
-	zeile(map[string]any{"ereignis": "uebernahme", "grundrisse": n.grundrisse, "fotos": n.fotos, "schon_da": n.schonDa, "geraete": n.geraete, "karten": n.karten, "fehler": fehlerText(err)})
+	n["ereignis"], n["fehler"] = t.ereignis, fehlerText(err)
+	zeile(n)
 	if err != nil {
 		return false // what came is kept; the rest next time, Homes keeps its copies until then
 	}
-	weg, err := u.hs.holen("DELETE", bilderAltPfad, nil)
+	weg, err := u.hs.holen("DELETE", t.pfad, nil)
 	if err != nil {
-		log.Printf("rundgang: uebernahme: Homes did not delete: %v", err)
+		log.Printf("rundgang: %s: Homes did not delete: %v", t.ereignis, err)
 		return false
 	}
 	weg.Body.Close()
 	if weg.StatusCode != http.StatusOK && weg.StatusCode != http.StatusGone {
-		log.Printf("rundgang: uebernahme: Homes did not delete: %s", weg.Status)
+		log.Printf("rundgang: %s: Homes did not delete: %s", t.ereignis, weg.Status)
 		return false
 	}
-	log.Printf("rundgang: uebernahme: Homes deleted its plans and photos: %s", weg.Status)
-	u.fertig = true
+	log.Printf("rundgang: %s: Homes deleted its copies: %s", t.ereignis, weg.Status)
 	return true
+}
+
+// bilderNehmen is bilder-alt's list taken
+func (u *uebernahme) bilderNehmen(roh []byte) (map[string]any, error) {
+	var alt bilderAlt
+	if err := json.Unmarshal(roh, &alt); err != nil {
+		return nil, err
+	}
+	n, err := u.nehmen(alt)
+	return map[string]any{"grundrisse": n.grundrisse, "fotos": n.fotos, "schon_da": n.schonDa, "geraete": n.geraete, "karten": n.karten}, err
 }
 
 func fehlerText(err error) string {
@@ -141,7 +187,7 @@ func (u *uebernahme) nehmen(alt bilderAlt) (gezaehlt, error) {
 			n.schonDa++
 			continue
 		}
-		raw, err := u.laden("/intern/rundgang/bilder-alt/grundriss/" + etage + ".jpg")
+		raw, err := u.hs.laden("/intern/rundgang/bilder-alt/grundriss/" + etage + ".jpg")
 		if err != nil {
 			fehler = append(fehler, fmt.Errorf("Grundriss %s: %w", etage, err))
 			continue
@@ -165,7 +211,7 @@ func (u *uebernahme) nehmen(alt bilderAlt) (gezaehlt, error) {
 				n.schonDa++
 				continue
 			}
-			raw, err := u.laden("/intern/rundgang/foto/" + raum + "/" + id + ".jpg")
+			raw, err := u.hs.laden("/intern/rundgang/foto/" + raum + "/" + id + ".jpg")
 			if err == nil {
 				_, err = u.b.fotoNeu(raum, id, raw)
 			}
@@ -189,8 +235,8 @@ func containsStr(xs []string, x string) bool {
 }
 
 // laden is one picture from Homes
-func (u *uebernahme) laden(pfad string) ([]byte, error) {
-	res, err := u.hs.holen("GET", pfad, nil)
+func (h homes) laden(pfad string) ([]byte, error) {
+	res, err := h.holen("GET", pfad, nil)
 	if err != nil {
 		return nil, err
 	}

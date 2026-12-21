@@ -1,7 +1,6 @@
 package main
 
 import (
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"io"
@@ -213,20 +212,12 @@ func moebelVon(as []erkennen.Antwort, ks []erkennen.Kandidat, name string, ist m
 	return out
 }
 
-// intern lets only Homes in: its key, and never through Caddy (which adds the proxy header to every request).
+// intern lets only Homes in (nurHomes), the old results taken over first
 func (e *erkennung) intern(h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		switch {
-		case r.Header.Get(proxyHeader) != "" || r.Header.Get("X-Forwarded-For") != "":
-			satzAntwort(w, http.StatusForbidden, "Nur von der Box, nicht über die Anmeldung.")
-		case e.hs.token == "" || subtle.ConstantTimeCompare([]byte(tok), []byte(e.hs.token)) != 1:
-			satzAntwort(w, http.StatusUnauthorized, "Nur Homes fragt hier, mit seinem Schlüssel.")
-		default:
-			e.uebernehmen(true) // Homes asks: the old results first
-			h(w, r)
-		}
-	}
+	return nurHomes(e.hs.token, func(w http.ResponseWriter, r *http.Request) {
+		e.uebernehmen(true) // Homes asks: the old results first
+		h(w, r)
+	})
 }
 
 // vonSeite lets an admin of the page in (the tab „Räume“ of „Einrichten“): the same answers as Homes gets

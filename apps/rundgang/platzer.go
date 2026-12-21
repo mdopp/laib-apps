@@ -25,7 +25,8 @@ type platzer struct {
 	haus      string
 	ueber     string // roboterkarte.json: an admin's „Übernehmen“ over the plan's roboterkarte (ausrichten.go)
 	eigen     *eigene
-	karteHole func(etage, sauger, karte string) ([]byte, string, error) // a floor's map picture from Homes; nil: none
+	karteHole func(etage, sauger, karte string) ([]byte, string, error) // a floor's map picture, kept here or Homes'; nil: none
+	ablage    *kartenAblage                                             // Robert's maps kept here (kartenablage.go); nil: Homes' only
 	mu        sync.Mutex
 	fertig    map[string]platzErgebnis // change → result
 	karten    map[string]kartenStand   // floor → its map, read, by its time
@@ -102,6 +103,7 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 		geraeteStellen(eg.em, eg.g.ID, eigen)
 		eg.em["karte_grund"] = ks.grund()
 		eg.em["roberts_karte"] = ks.ebene(eg.g.ID) // for everyone since 2026-12-21; an admin's only to lay it
+		p.ablage.wlanAuf(eg.em, p.ablage.kartenDerEtage(eg.em))
 		wlanSetzen(eg.em, ks)
 	}
 	p.stellenAlle(fmt.Sprintf("%x", h.Sum(nil)), alle, karten, eigen)
@@ -257,11 +259,7 @@ func (p *platzer) karteVon(em map[string]any, g planGeschoss) *kartenStand {
 // karteNachPlan: the floor's map as its roboterkarte names it, when Homes serves that one (another id of the same
 // robot on the floor: drawn anew)
 func (p *platzer) karteNachPlan(em map[string]any, g planGeschoss) *kartenStand {
-	rk := g.Roboter
-	var hbs []homesBild
-	if b, _ := json.Marshal(em["roboterkarten"]); json.Unmarshal(b, &hbs) != nil {
-		hbs = nil
-	}
+	rk, hbs := g.Roboter, p.ablage.kartenDerEtage(em)
 	var hb *homesBild
 	andere := false
 	for i := range hbs {

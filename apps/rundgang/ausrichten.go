@@ -334,8 +334,7 @@ func (a ausrichter) karteHolen(etage string) (planGeschoss, homesBild, *karte, e
 	var hbs []homesBild
 	for _, eg := range paare(geschosse, antwort) {
 		if eg.g.ID == etage {
-			bb, _ := json.Marshal(eg.em["roboterkarten"])
-			_ = json.Unmarshal(bb, &hbs)
+			hbs = a.h.platz.ablage.kartenDerEtage(eg.em)
 		}
 	}
 	if len(hbs) == 0 {
@@ -347,7 +346,7 @@ func (a ausrichter) karteHolen(etage string) (planGeschoss, homesBild, *karte, e
 			hb = x
 		}
 	}
-	bild, typ, err := a.h.karte(etage, hb.Sauger, hb.Karte)
+	bild, typ, err := a.h.platz.karteHole(etage, hb.Sauger, hb.Karte)
 	if err != nil {
 		return g, hb, nil, err
 	}
