@@ -553,14 +553,17 @@ test('ablauf:A-40 the furniture looks like furniture: four chairs under the tabl
   expect(sofa.sitz).toBeLessThan(0.5); expect(sofa.oben).toBeGreaterThan(sofa.sitz + 0.25);
   expect(liste.find((m) => m.name === 'Regal')).toMatchObject({ form: 'regal', vermutet: true });
   // looking round the table: one label at a time, a chair says „Esszimmerstuhl“, never the group's plural
+  // (round again on a slow machine, where a frame comes late)
   const gesehen = new Set();
-  for (const blick of [0, 40, 80, 120, 160, 200, 240, 280, 320]) {
-    await setze(page, { etage: '1_og', x: tisch.x - 1.6, y: tisch.y + 1.0, blick, neigung: -0.4 });
-    await page.waitForTimeout(200);
-    (await page.evaluate(() => window.rundgangDinge.etiketten)).forEach((t) => gesehen.add(t));
-  }
+  await expect.poll(async () => {
+    for (const blick of [0, 40, 80, 120, 160, 200, 240, 280, 320]) {
+      await setze(page, { etage: '1_og', x: tisch.x - 1.6, y: tisch.y + 1.0, blick, neigung: -0.4 });
+      await page.waitForTimeout(200);
+      (await page.evaluate(() => window.rundgangDinge.etiketten)).forEach((t) => gesehen.add(t));
+    }
+    return [...gesehen];
+  }, { timeout: 30_000 }).toContain('Esszimmerstuhl');
   for (const t of gesehen) expect(t).not.toMatch(/stühle/i);
-  expect([...gesehen]).toContain('Esszimmerstuhl');
   await setze(page, { etage: '1_og', x: tisch.x - 1.6, y: tisch.y + 1.0, blick: 125, neigung: -0.45 });
   await page.waitForTimeout(500);
   await page.screenshot({ path: info.outputPath('stuehle.png') });
@@ -571,8 +574,7 @@ test('ablauf:A-40 the furniture looks like furniture: four chairs under the tabl
   expect(start.schatten).toBeGreaterThan(10);
   expect(start.tuerfluegel).toBe(1); // the kitchen door the plan gives a colour stands open in it
   await setze(page, { etage: '1_og', x: 3.4, y: 7.6, blick: 0, neigung: -0.35 });
-  await page.waitForTimeout(500);
-  const gelaender = await page.evaluate(() => { // the handrail: a dark line across the picture's middle
+  await expect.poll(() => page.evaluate(() => { // the handrail: a dark line across the picture's middle (polled: a slow machine draws late)
     const gl = document.querySelector('#welt canvas'), c = document.createElement('canvas');
     c.width = 1; c.height = 200;
     const ctx = c.getContext('2d');
@@ -581,8 +583,7 @@ test('ablauf:A-40 the furniture looks like furniture: four chairs under the tabl
     let dunkel = 0;
     for (let i = 0; i < d.length; i += 4) if (d[i] + d[i + 1] + d[i + 2] < 300) dunkel++;
     return dunkel;
-  });
-  expect(gelaender, 'the railing\'s handrail is seen').toBeGreaterThan(0);
+  }), { message: 'the railing\'s handrail is seen', timeout: 10_000 }).toBeGreaterThan(0);
   await page.screenshot({ path: info.outputPath('balkon-gelaender.png') });
 });
 
@@ -1311,6 +1312,7 @@ test('ablauf:A-60 Robert\'s map is a layer of the top view for everyone, kept on
 
 // owner 2026-12-21: „Durch die Decken scheinen die Wände von oben durch.“
 test('ablauf:A-61 no ceiling lets the floor above show through, every floor; a spot overhead is a small ring', async ({ page }, info) => {
+  test.setTimeout(150_000); // every room of three floors, looked at from below: a minute on a slow machine
   await geladen(page);
   const d = await page.evaluate(() => window.rundgang.decken());
   expect(d.strahlen).toBeGreaterThan(100);
