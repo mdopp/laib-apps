@@ -86,7 +86,11 @@ func (h homes) geraete(w http.ResponseWriter, r *http.Request) {
 	}
 	if res.StatusCode == http.StatusOK {
 		if b = h.erk.einsetzen(b); h.platz != nil {
-			b = h.platz.setzen(b, map[string]any{"darf_stellen": istAdmin(r)})
+			extra := map[string]any{"darf_stellen": istAdmin(r)}
+			if istAdmin(r) { // which floors' lists the server keeps (zeichnung.go): an admin's page sends the changed ones
+				extra["zeichnungen"] = h.bild.zeichnungsHashes()
+			}
+			b = h.platz.setzen(b, extra)
 		}
 		b = h.bild.einsetzen(b)
 	}

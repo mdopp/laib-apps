@@ -1037,6 +1037,26 @@ function weitesterBlick(e, haus, p) {
 
 async function los() {
   const welt = document.getElementById('welt'), ort = document.getElementById('ort'), hilfe = document.getElementById('hilfe');
+  // the help: once a device, small at the bottom, fading after 4 s; never again once one walked or looked (stick, drag,
+  // key; owner 2026-12-21: it sat in the middle of the view). Remembered on the device (localStorage)
+  const HILFE = 'rundgang.hilfe';
+  let hilfeDa = false;
+  const gemerkt = () => { try { return localStorage.getItem(HILFE) === 'weg'; } catch { return false; } };
+  function hilfeZeigen() {
+    if (gemerkt()) return;
+    hilfeDa = true;
+    hilfe.classList.remove('weg');
+    erzaehle('hilfe', { zustand: 'gezeigt', grund: 'erstes_mal' });
+    setTimeout(() => hilfeWeg('zeit', false), 4000);
+  }
+  // hilfeWeg: the help fades (grund: why); merken: for good on this device (a move or a look, not the clock)
+  function hilfeWeg(grund, merken = true) {
+    if (merken && !gemerkt()) { try { localStorage.setItem(HILFE, 'weg'); } catch { /* no storage: it fades only */ } }
+    if (!hilfeDa) return;
+    hilfeDa = false;
+    hilfe.classList.add('weg');
+    erzaehle('hilfe', { zustand: 'weg', grund });
+  }
   const fehler = (satz, grund) => {
     erzaehle('fehler', { grund: String(grund) });
     const el = document.getElementById('fehler');
@@ -1188,7 +1208,11 @@ async function los() {
   const tasten = new Set(), stick = { id: null, ox: 0, oy: 0, f: 0, s: 0 }, blickZug = { id: null, x: 0, y: 0 };
   const stickEl = document.getElementById('stick'), knauf = stickEl.querySelector('i');
   const taste = (e) => (e.code && e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.key.toLowerCase());
-  window.addEventListener('keydown', (e) => { tasten.add(taste(e)); if (e.key.startsWith('Arrow')) e.preventDefault(); });
+  window.addEventListener('keydown', (e) => {
+    tasten.add(taste(e));
+    if (e.key.startsWith('Arrow')) e.preventDefault();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(taste(e))) hilfeWeg('taste');
+  });
   window.addEventListener('keyup', (e) => tasten.delete(taste(e)));
   window.addEventListener('blur', () => tasten.clear());
   // walking is the joystick, always there at the bottom left (owner 2026-12-20: „lass uns einen Joystick bitte permanent
@@ -1201,6 +1225,7 @@ async function los() {
     Object.assign(stick, { id: e.pointerId, ox: r.left + r.width / 2, oy: r.top + r.height / 2, f: 0, s: 0 });
     stickEl.setPointerCapture(e.pointerId);
     stickZiehen(e);
+    hilfeWeg('stick');
     e.preventDefault();
   });
   function stickZiehen(e) {
@@ -1226,6 +1251,7 @@ async function los() {
   });
   welt.addEventListener('pointermove', (e) => {
     if (e.pointerId !== blickZug.id) return;
+    if (Math.hypot(e.clientX - blickZug.x, e.clientY - blickZug.y) > 2) hilfeWeg('umsehen');
     ich.blick = (ich.blick + (e.clientX - blickZug.x) * 0.3 + 360) % 360;
     ich.neigung = Math.max(-1.2, Math.min(1.2, ich.neigung - (e.clientY - blickZug.y) * 0.005));
     blickZug.x = e.clientX; blickZug.y = e.clientY;
@@ -1268,7 +1294,7 @@ async function los() {
       auf(v.st);
     }
     ich.lauf += weg;
-    if (weg) hilfe.classList.add('weg');
+    if (weg) hilfeWeg('gegangen');
   }
   // standing on what a step found: its height, its part of a stair, its floor
   function auf(st) {
@@ -1391,7 +1417,7 @@ async function los() {
     setze({ x = ich.x, y = ich.y, etage, blick, neigung, boden } = {}) {
       const e = (etage && haus.etage(etage)) || ich.e;
       Object.assign(ich, { x, y });
-      hilfe.classList.add('weg');
+      hilfeWeg('setze', false);
       if (blick != null) ich.blick = blick;
       if (neigung != null) ich.neigung = neigung;
       ich.teil = null; ich.S = null;
@@ -1458,7 +1484,7 @@ async function los() {
     treppen: haus.treppen.map((S) => ({ von: S.L.id, nach: S.U.id, quelle: S.quelle, laeufe: S.laeufe.length, podeste: S.podeste.length,
       stufen: S.laeufe.reduce((n, lf) => n + lf.n, 0), gelaender: S.gelaender.length })), treppenteile: treppenZahl });
   for (const t of tuerenPruefen(haus)) erzaehle('tuer', t);
-  setTimeout(() => hilfe.classList.add('weg'), 7000);
+  hilfeZeigen();
   const draufsichtFeld = document.getElementById('draufsicht');
   renderer.setAnimationLoop(schritt);
 }

@@ -484,6 +484,29 @@ Dann bekommt es je Geschoss jede Karte darauf mit ihrem Bild (`/intern/hauskarte
 Und ein Gerät, dessen Platz der Rundgang nur schätzt, und ein Möbel sind nicht dabei,
 Und ein Platz, der noch auf eine gelegte Karte wartet (`kartenplaetze.json`, als Anteil des Kartenbilds), kommt so, wie er dort steht; legt ein Admin die Karte des Geschosses, steht er in der nächsten Minute in Metern in `platz.json`.
 
+### A-85 Ein Admin legt die Zeichnung jedes Geschosses für Homes ab
+Wenn ein Admin den Rundgang öffnet und die Geräte geladen sind,
+Dann zeichnet seine Seite jedes Geschoss so, wie die Draufsicht der Familie es auf einem Telefon ganz zeigt, und schickt jede Zeichnung, die anders ist als die abgelegte,
+Und der Rundgang prüft sie streng und behält sie ganz oder gar nicht; eine falsche lässt die alte stehen,
+Und öffnet er die Seite wieder, ohne dass sich etwas geändert hat, schickt sie nichts,
+Und die Seite eines Familienmitglieds schickt nie eine Zeichnung, und der Rundgang nähme sie nicht.
+
+### A-86 Homes' Hauskarte bekommt die Geschosse des Rundgangs mit ihrer Zeichnung
+Wenn Homes mit seinem Schlüssel `GET /intern/hauskarte.json` fragt,
+Dann steht jedes Geschoss des Plans, das ein Geschoss in Home Assistant ist, darin, auch ohne Karte von Robert, von unten nach oben (Keller, Erdgeschoss, 1 OG), mit dem Namen, den der Rundgang zeigt, und seiner abgelegten Zeichnung,
+Und danach die Geschosse, die nur eine Karte haben,
+Und die gelegte Karte eines Geschosses sagt, wie ihr Bild auf dem Plan liegt (Anteile des Bilds → Meter), so dass Homes sie unter die Zeichnung legen kann.
+
+### A-87 Die Draufsicht der Familie malt die Zeichnung
+Wenn jemand die Draufsicht öffnet,
+Dann malt sie das Geschoss aus derselben Zeichnung, die Homes bekommt: jede Wand, jedes Gerät da, wo die Zeichnung es hinlegt (beiseitegeschoben mit einem dünnen Strich zu seinem Platz), jeden Raumnamen an seiner Stelle,
+Und sie sieht genauso aus wie vorher.
+
+### A-88 Die Hilfe im Rundgang kommt einmal, klein und unten
+Wenn jemand den Rundgang auf einem Gerät zum ersten Mal öffnet,
+Dann steht die Hilfe („Kreis unten links: gehen …“) klein unten über dem Kreis, nie mitten im Bild, und verblasst nach etwa vier Sekunden,
+Und hat er einmal gegangen oder sich umgesehen, kommt sie auf diesem Gerät nie wieder.
+
 ### A-78 Die kleine Karte im Rundgang zeigt die Geräte und die Ebenen
 Wenn jemand im Rundgang (3D) geht,
 Dann zeigt die kleine Karte oben rechts sein Geschoss mit jedem Gerät darauf, als dasselbe Zeichen wie in der Draufsicht, nur kleiner, und so, wie es gerade ist: eine Lampe, die an ist, leuchtet in ihrer Farbe,
