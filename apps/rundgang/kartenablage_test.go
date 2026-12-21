@@ -393,3 +393,29 @@ func TestPlatzWartetAufKarte(t *testing.T) {
 		t.Errorf("as a fraction again: %v %v %v", fx, fy, ok)
 	}
 }
+
+// Ablauf A-83: der Name einer Karte sagt ihr Geschoss in jeder Schreibweise: „1.OG“, „OG“, „1. Stock“ und HA's
+// „Obergeschoss“ oder „1_og“ sind dasselbe erste Obergeschoss; eine Karte, die nur eine Nummer hat, sagt keines.
+func TestEtagenWort(t *testing.T) {
+	for _, gleich := range [][]string{
+		{"1.OG", "1. OG", "1_og", "OG", "Obergeschoss", "1. Obergeschoss", "Erstes OG", "1. Stock", "1 og"},
+		{"EG", "Erdgeschoss", "erdgeschoss"},
+		{"2.OG", "2. Obergeschoss", "Zweites OG"},
+		{"Keller", "KG", "Kellergeschoss"},
+	} {
+		for _, n := range gleich[1:] {
+			if etagenWort(n) != etagenWort(gleich[0]) {
+				t.Errorf("%q %q, %q %q", n, etagenWort(n), gleich[0], etagenWort(gleich[0]))
+			}
+		}
+	}
+	if etagenWort("2.OG") == etagenWort("OG") || etagenWort("EG") == etagenWort("OG") {
+		t.Error("another floor")
+	}
+	ab := &kartenAblage{etagen: []haEtage{{ID: "erdgeschoss", Name: "Erdgeschoss"}, {ID: "obergeschoss", Name: "Obergeschoss"}}, vom: time.Now(), jetzt: time.Now}
+	for k, want := range map[string]string{"1.OG": "obergeschoss", "OG": "obergeschoss", "EG": "erdgeschoss", "496172622": "", "Büro": ""} {
+		if got := ab.namensEtage(k); got != want {
+			t.Errorf("%q: %q, want %q", k, got, want)
+		}
+	}
+}

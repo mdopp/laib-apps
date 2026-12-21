@@ -102,6 +102,14 @@
   #draufsicht .karte img { width: 5.5rem; aspect-ratio: 1; object-fit: contain; border-radius: var(--radius-s); background: var(--panel); flex: none; }
   #draufsicht .karte > div { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
   #draufsicht .karte small { color: var(--muted); font-size: var(--text-s); }
+  #draufsicht .neue-karte { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2); margin-bottom: var(--space-2); border-radius: var(--radius-s);
+    background: var(--accent-soft); border: 1px solid var(--accent); }
+  #draufsicht .neue-karte img { width: 4.5rem; aspect-ratio: 1; object-fit: contain; border-radius: var(--radius-s); background: var(--panel); flex: none; }
+  #draufsicht .neue-karte > div { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-width: 0; }
+  #draufsicht .neue-karte small { color: var(--muted); font-size: var(--text-s); }
+  #draufsicht .neue-karte .chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
+  #draufsicht .neue-karte .chip { min-height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-pill); }
+  #draufsicht .neue-karte .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
   #draufsicht .karte .knoepfe { justify-content: flex-start; align-items: center; }
   #draufsicht .karte select { font: inherit; font-size: var(--text-m); padding: var(--space-1) var(--space-2); min-height: 40px;
     border: 1px solid var(--edge); border-radius: var(--radius-s); background: var(--bg); color: var(--ink); }

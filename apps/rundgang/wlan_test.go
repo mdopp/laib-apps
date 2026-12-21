@@ -15,7 +15,7 @@ func TestWLANInDenPixelnDerKarte(t *testing.T) {
 	messung := map[string]any{"karte": "1111", "gemessen": "2026-12-19T11:23:02Z",
 		"stufen": map[string]any{"gut": [][4]float64{{-69, -102, 2, 2}}, "mittel": [][4]float64{{0, 0, 1, 1}}}}
 	em := map[string]any{}
-	wlanSetzen(em, messung, ks)
+	wlanSetzen(em, []map[string]any{messung}, ks)
 	w, _ := em["wlan"].(map[string]any)
 	if w == nil || em["wlan_grund"] != nil {
 		t.Fatalf("not shown: %v", em)
@@ -32,7 +32,7 @@ func TestWLANInDenPixelnDerKarte(t *testing.T) {
 	halb := *ks.k
 	halb.platz = [4]float64{-69, -102, 76, 112}
 	em = map[string]any{}
-	wlanSetzen(em, messung, &kartenStand{k: &halb})
+	wlanSetzen(em, []map[string]any{messung}, &kartenStand{k: &halb})
 	if g := em["wlan"].(map[string]any)["stufen"].(map[string][][4]float64)["gut"][0]; g != [4]float64{0, 0, 4, 4} {
 		t.Errorf("scaled: %v", g)
 	}
@@ -49,7 +49,7 @@ func TestWLANInDenPixelnDerKarte(t *testing.T) {
 	} {
 		m := map[string]any{"karte": fall.karte, "stufen": map[string]any{"gut": [][4]float64{{0, 0, 1, 1}}}}
 		em := map[string]any{}
-		wlanSetzen(em, m, fall.ks)
+		wlanSetzen(em, []map[string]any{m}, fall.ks)
 		if em["wlan"] != nil || em["wlan_grund"] != fall.grund {
 			t.Errorf("%s: %v", name, em)
 		}
@@ -69,7 +69,7 @@ func TestWLANImRundgang(t *testing.T) {
 	frage := func(wlan map[string]any) ebenenAntwort {
 		hs := homes{url: homesNurHaus(t, nil).URL, token: "k", c: http.DefaultClient}
 		ab := demoAblage(t, t.TempDir(), "EG", "Neu")
-		ab.letzte = []saugerHA{{ID: "vacuum.robert", WLAN: wlan}}
+		ab.letzte = []saugerHA{{ID: "vacuum.robert", WLAN: wlan}} // a Homes of before: the newest alone
 		hs.platz = &platzer{haus: haus, eigen: &eigene{}, ablage: ab}
 		code, body, _ := get(t, handler(geheim, haus, hs), "/geraete.json", viaCaddy)
 		var a ebenenAntwort
@@ -110,4 +110,56 @@ func toF(v any) []float64 {
 		f = append(f, n)
 	}
 	return f
+}
+
+// Ablauf A-82: jede Karte hat ihre eigene Messung (bumper-wlan, homes#538: wlan_karten); ein Geschoss zeigt die
+// Messung der Karte, die auf ihm liegt, gefunden nach ihrer Nummer oder ihrem Namen, nie die eines anderen
+// Geschosses: hat Robert erst oben (1 OG) und dann unten (EG) gemessen, zeigt jedes Geschoss seine.
+func TestWLANJeGeschoss(t *testing.T) {
+	k := func(namen ...string) *kartenStand {
+		return &kartenStand{stand: "s", k: &karte{w: 160, h: 150, vb: [4]float64{0, 0, 160, 150}, platz: [4]float64{0, 0, 160, 150}, namen: namen, zuPx: affin{20, 0, 10, 0, -20, 200}}}
+	}
+	messung := func(karte, name, gemessen string, gut float64) map[string]any {
+		return map[string]any{"karte": karte, "name": name, "gemessen": gemessen, "stufen": map[string]any{"gut": [][4]float64{{gut, 0, 1, 1}}}}
+	}
+	unten := messung("27182818", "", "2026-12-21T15:44:00Z", 10)
+	oben := messung("31415926", "1.OG", "2026-12-21T14:50:00Z", 20)
+	alle := []map[string]any{unten, oben}
+	for name, fall := range map[string]struct {
+		ks       *kartenStand
+		gemessen any
+	}{
+		"the EG, by the map's id":       {k("27182818"), "2026-12-21T15:44:00Z"},
+		"the 1 OG, by the map's id":     {k("31415926"), "2026-12-21T14:50:00Z"},
+		"the 1 OG, by the robot's name": {k("1.OG"), "2026-12-21T14:50:00Z"},
+	} {
+		em := map[string]any{}
+		wlanSetzen(em, alle, fall.ks)
+		w, _ := em["wlan"].(map[string]any)
+		if w == nil || w["gemessen"] != fall.gemessen || em["wlan_grund"] != nil {
+			t.Errorf("%s: %v", name, em)
+		}
+	}
+	em := map[string]any{}
+	if wlanSetzen(em, []map[string]any{unten}, k("31415926")); em["wlan"] != nil || em["wlan_grund"] != wlanAndereKarte {
+		t.Errorf("the 1 OG never shows the EG's: %v", em)
+	}
+
+	// from sauger.json: each floor's maps get their own measurements, a Homes of before its newest alone
+	ab := &kartenAblage{letzte: []saugerHA{{ID: "vacuum.robert", WLAN: unten, WLANKarten: alle}, {ID: "vacuum.fremd", WLANKarten: []map[string]any{messung("27182818", "", "x", 1)}}}}
+	eg := []etagenKarte{{Sauger: "vacuum.robert", Name: "27182818"}}
+	og := []etagenKarte{{Sauger: "vacuum.robert", Name: "1.OG"}, {Sauger: "vacuum.robert", Name: "Büro"}}
+	if got := ab.wlanAuf(eg); len(got) != 1 || got[0]["gemessen"] != "2026-12-21T15:44:00Z" {
+		t.Errorf("the EG's: %v", got)
+	}
+	if got := ab.wlanAuf(og); len(got) != 1 || got[0]["karte"] != "31415926" {
+		t.Errorf("the 1 OG's, by its name: %v", got)
+	}
+	ab.letzte = []saugerHA{{ID: "vacuum.robert", WLAN: unten}}
+	if got := ab.wlanAuf(og); len(got) != 0 {
+		t.Errorf("a Homes of before: the newest is the EG's, nothing upstairs: %v", got)
+	}
+	if got := ab.wlanAuf(eg); len(got) != 1 {
+		t.Errorf("a Homes of before: the newest on its floor: %v", got)
+	}
 }
