@@ -1594,9 +1594,10 @@ test('ablauf:A-68 every thing of the plan moves (a spot of four), a cupboard is 
   const s0 = await wo('Deckenspot#3'), andere0 = await wo('Deckenspot#2');
   expect(s0.m.ziehbar).toBe(true);
   await page.mouse.click(s0.mitte.x, s0.mitte.y);
-  await page.mouse.move(s0.mitte.x, s0.mitte.y);
+  const s1 = await wo('Deckenspot#3');
+  await page.mouse.move(s1.mitte.x, s1.mitte.y);
   await page.mouse.down();
-  await page.mouse.move(s0.mitte.x - 0.4 * s0.mPx, s0.mitte.y, { steps: 6 });
+  await page.mouse.move(s1.mitte.x - 0.4 * s1.mPx, s1.mitte.y, { steps: 6 });
   await page.mouse.up();
   await expect(status).toHaveText('Gespeichert', { timeout: 10_000 });
   expect(ereignisse('stellen').at(-1)).toMatchObject({ ding: 'Deckenspot#3' });
@@ -1640,9 +1641,10 @@ test('ablauf:A-68 every thing of the plan moves (a spot of four), a cupboard is 
   expect(await page.evaluate(([x, y]) => window.rundgangDraufsicht.treffer(x, y), [r0.mitte.x, r0.mitte.y])).toBe('1_og/bad/Lautsprecher rechts');
   await page.mouse.click(r0.mitte.x, r0.mitte.y);
   await expect.poll(() => page.evaluate(() => window.rundgangDraufsicht.gewaehlt)).toBe('1_og/bad/Lautsprecher rechts');
-  await page.mouse.move(r0.mitte.x, r0.mitte.y);
+  const r1 = await wo('Lautsprecher rechts'); // where it is now: a longer sentence under the plan may scroll the page
+  await page.mouse.move(r1.mitte.x, r1.mitte.y);
   await page.mouse.down();
-  await page.mouse.move(r0.mitte.x + 0.3 * r0.mPx, r0.mitte.y, { steps: 5 });
+  await page.mouse.move(r1.mitte.x + 0.3 * r1.mPx, r1.mitte.y, { steps: 5 });
   await page.mouse.up();
   await expect(status).toHaveText('Gespeichert', { timeout: 10_000 });
   await expect.poll(async () => (await wo('Lautsprecher rechts')).m.x, { timeout: 5000 }).toBeCloseTo(r0.m.x + 0.3, 1);
