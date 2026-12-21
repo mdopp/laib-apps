@@ -132,11 +132,16 @@ func verkleinern(src image.Image, kante int) ([]byte, int, int, error) {
 // ---- the plans ----
 
 func (b *bilder) grundrisse() (map[string]grundriss, error) {
-	alle := map[string]grundriss{}
+	return jsonLesen[grundriss](b, "grundrisse.json")
+}
+
+// jsonLesen reads one of the files of floors or rooms by name; none is empty
+func jsonLesen[T any](b *bilder, datei string) (map[string]T, error) {
+	alle := map[string]T{}
 	if b == nil || b.dir == "" {
 		return alle, nil
 	}
-	raw, err := os.ReadFile(b.pfad("grundrisse.json"))
+	raw, err := os.ReadFile(b.pfad(datei))
 	if errors.Is(err, os.ErrNotExist) {
 		return alle, nil
 	}
@@ -301,18 +306,7 @@ func (b *bilder) fotoLesen(raum, id string, klein bool, px int) ([]byte, error) 
 // ---- the rooms ----
 
 func (b *bilder) raeume() (map[string]raumEigen, error) {
-	alle := map[string]raumEigen{}
-	if b == nil || b.dir == "" {
-		return alle, nil
-	}
-	raw, err := os.ReadFile(b.pfad("raeume.json"))
-	if errors.Is(err, os.ErrNotExist) {
-		return alle, nil
-	}
-	if err == nil {
-		err = json.Unmarshal(raw, &alle)
-	}
-	return alle, err
+	return jsonLesen[raumEigen](b, "raeume.json")
 }
 
 // raeumeAnwenden puts the admins' names and areas into the plan's rooms (each room then keeps its plan name as
