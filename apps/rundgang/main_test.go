@@ -15,7 +15,7 @@ const geheim = "s3cret"
 func get(t *testing.T, h http.Handler, path string, headers map[string]string) (int, string, http.Header) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodGet, "/", nil)
-	req.URL.Path = path // as sent, also with ../ in it
+	req.URL.Path, req.URL.RawQuery, _ = strings.Cut(path, "?") // as sent, also with ../ in it
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}

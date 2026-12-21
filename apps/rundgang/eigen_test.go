@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -86,11 +87,19 @@ func TestPlatzNurAdmin(t *testing.T) {
 		t.Errorf("the admin's place for everyone: %+v", s)
 	}
 	for _, b := range []string{`{"etage":"erdgeschoss","raum":"wohnzimmer","ding":"","x":1,"y":1}`, `{"etage":"a/b","raum":"x","ding":"y"}`,
-		`{"etage":"e","raum":"r","ding":"d","x":1e9,"y":0}`, `nicht json`} {
+		`{"etage":"e","raum":"r","ding":"d","x":1e9,"y":0}`, `{"etage":"e","raum":"r","ding":"d","x":1,"y":1,"h":7}`, `nicht json`} {
 		if code, body := post(t, h, "/platz", b, admin); code != 400 || !strings.Contains(body, "satz") {
 			t.Errorf("%s: %d %s", b, code, body)
 		}
 	}
+	// a thing's size and height, and one of several of a name by its count (owner 2026-12-21)
+	if code, body := post(t, h, "/platz", `{"etage":"1_og","raum":"bad","ding":"Deckenspot#3","x":2,"y":5,"b":0.6,"t":0.4,"h":2.05}`, admin); code != 200 {
+		t.Errorf("sized: %d %s", code, body)
+	}
+	if alle, _ := hs.platz.eigen.lesen(); !reflect.DeepEqual(alle["1_og/bad"]["Deckenspot#3"], eigenPlatz{X: 2, Y: 5, B: 0.6, T: 0.4, H: 2.05}) {
+		t.Errorf("kept with its size: %+v", alle["1_og/bad"])
+	}
+	post(t, h, "/platz", `{"etage":"1_og","raum":"bad","ding":"Deckenspot#3","zuruecksetzen":true}`, admin)
 	// a room named „heizung/pv“ (the cellar's, owner 2026-12-19) keeps its places like any other
 	if code, body := post(t, h, "/platz", `{"etage":"keller","raum":"heizung/pv","ding":"Regal/Schrank","x":1,"y":1}`, admin); code != 200 {
 		t.Errorf("a room with a slash: %d %s", code, body)

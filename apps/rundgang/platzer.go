@@ -343,8 +343,9 @@ func raumStellen(g planGeschoss, hr homesRaum, k *karte, eigen map[string]eigenP
 	for i, m := range ms {
 		if e, da := eigen[m.Name]; da {
 			b, t, _ := masse(m, sorte(m))
-			if e.B > 0 && e.T > 0 {
-				b, t = e.B, e.T
+			b, t, _ = e.masse(b, t, 0)
+			if e.H > 0 {
+				ms[i].Hoehe = e.H
 			}
 			fs[i] = fest{r: rechteck{c: pt{e.X, e.Y}, w: e.W, b: b, t: t}, regel: "vom Admin gestellt", vonHand: true, umriss: e.Umriss}
 		}

@@ -410,7 +410,7 @@ async function geladen(page) {
 test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in their rooms', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
-  expect(g).toMatchObject({ geraete: 21, fotos: 1, ohneRaum: 0 });
+  expect(g).toMatchObject({ geraete: 22, fotos: 1, ohneRaum: 0 });
   expect(g.moebel).toBeGreaterThanOrEqual(4);
   // placed on Homes' plan, the plan picture laid on the house by haus.json's two points: exact
   const lampe = await geraet(page, 'light.stehlampe');
@@ -508,7 +508,7 @@ test('ablauf:A-31 looking at a lamp and tapping switches it; it glows; an error 
 test('ablauf:A-33 a lamp Homes linked to the photos hangs over the table it names; a TV on its wall', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
-  expect(g).toMatchObject({ geraete: 21, verbunden: 9 }); // the Bad's lamp hangs where the plan furnishes it
+  expect(g).toMatchObject({ geraete: 22, verbunden: 10 }); // the Bad's lamp hangs where the plan furnishes it
   const orte = await page.evaluate(() => window.rundgangDinge.orte);
   expect(orte['Esstisch']).toBeTruthy();
   expect(orte['Hängeleuchte über dem Esstisch']).toBeUndefined(); // not a block of its own as well
@@ -753,7 +753,7 @@ test('ablauf:A-42 a room the plan furnishes shows exactly its things, in their p
   // the lamp over the Badewanne is the device light.bad, the things the plan names a device for are theirs: drawn once,
   // as the device (A-55)
   const geraete = soll.filter((x) => x.geraet || (x.form === 'haenge' && x.x === 1.0));
-  expect(geraete).toHaveLength(8);
+  expect(geraete).toHaveLength(10); // with the stereo pair, two things of one device
   expect(bad.length).toBe(soll.length - geraete.length);
   for (const s of soll.filter((x) => !geraete.includes(x))) {
     const m = bad.find((b) => b.name === s.name && Math.abs(b.x - s.x) < 0.001 && Math.abs(b.y - s.y) < 0.001);
@@ -991,7 +991,7 @@ test('ablauf:A-51 an admin finds the TV and a lamp in the list, taps one, it is 
   for (let i = 1; i <= 10; i++) await page.mouse.move(wo.x + (mPx * i) / 10, wo.y);
   await page.mouse.up();
   await expect(page.locator('#draufsicht [role=status]')).toHaveText('Gespeichert', { timeout: 10_000 });
-  expect(ereignisse('stellen').at(-1)).toMatchObject({ ding: 'Soundbar' });
+  expect(ereignisse('stellen').at(-1)).toMatchObject({ name: 'Soundbar' });
   await expect.poll(async () => (await sicht()).geraete.find((d) => d.id === 'media_player.soundbar').vonHand).toBe(true);
   const nachher = (await sicht()).geraete.find((d) => d.id === 'media_player.soundbar');
   expect(nachher.ohnePlatz).toBe(false);
@@ -1468,4 +1468,214 @@ test('ablauf:A-66 a blind the plan links hangs over both its glass doors, and a 
   await page.waitForTimeout(300);
   await geheBis(page, () => window.rundgang.position.y > 7.6);
   expect(await page.evaluate(() => window.rundgang.raum)).toBe('balkon');
+});
+
+// owner 2026-12-21: „Die Karte von Robert kann ich nicht manuell ausrichten … das würde ich hier aber erwarten.“
+test('ablauf:A-67 an admin lays Robert\'s map by hand: drag, twist, pinch when free, buttons, keys; the fit live; a search near it; a failed and a kept „Übernehmen“', async ({ page }, info) => {
+  const fs = require('fs');
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
+  await page.reload();
+  await geladen(page);
+  await page.locator('#stellen').click();
+  await page.locator('#draufsicht [data-ebene]').click();
+  const hand = () => page.evaluate(() => window.rundgangDraufsicht.hand);
+  const status = page.locator('#draufsicht [role=status]'), knopf = page.locator('#draufsicht [data-hand]');
+  await expect(knopf).toBeVisible();
+  await expect(page.locator('#draufsicht [data-hand-feld]')).toBeHidden();
+  // idle: where it lies now, the fit now and before (the same), the fine buttons
+  await knopf.click();
+  await expect(status).toContainText('Von Hand:', { timeout: 10_000 });
+  await expect(status).toContainText('(vorher ');
+  await expect(knopf).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#draufsicht [data-hand-feld]')).toBeVisible();
+  await expect(page.locator('#draufsicht [data-groesser="1"]')).toBeHidden(); // the scale fixed
+  const h0 = await hand();
+  expect(h0.fest).toBe(true);
+  expect(h0.treffer).toBeCloseTo(h0.vorher, 5);
+  expect(h0.treffer).toBeGreaterThan(0.85);
+  expect(ereignisse('hand').at(-1)).toMatchObject({ an: true, etage: 'erdgeschoss' });
+  await page.screenshot({ path: info.outputPath('hand-start.png') });
+  // dragging: while the finger is down it says so; the map follows, the fit drops off the rooms
+  await page.mouse.move(h0.mitte.x, h0.mitte.y);
+  await page.mouse.down();
+  await page.mouse.move(h0.mitte.x + 40, h0.mitte.y + 30, { steps: 5 });
+  const mitten = await hand();
+  expect(mitten.zieht).toBe(true);
+  await expect(status).toHaveAttribute('data-art', 'laeuft');
+  await page.mouse.up();
+  const h1 = await hand();
+  expect(h1.zieht).toBe(false);
+  expect(Math.hypot(h1.pose.tx - h0.pose.tx, h1.pose.ty - h0.pose.ty)).toBeGreaterThan(0.3);
+  expect(h1.treffer).toBeLessThan(h0.treffer - 0.05);
+  expect(ereignisse('hand_gelegt').at(-1)).toMatchObject({ wie: 'ziehen' });
+  await page.screenshot({ path: info.outputPath('hand-gezogen.png') });
+  // two fingers turn it about them; with the scale fixed its size stays
+  const c = h1.mitte;
+  await zweiFinger(page, [[c.x - 60, c.y], [c.x + 60, c.y]], [[c.x - 56, c.y - 21], [c.x + 56, c.y + 21]]);
+  const h2 = await hand();
+  expect(Math.abs(h2.pose.w - h1.pose.w)).toBeGreaterThan(0.2);
+  expect(h2.pose.s).toBeCloseTo(h1.pose.s, 6);
+  // „Maßstab frei“: a pinch sizes it, within 4.5 … 5.5 cm a pixel
+  await page.locator('#draufsicht [data-fest]').click();
+  await expect(page.locator('#draufsicht [data-fest]')).toHaveText('Maßstab frei');
+  await expect(page.locator('#draufsicht [data-groesser="1"]')).toBeVisible();
+  await zweiFinger(page, [[c.x - 40, c.y], [c.x + 40, c.y]], [[c.x - 60, c.y], [c.x + 60, c.y]]);
+  const h3 = await hand();
+  expect(h3.pose.s).toBeGreaterThan(h2.pose.s);
+  expect(h3.pose.s).toBeLessThanOrEqual(0.055 + 1e-9);
+  await page.locator('#draufsicht [data-fest]').click();
+  expect((await hand()).pose.s).toBeCloseTo(0.05, 6);
+  // the buttons: ↺ 1° about its middle, „Spiegeln“ turns it over, its middle staying
+  const h4 = await hand();
+  await page.locator('#draufsicht [data-drehen="1"]').click();
+  expect((await hand()).pose.w - h4.pose.w).toBeCloseTo(Math.PI / 180, 4);
+  const vorSpiegel = await hand();
+  await page.locator('#draufsicht [data-spiegeln]').click();
+  const gespiegelt = await hand();
+  expect(gespiegelt.pose.spiegel).toBe(!vorSpiegel.pose.spiegel);
+  expect(Math.hypot(gespiegelt.mitte.x - vorSpiegel.mitte.x, gespiegelt.mitte.y - vorSpiegel.mitte.y)).toBeLessThan(1);
+  await page.locator('#draufsicht [data-spiegeln]').click();
+  // the keys: an arrow moves it 5 cm, and nothing else hears it (the walk does not move)
+  const vorTaste = await hand(), wo = await rg(page);
+  await page.keyboard.press('ArrowRight');
+  expect((await hand()).pose.tx - vorTaste.pose.tx).toBeCloseTo(0.05, 5);
+  expect((await rg(page)).x).toBeCloseTo(wo.x, 5);
+  // „Vorschlag suchen“ from the hand's pose: near it, the fit back up, still by hand
+  await page.locator('#draufsicht [data-suchen]').click();
+  await expect(status).toContainText('Von Hand:', { timeout: 40_000 });
+  const h5 = await hand();
+  expect(h5.treffer).toBeGreaterThan(0.85);
+  expect(ereignisse('vorschlag').at(-1)).toMatchObject({ von_hand: true });
+  await page.screenshot({ path: info.outputPath('hand-nachgesucht.png') });
+  // a save that fails says it in words and keeps the hand's pose
+  await page.route('**/ausrichten/erdgeschoss', (route) => route.request().method() === 'POST'
+    ? route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ satz: 'Das ließ sich nicht speichern. Versuch es gleich noch einmal.' }) })
+    : route.continue());
+  await page.locator('#draufsicht [data-uebernehmen]').click();
+  await expect(status).toHaveText('Das ließ sich nicht speichern. Versuch es gleich noch einmal.', { timeout: 10_000 });
+  await expect(status).toHaveAttribute('data-art', 'fehler');
+  expect((await hand()).pose).toEqual(h5.pose);
+  await page.unroute('**/ausrichten/erdgeschoss');
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 500/.test(f));
+  // kept: the server's sentence, the mode ends, the map lies as laid (three tie points in roboterkarte.json)
+  const datei = process.env.RUNDGANG_E2E_ROBOTERKARTE;
+  try {
+    await page.locator('#draufsicht [data-uebernehmen]').click();
+    await expect(status).toHaveText('Übernommen: Roberts Karte liegt jetzt so auf dem Geschoss.', { timeout: 10_000 });
+    expect(await hand()).toBeNull();
+    expect(ereignisse('uebernommen').at(-1)).toMatchObject({ gut: true, von_hand: true });
+    const rk = JSON.parse(fs.readFileSync(datei, 'utf8')).erdgeschoss;
+    expect(rk.passpunkte).toHaveLength(3);
+    expect(rk.hinweis).toMatch(/^von Hand ausgerichtet/);
+    const a = h5.affin, p = rk.passpunkte[1];
+    expect(Math.hypot(a[0] * p.px[0] + a[1] * p.px[1] + a[2] - p.m[0], a[3] * p.px[0] + a[4] * p.px[1] + a[5] - p.m[1])).toBeLessThan(0.01);
+    await page.screenshot({ path: info.outputPath('hand-uebernommen.png') });
+  } finally {
+    fs.rmSync(datei, { force: true }); // the demo's own lay again, for the other tests
+  }
+});
+
+// owner 2026-12-21, on „Möbel stellen“: „Die Deckenspots kann ich nicht verschieben“; „Der Schrank … sollte von mir in
+// der Größe veränderbar sein“; the TV many times over in HA; a stereo pair on one device
+test('ablauf:A-68 every thing of the plan moves (a spot of four), a cupboard is sized and made taller; one TV of three entries; a stereo pair is one device, each speaker on its own', async ({ page }, info) => {
+  await admin(page);
+  await setze(page, { etage: '1_og', x: 1.5, y: 5.5, blick: 0, neigung: 0 });
+  await page.locator('#stellen').click();
+  await expect(page.locator('#draufsicht')).toHaveAttribute('data-bearbeiten', 'true');
+  await expect.poll(async () => (await draufsicht(page)).etage).toBe('1_og');
+  // zoomed in on the Bad, so a spot is big enough for a finger
+  const bad = await page.evaluate(() => window.rundgangDraufsicht.aufSchirm([1.6, 5.5]));
+  await page.mouse.move(bad.x, bad.y);
+  await page.mouse.wheel(0, -900);
+  await page.waitForTimeout(400);
+  const wo = (k) => page.evaluate((n) => window.rundgangDraufsicht.bildschirm(n), k);
+  const status = page.locator('#draufsicht [role=status]');
+  // the third of four „Deckenspot“: chosen, dragged 40 cm, saved under its count, the others stay
+  const s0 = await wo('Deckenspot#3'), andere0 = await wo('Deckenspot#2');
+  expect(s0.m.ziehbar).toBe(true);
+  await page.mouse.click(s0.mitte.x, s0.mitte.y);
+  await page.mouse.move(s0.mitte.x, s0.mitte.y);
+  await page.mouse.down();
+  await page.mouse.move(s0.mitte.x - 0.4 * s0.mPx, s0.mitte.y, { steps: 6 });
+  await page.mouse.up();
+  await expect(status).toHaveText('Gespeichert', { timeout: 10_000 });
+  expect(ereignisse('stellen').at(-1)).toMatchObject({ ding: 'Deckenspot#3' });
+  await expect.poll(async () => (await wo('Deckenspot#3')).m.x, { timeout: 5000 }).toBeCloseTo(s0.m.x - 0.4, 1);
+  expect((await wo('Deckenspot#2')).m.x).toBeCloseTo(andere0.m.x, 2);
+  await page.screenshot({ path: info.outputPath('spot-verschoben.png') });
+  // the Waschtisch: its square handles size it about its middle; „+ 5 cm“ makes it taller; all kept by the server
+  // (tapped at its end: the basin and the mirror's light sit on its middle, and the smallest under a finger is taken)
+  const w0 = await wo('Waschtisch'), ende = await page.evaluate(() => window.rundgangDraufsicht.aufSchirm([0.47, 6.1]));
+  expect(await page.evaluate(([x, y]) => window.rundgangDraufsicht.treffer(x, y), [ende.x, ende.y])).toBe('1_og/bad/Waschtisch');
+  await page.mouse.click(ende.x, ende.y);
+  await expect(page.locator('#draufsicht [data-masse]')).toBeVisible();
+  await expect(page.locator('#draufsicht [data-hoehe-wert]')).toHaveText('Höhe 0,85 m');
+  const wsel = await wo('Waschtisch');
+  const weg = (p) => [p.x - wsel.mitte.x, p.y - wsel.mitte.y];
+  const [bx, by] = weg(wsel.breite), lang = Math.hypot(bx, by);
+  await page.mouse.move(wsel.breite.x, wsel.breite.y);
+  await page.mouse.down();
+  await page.mouse.move(wsel.breite.x + (bx / lang) * 0.15 * w0.mPx, wsel.breite.y + (by / lang) * 0.15 * w0.mPx, { steps: 5 });
+  await page.mouse.up();
+  await expect(status).toHaveText('Gespeichert', { timeout: 10_000 });
+  await expect.poll(async () => (await wo('Waschtisch')).m.b, { timeout: 5000 }).toBeCloseTo(w0.m.b + 0.3, 1);
+  expect((await wo('Waschtisch')).m.t).toBeCloseTo(w0.m.t, 2);
+  await expect(page.locator('#draufsicht [data-hoehe-wert]')).toHaveText('Höhe 0,85 m'); // still chosen after the save
+  await page.locator('#draufsicht [data-hoehe="1"]').click();
+  await expect(status).toHaveText('Gespeichert', { timeout: 10_000 });
+  await expect.poll(async () => (await wo('Waschtisch')).m.h, { timeout: 5000 }).toBeCloseTo(0.9, 2);
+  expect(ereignisse('stellen').at(-1)).toMatchObject({ ding: 'Waschtisch', h: 0.9 });
+  await page.screenshot({ path: info.outputPath('waschtisch-groesser.png') });
+  // a save that fails says so and keeps nothing
+  await page.route('**/platz', (route) => route.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ satz: 'Der Platz ließ sich nicht speichern.' }) }));
+  await page.locator('#draufsicht [data-hoehe="1"]').click();
+  await expect(status).toHaveText('Der Platz ließ sich nicht speichern.', { timeout: 10_000 });
+  await expect(status).toHaveAttribute('data-art', 'fehler');
+  await page.unroute('**/platz');
+  fehler = fehler.filter((f) => !/Failed to load resource: .* 503/.test(f));
+  expect((await wo('Waschtisch')).m.h).toBeCloseTo(0.9, 2);
+  // the stereo pair: two pieces, one device; each moved on its own
+  const l0 = await wo('Lautsprecher links'), r0 = await wo('Lautsprecher rechts');
+  expect(l0.m.ziehbar && r0.m.ziehbar).toBe(true);
+  await page.mouse.click(r0.mitte.x, r0.mitte.y);
+  await page.mouse.move(r0.mitte.x, r0.mitte.y);
+  await page.mouse.down();
+  await page.mouse.move(r0.mitte.x + 0.3 * r0.mPx, r0.mitte.y, { steps: 5 });
+  await page.mouse.up();
+  await expect(status).toHaveText('Gespeichert', { timeout: 10_000 });
+  await expect.poll(async () => (await wo('Lautsprecher rechts')).m.x, { timeout: 5000 }).toBeCloseTo(r0.m.x + 0.3, 1);
+  expect((await wo('Lautsprecher links')).m.x).toBeCloseTo(l0.m.x, 2);
+  // back: every placed thing reset, for the other tests
+  for (const k of ['Deckenspot#3', 'Waschtisch', 'Lautsprecher rechts']) {
+    await page.evaluate((n) => fetch('platz', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ etage: '1_og', raum: 'bad', ding: n, zuruecksetzen: true }) }), k);
+  }
+  await page.locator('#draufsicht [data-fertig]').click();
+  // in 3D both speakers are the device: a tap on either switches media_player.bad_paar
+  await expect(page.locator('#draufsicht')).toBeHidden();
+  await page.evaluate(() => window.rundgangDinge.holen());
+  const teile = await page.evaluate(() => window.rundgangDinge.teileVon('media_player.bad_paar'));
+  expect(teile).toBe(2);
+  // the TV: three entries of HA, one symbol; the list says so; the soundbar's two entries one too
+  await zweiD(page);
+  await page.locator('#etagen button', { hasText: 'Erdgeschoss' }).click();
+  await expect.poll(async () => (await draufsicht(page)).etage).toBe('erdgeschoss');
+  const syms = await page.evaluate(() => window.rundgangDraufsicht.symbole.map((q) => q.id));
+  expect(syms.filter((id) => /media_player\.(tv|tv_2|wohnzimmer_tv)$/.test(id))).toEqual(['media_player.tv']);
+  expect(syms.filter((id) => /soundbar/.test(id))).toEqual(['media_player.soundbar']);
+  const g = ereignisse('geraete_gruppen').find((x) => x.etage === 'erdgeschoss');
+  expect(g.gruppen).toEqual(expect.arrayContaining([{ id: 'media_player.tv', mit: expect.arrayContaining(['media_player.tv_2', 'media_player.wohnzimmer_tv']) },
+    { id: 'media_player.soundbar', mit: ['media_player.soundbar_2'] }]));
+  await page.screenshot({ path: info.outputPath('ein-fernseher.png') });
+  // the rule, alone: HA's device first; else, for players, room and name (without the room's name); the
+  // one a thing of the plan is leads, then one with a place, then the shortest id
+  const gr = await page.evaluate(async () => {
+    const { geraeteGruppen } = await import('./dinge.js');
+    const d = (id, name, raum = 'wohnzimmer', art = 'lautsprecher', ha) => ({ id, name, raum, art, ha_geraet: ha });
+    return geraeteGruppen([d('media_player.tv', 'TV'), d('media_player.tv_2', 'TV'), d('media_player.tv_3', 'TV'), d('media_player.tv_alt', 'TV 3'), d('media_player.wohnzimmer_tv', 'Wohnzimmer Tv'),
+      d('media_player.paar', 'Wohnzimmer Paar'), d('media_player.paar_2', 'Wohnzimmer Paar'), d('media_player.nest', 'Nest', 'kuche', 'lautsprecher', 'dev-n'),
+      d('media_player.kuche', 'Küche', 'kuche', 'lautsprecher', 'dev-n'), d('media_player.wohnzimmer', 'Wohnzimmer'), d('light.tv', 'TV', 'wohnzimmer', 'licht'), d('light.spot', 'Spot', 'wohnzimmer', 'licht'), d('light.spot_2', 'Spot', 'wohnzimmer', 'licht'),
+      d('media_player.tv_schlaf', 'TV', 'schlafzimmer')], (x) => x.id === 'media_player.paar_2', (x) => x.id === 'media_player.wohnzimmer_tv').map((g) => g.map((x) => x.id));
+  });
+  expect(gr).toEqual([['media_player.wohnzimmer_tv', 'media_player.tv', 'media_player.tv_2', 'media_player.tv_3'], ['media_player.tv_alt'], ['media_player.paar_2', 'media_player.paar'],
+    ['media_player.nest', 'media_player.kuche'], ['media_player.wohnzimmer'], ['light.tv'], ['light.spot'], ['light.spot_2'], ['media_player.tv_schlaf']]);
 });

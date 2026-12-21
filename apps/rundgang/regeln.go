@@ -30,6 +30,9 @@ type moebel struct {
 	Farbe    string   `json:"farbe,omitempty"`     // its own colour (haus.json einrichtung), over its kind's
 	Einricht bool     `json:"einrichtung,omitempty"`
 	Anzeige  []string `json:"anzeige,omitempty"` // a sensor's readings (HA entity ids) said on a tap (einrichtung)
+	// Schluessel is the name an admin's place is kept under (eigen.go): its name, and where the plan names a thing
+	// several times (six „Deckenspot“) its name and its count in the plan's order, „Deckenspot#3“
+	Schluessel string `json:"schluessel,omitempty"`
 }
 
 // fest is a place decided before the rules: an admin's, or a footprint on Robert's map

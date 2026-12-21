@@ -13,6 +13,7 @@ package main
 
 import (
 	"cmp"
+	"fmt"
 	"math"
 	"slices"
 	"strings"
@@ -87,20 +88,25 @@ func einrichten(ort string, hr homesRaum, teile []planRaum, eigen map[string]eig
 			quellen = append(quellen, t.Quelle)
 		}
 	}
-	vonHand := 0
+	vonHand, schon := 0, map[string]int{}
 	for _, t := range teile {
 		for _, m := range t.Einrichtung {
 			if strings.TrimSpace(m.Name) == "" {
 				continue
 			}
+			// every thing of the plan may be moved (owner 2026-12-21: „Die Deckenspots kann ich nicht verschieben“):
+			// one named several times by its count
+			schon[m.Name]++
+			m.Schluessel = m.Name
+			if namen[m.Name] > 1 {
+				m.Schluessel = fmt.Sprintf("%s#%d", m.Name, schon[m.Name])
+			}
 			m.Einricht, m.Regel, m.Vermutet, m.AusKarte, m.Umriss = true, "aus der Einrichtung", false, false, nil // its own geraet stays
 			m.Form = cmp.Or(m.Form, formVon(m.Name))
 			m.Breite, m.Tiefe, m.Hoehe = math.Max(m.Breite, 0.02), math.Max(m.Tiefe, 0.01), math.Max(m.Hoehe, 0.01)
-			if e, da := eigen[m.Name]; da && namen[m.Name] == 1 {
+			if e, da := eigen[m.Schluessel]; da {
 				m.X, m.Y, m.W, m.VonHand, m.Regel, m.Umriss = e.X, e.Y, e.W, true, "vom Admin gestellt", e.Umriss
-				if e.B > 0 && e.T > 0 {
-					m.Breite, m.Tiefe = e.B, e.T
-				}
+				m.Breite, m.Tiefe, m.Hoehe = e.masse(m.Breite, m.Tiefe, m.Hoehe)
 				vonHand++
 			}
 			if !innen(pt{m.X, m.Y}, t.Umriss) {

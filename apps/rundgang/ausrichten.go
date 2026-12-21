@@ -4,20 +4,22 @@ package main
 // /ausrichten/<floor> (admins) searches the turn (mirrored too), the scale (4.5 to 5.5 cm a pixel) and the shift that
 // put most of Robert's floor inside the floor's rooms and cover most of them (treffer + abdeckung): first on a coarse
 // grid every 3°, then each of the best few refined step by step. It answers with the proposal as a roboterkarte (three
-// tie points), how good it and the map laid now are, and a picture of the proposal over the plan; it writes nothing.
+// tie points), how good it and the map laid now are; it writes nothing (the top view draws the map over the plan itself).
 // POST /ausrichten/<floor> with a proposal (the top view's „Übernehmen“) keeps it in roboterkarte.json beside the
 // plan, over haus.json's own. One '[rundgang] {"ereignis":"ausrichten"}' line per search.
+//
+// By hand (owner 2026-12-21: „Die Karte von Robert kann ich nicht manuell ausrichten … das würde ich hier aber
+// erwarten.“): ?nur=jetzt also gives Robert's floor as a sample of its pixels (`boden`, at most bodenProbe of them, every
+// n-th), so the top view says live how much of it lies in the rooms while an admin drags and turns the map;
+// ?von=<turn rad>,<m a pixel>,<x>,<y>,<1 mirrored|0> searches only near that pose (step by step from it), for the
+// „Vorschlag suchen“ after the hand. „Übernehmen“ of a hand pose is the same POST.
 
 import (
 	"github.com/mdopp/laib-apps/apps/rundgang/ablage"
 
-	"bytes"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"image"
-	"image/color"
-	"image/png"
 	"io"
 	"math"
 	"net/http"
@@ -31,7 +33,71 @@ const (
 	minMProPx   = 0.045             // m a pixel at least
 	maxMProPx   = 0.055             // and at most
 	grobSchritt = 3 * math.Pi / 180 // the coarse search's turn
+	bodenProbe  = 4000              // Robert's floor pixels sent for the live readout, at most
 )
+
+// bodenProbe: every n-th of Robert's floor pixels (their corner, whole pixels), at most bodenProbe of them, flat
+// [u0, v0, u1, v1, …], and how many there are in all
+func bodenStichprobe(ps []pt) ([]int, int) {
+	n := max(1, (len(ps)+bodenProbe-1)/bodenProbe)
+	out := make([]int, 0, 2*(len(ps)/n+1))
+	for i := 0; i < len(ps); i += n {
+		out = append(out, int(ps[i][0]), int(ps[i][1]))
+	}
+	return out, len(ps)
+}
+
+// vonLesen: ?von=w,s,x,y,spiegel, a hand's pose; false for none or one that is not five numbers
+func vonLesen(q string) (lage, bool) {
+	var l lage
+	var sp int
+	if q == "" {
+		return l, false
+	}
+	if n, err := fmt.Sscanf(q, "%g,%g,%g,%g,%d", &l.w, &l.s, &l.tx, &l.ty, &sp); err != nil || n != 5 || math.IsNaN(l.w+l.s+l.tx+l.ty) || math.IsInf(l.w+l.s+l.tx+l.ty, 0) {
+		return l, false
+	}
+	l.s, l.spiegel = clamp(l.s, minMProPx, maxMProPx), sp == 1
+	return l, true
+}
+
+// inDerNaehe: the best pose near l (the hand placed it about right): every turn within 6° by 1° and every shift
+// within 1 m by 10 cm of it, then step by step from the best; never further, so a house built twice side by side
+// keeps the half the hand chose
+func inDerNaehe(ps []pt, m *maske, l lage) (lage, float64, float64) {
+	besucht, runde := make([]int, len(m.in)), 0
+	wert := func(q lage) float64 {
+		runde++
+		t, d := guete(ps, q.zuM(), m, besucht, runde)
+		return t + d
+	}
+	// a turn is about the map's floor's middle, as the hand turns it (else a turn swings it away)
+	var mx, my float64
+	for _, p := range ps {
+		mx, my = mx+p[0], my+p[1]
+	}
+	mitte := pt{mx / float64(len(ps)), my / float64(len(ps))}
+	cx, cy := l.zuM().an(mitte)
+	best, bv := l, wert(l)
+	for dw := -6; dw <= 6; dw++ {
+		q := l
+		q.w += float64(dw) * math.Pi / 180
+		qx, qy := q.zuM().an(mitte)
+		q.tx, q.ty = q.tx+cx-qx, q.ty+cy-qy
+		for i := -10; i <= 10; i++ {
+			for j := -10; j <= 10; j++ {
+				r := q
+				r.tx, r.ty = q.tx+float64(i)*0.1, q.ty+float64(j)*0.1
+				if v := wert(r); v > bv+1e-9 {
+					best, bv = r, v
+				}
+			}
+		}
+	}
+	l, _ = verfeinern(best, wert)
+	t, d := guete(ps, l.zuM(), m, besucht, runde+1)
+	return l, t, d
+}
 
 // maske: the floor's rooms one walks in, on a grid
 type maske struct {
@@ -241,47 +307,6 @@ func vorschlag(l lage, hb homesBild, w, h int, t, d float64) roboterkarte {
 	return rk
 }
 
-// ueberlagerung: the floor's rooms (grey) and walls, Robert's floor laid by zuM over them: inside a room blue,
-// outside red; 40 pixels a metre, north up
-func ueberlagerung(k *karte, zuM affin, g planGeschoss) []byte {
-	const proM = 40.0
-	var alle []pt
-	for _, r := range g.Raeume {
-		alle = append(alle, r.Umriss...)
-	}
-	zuPx, _ := zuM.umgekehrt()
-	for _, p := range []pt{{0, 0}, {float64(k.w), 0}, {0, float64(k.h)}, {float64(k.w), float64(k.h)}} {
-		x, y := zuM.an(p)
-		alle = append(alle, pt{x, y})
-	}
-	x0, y0, x1, y1 := rahmenVon(alle)
-	w, h := int((x1-x0)*proM)+1, int((y1-y0)*proM)+1
-	img := image.NewNRGBA(image.Rect(0, 0, w, h))
-	m := maskeVon(g, 1/proM)
-	for j := range h {
-		for i := range w {
-			p := pt{x0 + (float64(i)+0.5)/proM, y1 - (float64(j)+0.5)/proM}
-			c := color.NRGBA{0xff, 0xff, 0xff, 0xff}
-			drin := m != nil && func() bool { z := m.zelle(p[0], p[1]); return z >= 0 && m.in[z] }()
-			if drin {
-				c = color.NRGBA{0xd8, 0xd8, 0xd8, 0xff}
-			}
-			if u, v := zuPx.an(p); u >= 0 && v >= 0 && int(u) < k.w && int(v) < k.h && k.frei[int(v)*k.w+int(u)] {
-				c = map[bool]color.NRGBA{true: {0x2f, 0x6f, 0xd6, 0xff}, false: {0xe0, 0x45, 0x2b, 0xff}}[drin]
-			}
-			for _, wd := range g.Waende {
-				if abstandStrecke(p, wd.A, wd.B) < math.Max(wd.Dicke/2, 0.03) {
-					c = color.NRGBA{0x30, 0x30, 0x30, 0xff}
-				}
-			}
-			img.SetNRGBA(i, j, c)
-		}
-	}
-	var buf bytes.Buffer
-	_ = png.Encode(&buf, img)
-	return buf.Bytes()
-}
-
 // ausrichter answers /ausrichten/<floor>
 type ausrichter struct {
 	h homes
@@ -350,17 +375,30 @@ func (a ausrichter) vorschlagen(w http.ResponseWriter, r *http.Request) {
 		satzAntwort(w, http.StatusUnprocessableEntity, "Der Hausplan hat auf diesem Geschoss keine Räume.")
 		return
 	}
-	out := map[string]any{"etage": etage, "karte": hb, "karte_bild": "data:image/png;base64," + base64.StdEncoding.EncodeToString(k.png)}
+	out := map[string]any{"etage": etage, "karte": hb, "karte_bild": "data:image/png;base64," + base64.StdEncoding.EncodeToString(k.png), "bild_px": [2]int{k.w, k.h}}
+	von, vonDa := vonLesen(r.URL.Query().Get("von"))
+	if r.URL.Query().Get("von") != "" && !vonDa {
+		satzAntwort(w, http.StatusBadRequest, "Diese Lage der Karte lässt sich nicht lesen; leg sie noch einmal hin.")
+		return
+	}
 	if g.Roboter != nil && g.Roboter.ist(hb) {
 		if zuM, ok := g.Roboter.zuM(); ok {
 			t, d := guete(ps, zuM, m, make([]int, len(m.in)), 1)
 			out["jetzt"] = map[string]any{"treffer": rund(t), "abdeckung": rund(d), "px_zu_m": zuM}
-			if r.URL.Query().Get("nur") == "jetzt" {
-				out["bild"] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(ueberlagerung(k, zuM, g))
-			}
 		}
 	}
-	if r.URL.Query().Get("nur") != "jetzt" {
+	switch {
+	case r.URL.Query().Get("nur") == "jetzt":
+		out["boden"], out["boden_alle"] = bodenStichprobe(ps)
+	case vonDa:
+		ab := time.Now()
+		l, t, d := inDerNaehe(ps, m, von)
+		rk := vorschlag(l, hb, k.w, k.h, t, d)
+		rk.Hinweis = "von Hand gelegt und nachgesucht " + time.Now().Format("2006-01-02")
+		out["vorschlag"], out["px_zu_m"], out["ms"] = rk, l.zuM(), time.Since(ab).Milliseconds()
+		zeile(map[string]any{"ereignis": "ausrichten", "etage": etage, "karte": hb.Karte, "von_hand": true, "treffer": rk.Treffer, "abdeckung": rk.Abdeckung,
+			"grad": rund(l.w * 180 / math.Pi), "m_pro_px": rk.MProPx, "gespiegelt": rk.Gespiegelt, "ms": out["ms"]})
+	default:
 		// a turned and a mirrored map can both fit a house built twice side by side: the proposal keeps how the map lies
 		// now (the owner judged it), the other way is said beside it
 		ab, sp := time.Now(), false
@@ -375,7 +413,6 @@ func (a ausrichter) vorschlagen(w http.ResponseWriter, r *http.Request) {
 		rk := vorschlag(l, hb, k.w, k.h, t, d)
 		out["anders_gespiegelt"] = map[string]any{"treffer": rund(t2), "abdeckung": rund(d2), "grad": rund(l2.w * 180 / math.Pi)}
 		out["vorschlag"], out["px_zu_m"], out["ms"] = rk, l.zuM(), time.Since(ab).Milliseconds()
-		out["bild"] = "data:image/png;base64," + base64.StdEncoding.EncodeToString(ueberlagerung(k, l.zuM(), g))
 		zeile(map[string]any{"ereignis": "ausrichten", "etage": etage, "karte": hb.Karte, "treffer": rk.Treffer, "abdeckung": rk.Abdeckung,
 			"grad": rund(l.w * 180 / math.Pi), "m_pro_px": rk.MProPx, "gespiegelt": rk.Gespiegelt, "ms": out["ms"], "jetzt": out["jetzt"], "anders_gespiegelt": out["anders_gespiegelt"]})
 	}

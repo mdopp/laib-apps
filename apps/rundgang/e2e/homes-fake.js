@@ -22,7 +22,11 @@ function anfang() {
     'light.stehlampe': { id: 'light.stehlampe', name: 'Stehlampe', art: 'licht', raum: 'wohnzimmer', an: false, farbe: [255, 120, 40], schaltbar: true, plan_px: [550, 500] },
     'light.kueche': { id: 'light.kueche', name: 'Küchenlicht', art: 'licht', raum: 'kueche', an: true, schaltbar: true, geschaetzt: true, moebel: 'Hängeleuchte über dem Esstisch' },
     'media_player.radio': { id: 'media_player.radio', name: 'Radio', art: 'lautsprecher', raum: 'kueche', an: false, schaltbar: true, geschaetzt: true },
-    'media_player.tv': { id: 'media_player.tv', name: 'Fernseher', art: 'lautsprecher', raum: 'wohnzimmer', an: true, schaltbar: true, geschaetzt: true, moebel: 'Fernseher' },
+    'media_player.tv': { id: 'media_player.tv', name: 'Fernseher', art: 'lautsprecher', raum: 'wohnzimmer', an: true, schaltbar: true, geschaetzt: true, moebel: 'Fernseher', ha_geraet: 'dev-tv' },
+    // the same TV again, as other integrations list it (one HA device), and a soundbar listed twice by name only
+    'media_player.tv_2': { id: 'media_player.tv_2', name: 'Fernseher', art: 'lautsprecher', raum: 'wohnzimmer', an: true, schaltbar: true, geschaetzt: true, ha_geraet: 'dev-tv' },
+    'media_player.wohnzimmer_tv': { id: 'media_player.wohnzimmer_tv', name: 'Wohnzimmer TV', art: 'lautsprecher', raum: 'wohnzimmer', an: true, schaltbar: true, geschaetzt: true, ha_geraet: 'dev-tv' },
+    'media_player.soundbar_2': { id: 'media_player.soundbar_2', name: 'Soundbar', art: 'lautsprecher', raum: 'wohnzimmer', an: false, schaltbar: true },
     'light.wandlicht': { id: 'light.wandlicht', name: 'Wohnzimmerlicht', art: 'licht', raum: 'wohnzimmer', an: false, schaltbar: true },
     'light.leselampe': { id: 'light.leselampe', name: 'Leselampe', art: 'licht', raum: 'wohnzimmer', an: false, schaltbar: true },
     'light.regal': { id: 'light.regal', name: 'Regalleuchte', art: 'licht', raum: 'wohnzimmer', an: false, schaltbar: true },
@@ -32,6 +36,7 @@ function anfang() {
     'media_player.bad': { id: 'media_player.bad', name: 'Badradio', art: 'lautsprecher', raum: 'bad', an: false, schaltbar: true, geschaetzt: true },
     // things of the plan that are devices (demo/haus.json einrichtung `geraet`): a pendant, three spots on one dimmer, a
     // colour uplighter, a mirror strip on a plug, a washing machine on a plug; a blind with no place of its own
+    'media_player.bad_paar': { id: 'media_player.bad_paar', name: 'Badlautsprecher', art: 'lautsprecher', raum: 'bad', an: false, schaltbar: true },
     'light.bad_haenge': { id: 'light.bad_haenge', name: 'Hängeleuchte am Fenster', art: 'licht', raum: 'bad', an: false, schaltbar: true },
     'light.badspots': { id: 'light.badspots', name: 'Badspots', art: 'licht', raum: 'bad', an: true, farbe: [255, 214, 170], schaltbar: true },
     'light.fluter': { id: 'light.fluter', name: 'Fluter', art: 'licht', raum: 'bad', an: true, farbe: [120, 60, 255], schaltbar: true },

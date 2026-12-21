@@ -61,4 +61,12 @@
 #   zoom, the roof, the stair's fittings and the new shapes are page script, not counted (owner 2026-12-21: „Wäre cool,
 #   wenn man Roberts WLAN-Abdeckung auch beim Haus begehen sieht“, „wenn wir Karten übereinander legen, sieht man das nur
 #   beim Editieren statt immer“; Rundgang growth approved by the owner, need + 1)
-9270 apps
+# 9,329: Robert's map by hand and the plan's things all movable and sizable, about 108 lines (ausrichten.go: the
+#   floor's sample for the live fit, the search near a hand's pose; einrichtung.go and eigen.go: a thing named several
+#   times kept by its count, an admin's width, depth and height), less the 50 of the proposal's picture drawn on the
+#   server (ueberlagerung): one top view draws the plan and the map (owner 2026-12-21: „Führst du die zusammen?“); the
+#   gestures, the size handles, one symbol per physical device and the one plan drawing (web/plan.js) are page script,
+#   not counted (owner 2026-12-21: „Die Karte von Robert kann ich nicht manuell ausrichten“, „Die Deckenspots kann ich
+#   nicht verschieben“, „Der Schrank … sollte von mir in der Größe veränderbar sein“; Rundgang growth approved by the
+#   owner, need + 1)
+9329 apps

@@ -220,7 +220,6 @@ func TestAusrichten(t *testing.T) {
 	}
 	var a struct {
 		Vorschlag roboterkarte
-		Bild      string
 		KarteBild string `json:"karte_bild"`
 		PxZuM     affin  `json:"px_zu_m"`
 	}
@@ -231,7 +230,7 @@ func TestAusrichten(t *testing.T) {
 		t.Fatalf("%d %s", code, body)
 	}
 	v := a.Vorschlag
-	if v.Treffer < 0.95 || v.Sauger != "vacuum.robert" || v.Karte != "4547" || v.BildPx != [2]int{160, 150} || !v.Gespiegelt || !strings.HasPrefix(a.Bild, "data:image/png;base64,") || !strings.HasPrefix(a.KarteBild, "data:image/png;base64,") {
+	if v.Treffer < 0.95 || v.Sauger != "vacuum.robert" || v.Karte != "4547" || v.BildPx != [2]int{160, 150} || !v.Gespiegelt || !strings.HasPrefix(a.KarteBild, "data:image/png;base64,") {
 		t.Fatalf("the proposal: %+v", v)
 	}
 	soll, _ := demoRoboterkarte().zuM()
@@ -268,5 +267,77 @@ func TestAusrichten(t *testing.T) {
 	protokoll(t, func() { _, body, _ = get(t, h, "/geraete.json", admin) })
 	if json.Unmarshal([]byte(body), &e) != nil || e.Etagen[0].KarteGrund != "" || !finde1(t, e.Etagen[0].Raeume[0].Moebel, "Ecksofa").AusKarte {
 		t.Errorf("after „Übernehmen“: %s", body)
+	}
+}
+
+// Ablauf A-67: von Hand ausrichten. ?nur=jetzt gibt Roberts Boden als Stichprobe seiner Pixel (für die Anzeige, wie viel
+// davon in den Räumen liegt); ?von= sucht nur in der Nähe einer von Hand gelegten Lage und findet von 40 cm und 4° daneben
+// die Lage der Demo-Karte; eine unlesbare Lage ist ein deutscher Satz; eine von Hand gelegte Lage wird übernommen wie ein
+// Vorschlag.
+func TestAusrichtenVonHand(t *testing.T) {
+	ohne := hausMitRoboterkarte(t, nil)
+	ueber := filepath.Join(t.TempDir(), "roboterkarte.json")
+	hs := homes{url: homesMitKarten(t, demoHomesKarte, nil).URL, token: "k", c: http.DefaultClient}
+	hs.platz = &platzer{haus: ohne, ueber: ueber, eigen: &eigene{}, karteHole: hs.karte}
+	h := handler(geheim, ohne, hs)
+	admin := map[string]string{proxyHeader: geheim, "Remote-User": "michael", "Remote-Groups": "admins"}
+	var j struct {
+		Boden     []int
+		BodenAlle int    `json:"boden_alle"`
+		BildPx    [2]int `json:"bild_px"`
+		Vorschlag roboterkarte
+		PxZuM     affin `json:"px_zu_m"`
+	}
+	code, body, _ := get(t, h, "/ausrichten/erdgeschoss?nur=jetzt", admin)
+	if code != 200 || json.Unmarshal([]byte(body), &j) != nil || len(j.Boden) < 200 || len(j.Boden)%2 != 0 || len(j.Boden)/2 > bodenProbe || j.BodenAlle < len(j.Boden)/2 || j.BildPx != [2]int{160, 150} {
+		t.Fatalf("the floor's sample: %d %d of %d, %v", code, len(j.Boden)/2, j.BodenAlle, j.BildPx)
+	}
+	for i := 0; i < len(j.Boden); i += 2 {
+		if j.Boden[i] < 0 || j.Boden[i] >= 160 || j.Boden[i+1] < 0 || j.Boden[i+1] >= 150 {
+			t.Fatalf("a pixel off the picture: %v", j.Boden[i:i+2])
+		}
+	}
+	if code, _, _ := get(t, h, "/ausrichten/erdgeschoss?nur=jetzt", viaCaddy); code != 403 {
+		t.Errorf("a family member: %d", code)
+	}
+	// the demo's true pose, a little off: 40 cm and 4°
+	soll, _ := demoRoboterkarte().zuM()
+	w, s := math.Atan2(soll[3], soll[0]), math.Sqrt(math.Abs(soll.det()))
+	sp := map[bool]int{true: 1, false: 0}[soll.det() < 0]
+	von := fmt.Sprintf("%g,%g,%g,%g,%d", w+4*math.Pi/180, s, soll[2]+0.3, soll[5]-0.25, sp)
+	var code2 int
+	zeilen := protokoll(t, func() { code2, body, _ = get(t, h, "/ausrichten/erdgeschoss?von="+von, admin) })
+	if code2 != 200 || json.Unmarshal([]byte(body), &j) != nil || j.Vorschlag.Treffer < 0.95 || !strings.HasPrefix(j.Vorschlag.Hinweis, "von Hand") {
+		t.Fatalf("near the hand's pose: %d %+v", code2, j.Vorschlag)
+	}
+	for _, p := range []pt{{0, 0}, {160, 0}, {0, 150}, {80, 75}} {
+		x, y := j.PxZuM.an(p)
+		sx, sy := soll.an(p)
+		if math.Hypot(x-sx, y-sy) > 0.1 {
+			t.Errorf("pixel %v lies at (%.2f, %.2f), the demo's at (%.2f, %.2f)", p, x, y, sx, sy)
+		}
+	}
+	if !slices.ContainsFunc(zeilen, func(z map[string]any) bool { return z["ereignis"] == "ausrichten" && z["von_hand"] == true }) {
+		t.Errorf("no line: %v", zeilen)
+	}
+	for _, q := range []string{"1,2,3", "a,b,c,d,e", "NaN,0.05,1,1,0"} {
+		if code, body, _ := get(t, h, "/ausrichten/erdgeschoss?von="+q, admin); code != 400 || !strings.Contains(body, "leg sie noch einmal hin") {
+			t.Errorf("%s: %d %s", q, code, body)
+		}
+	}
+	// a hand's pose as the top view sends it: the picture's corners at their metres
+	hand := map[string]any{"sauger": "vacuum.robert", "karte": "4547", "bild_px": []int{160, 150}, "m_pro_px": s, "gespiegelt": sp == 1, "treffer": 0.9,
+		"hinweis": "von Hand ausgerichtet", "passpunkte": []map[string]any{}}
+	for _, p := range []pt{{0, 0}, {160, 0}, {0, 150}} {
+		x, y := soll.an(p)
+		hand["passpunkte"] = append(hand["passpunkte"].([]map[string]any), map[string]any{"px": p, "m": pt{x, y}})
+	}
+	vb, _ := json.Marshal(map[string]any{"vorschlag": hand})
+	if code, body := post(t, h, "/ausrichten/erdgeschoss", string(vb), admin); code != 200 || !strings.Contains(body, "Übernommen") {
+		t.Fatalf("%d %s", code, body)
+	}
+	alle, _, err := roboterkartenLesen(ueber)
+	if err != nil || alle["erdgeschoss"] == nil || alle["erdgeschoss"].Hinweis != "von Hand ausgerichtet" {
+		t.Errorf("kept: %v %v", alle, err)
 	}
 }

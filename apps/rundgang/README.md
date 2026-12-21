@@ -94,25 +94,45 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   sentence. The layer „WLAN“ draws the three levels over the plan with the day measured; in the walk the button „WLAN“
   tints the floor of each room softly. `GET ausrichten/<floor>` (admins) searches the turn (3° steps, both mirrors), the scale
   (4.5–5.5 cm a pixel) and the shift that maximise treffer + abdeckung, coarse then refined (a few seconds), and answers
-  `{vorschlag (a roboterkarte), px_zu_m, jetzt?, anders_gespiegelt, bild (the proposal over the plan, PNG), karte_bild,
+  `{vorschlag (a roboterkarte), px_zu_m, jetzt?, anders_gespiegelt, karte_bild (Robert's picture; the top view draws it over the plan itself),
   ms}`; it writes nothing, and keeps the mirror of the map as it lies (a house built twice side by side fits both ways).
-  `POST ausrichten/<floor> {vorschlag}` („Übernehmen“) keeps it in `roboterkarte.json`.
+  `POST ausrichten/<floor> {vorschlag}` („Übernehmen“) keeps it in `roboterkarte.json`. By hand (owner 2026-12-21: „Die
+  Karte von Robert kann ich nicht manuell ausrichten“): „Karte ausrichten“ in „Möbel stellen“ lays the map half through
+  over the plan where it lies; one finger drags it, two turn it (and, with „Maßstab frei“, size it within 4.5–5.5 cm a
+  pixel), „↺ 1°“, „↻ 1°“, „Spiegeln“, arrows, Q/E. The fit is counted live in the page on a sample of Robert's floor
+  pixels (`GET ausrichten/<floor>?nur=jetzt` adds `boden` [u, v, …] (at most 4000), `boden_alle`, `bild_px`), as the
+  server counts it; `GET ausrichten/<floor>?von=<turn>,<m a px>,<x>,<y>,<0|1>` searches only near the hand's pose (every
+  turn within 6°, shift within 1 m, then step by step), so a house built twice keeps the half the hand chose;
+  „Übernehmen“ sends the pose as three tie points (`hinweis` „von Hand ausgerichtet …“).
 - `web/draufsicht.js`: the top view (2D) for everyone (owner 2026-12-21: „zwischen 3D und Draufsicht (2D) mit den
   Geräten drauf einfach hin und her schalten“). The button „2D“ beside the floors opens the floor from above, „3D“ goes
   back to where one stood and looked; the floor buttons switch the floor in 2D too. The devices are live on it (a lamp
   glows in its colour, a blind's slats say open or shut, what plays has a ring), a tap switches as in the walk
   („… schaltet …“, then Homes' sentence), one's place and heading are the arrow. Two fingers pinch and pan, the mouse
   wheel zooms where it points, a drag on empty space pans, „Ganzes Geschoss“ shows the whole floor again; labels keep
-  their size. Layers: „Roberts Karte“, „WLAN“. Logs `draufsicht`, `zoom`, `ebene`, `tippen`, `stellen`.
+  their size. Layers: „Roberts Karte“, „WLAN“. Logs `draufsicht`, `zoom`, `ebene`, `tippen`, `stellen`. One plan surface
+  (owner 2026-12-21: „Man hat mit Editieren und so weiter viele gleiche Darstellungen und Wege. Führst du die
+  zusammen?“): looking, switching, „Möbel stellen“ and laying Robert's map are modes of this one view, and the rooms,
+  stairs, walls and the arrow are drawn by `web/plan.js` for it and for the walk's small map alike.
 - `eigen.go`, `web/draufsicht.js`: an admin places by hand (owner 2026-12-19), a mode of the top view („Möbel
   stellen“; from the walk, „Fertig“ goes back to 3D). Admin is the box's login: `Remote-Groups`
   naming `admins` (Authelia's header, copied by Caddy to every route, trusted only with the proxy secret, as Homes reads
   it); `geraete.json` says `darf_stellen`. „Möbel stellen“ opens the floor from above: tap a thing, drag it, turn it at
-  its handle or with two fingers; letting go saves (`POST platz {etage, raum, ding, x, y, w, b, t, umriss?}`, an admin
+  its handle or with two fingers, size it at its two square handles (width, depth; „− 5 cm“, „+ 5 cm“ its height; owner
+  2026-12-21: „Der Schrank … sollte von mir in der Größe veränderbar sein“); letting go saves (`POST platz {etage, raum,
+  ding, x, y, w, b, t, h?, umriss?}`, an admin
   only, else 403 „Möbel verschieben dürfen nur Admins.“), „Zurücksetzen“ (`{…, zuruecksetzen: true}`) gives it back.
   Kept in `RUNDGANG_PLATZ` (`/data/platz.json` beside the plan) by floor, room and the thing's name, so a new recognition
   that names it the same keeps it; applied first: an admin's place, then Robert's map, then the rules. A blob under an
-  admin's thing is his. A thing placed several times (chairs) or nobody named is not dragged.
+  admin's thing is his, with his width, depth and height. Every thing of a furnished room moves (owner 2026-12-21: „Die
+  Deckenspots kann ich nicht verschieben“): one the plan names several times by its count, `schluessel` „Deckenspot#3“
+  (in the plan's order); of the recognised things, one placed several times (chairs) or nobody named is not dragged.
+  Several things may be one device (`geraet`, a stereo pair: `form` `lautsprecher`, a small speaker box), each moved on
+  its own, each a tap. The entities of one physical device are one symbol (owner 2026-12-21: HA lists the TV as
+  media_player.tv, tv_2, wohnzimmer_tv …): the same `ha_geraet` (Homes: HA's device, its twins across integrations one),
+  else, for players, the same name in a room, the room's own name left out („TV“, „TV“, „Wohnzimmer Tv“; lights and
+  switches only by HA's device, two „Spot“ are two spots); the one a thing of the plan is leads and pulls the
+  others with it; the list says „mit 2 weiteren Einträgen in HA“; one line `geraete_gruppen`.
   The devices too (owner 2026-12-20: „man findet nicht immer die Geräte, die man sucht. TV? Lampen überlagern sich“):
   each device of the floor is a round symbol by its kind (lamp, TV, speaker, blind, switch, sensor), laid so none covers
   another (one pushed aside keeps a thin line to its place); „Geräte“ lists them by room with „noch ohne Platz“ and

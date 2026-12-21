@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"math"
 	"strings"
 	"testing"
 )
@@ -66,7 +65,7 @@ func TestEinrichtungGenau(t *testing.T) {
 		}
 	}
 	bad := raeume["1_og/bad"]
-	if len(soll) != 18 || len(bad) != len(soll) {
+	if len(soll) != 20 || len(bad) != len(soll) {
 		t.Fatalf("the Bad: %d things drawn, %d written", len(bad), len(soll))
 	}
 	for i, m := range bad {
@@ -109,7 +108,7 @@ func TestEinrichtungGenau(t *testing.T) {
 		}
 	}
 	b := zeilen["1_og/bad"]
-	if b == nil || b["dinge"] != 18.0 || !strings.Contains(sprint(b["verbunden"]), "light.bad") || !strings.Contains(sprint(b["nicht_verbunden"]), "media_player.bad") ||
+	if b == nil || b["dinge"] != 20.0 || !strings.Contains(sprint(b["verbunden"]), "light.bad") || !strings.Contains(sprint(b["nicht_verbunden"]), "media_player.bad") ||
 		b["homes_dinge_nicht_gezeichnet"] != 2.0 || b["quelle"] != "ausgedacht, für die Tests" || zeilen["keller/vorrat"] == nil || zeilen["1_og/atelier"] == nil || len(zeilen) != 3 {
 		t.Errorf("one einrichtung line per room: %v", zeilen)
 	}
@@ -117,22 +116,27 @@ func TestEinrichtungGenau(t *testing.T) {
 
 func sprint(v any) string { b, _ := json.Marshal(v); return string(b) }
 
-// Ablauf A-42: an admin's own place beats the einrichtung for that name; a name written twice is not moved by one place
+// Ablauf A-42: an admin's own place beats the einrichtung for that name, with his size and height; a name written
+// twice is moved by its count („Hängeleuchte#2“, the second), never by the bare name (owner 2026-12-21: „Die
+// Deckenspots kann ich nicht verschieben“)
 func TestEinrichtungAdmin(t *testing.T) {
 	raeume, log := einrichtungSetzen(t, einrichtungAntwort, map[string]map[string]eigenPlatz{
-		"1_og/bad": {"Waschtisch": {X: 1.5, Y: 6.5, W: 0, B: 1.2, T: 0.5}, "Hängeleuchte": {X: 2, Y: 5}}})
+		"1_og/bad": {"Waschtisch": {X: 1.5, Y: 6.5, W: 0, B: 1.2, T: 0.5, H: 0.95}, "Hängeleuchte": {X: 2, Y: 5}, "Hängeleuchte#2": {X: 2.5, Y: 6}}})
 	bad := raeume["1_og/bad"]
-	if w := finde(bad, "Waschtisch"); len(w) != 1 || !w[0].VonHand || w[0].X != 1.5 || w[0].Y != 6.5 || w[0].Breite != 1.2 || w[0].Farbe != "#3a5a8a" || w[0].Regel != "vom Admin gestellt" {
-		t.Errorf("the admin's place: %+v", w)
+	if w := finde(bad, "Waschtisch"); len(w) != 1 || !w[0].VonHand || w[0].X != 1.5 || w[0].Y != 6.5 || w[0].Breite != 1.2 || w[0].Tiefe != 0.5 || w[0].Hoehe != 0.95 ||
+		w[0].Farbe != "#3a5a8a" || w[0].Regel != "vom Admin gestellt" || w[0].Schluessel != "Waschtisch" {
+		t.Errorf("the admin's place and size: %+v", w)
 	}
-	for _, l := range finde(bad, "Hängeleuchte") {
-		if l.VonHand || math.Abs(l.X-2) < 0.01 {
-			t.Errorf("a name written twice moved: %+v", l)
-		}
+	ls := finde(bad, "Hängeleuchte")
+	if len(ls) != 2 || ls[0].Schluessel != "Hängeleuchte#1" || ls[1].Schluessel != "Hängeleuchte#2" || ls[0].VonHand || !ls[1].VonHand || ls[1].X != 2.5 || ls[1].Y != 6 {
+		t.Errorf("the second of two by its count, the bare name none: %+v", ls)
+	}
+	if ss := finde(bad, "Lautsprecher links"); len(ss) != 1 || ss[0].Geraet != "media_player.bad_paar" || ss[0].Form != "lautsprecher" {
+		t.Errorf("a stereo pair's piece: %+v", ss)
 	}
 	for _, l := range log {
-		if l["ereignis"] == "einrichtung" && l["raum"] == "1_og/bad" && l["von_hand"] != 1.0 {
-			t.Errorf("the line counts the admin's place: %v", l)
+		if l["ereignis"] == "einrichtung" && l["raum"] == "1_og/bad" && l["von_hand"] != 2.0 {
+			t.Errorf("the line counts the admin's places: %v", l)
 		}
 	}
 }
@@ -141,7 +145,7 @@ func TestEinrichtungAdmin(t *testing.T) {
 func TestEinrichtungNeueEtage(t *testing.T) {
 	ohneKeller := strings.Replace(einrichtungAntwort, `{"id":"keller","name":"Keller","geraete":[],"raeume":[{"id":"kellerflur","name":"Kellerflur","moebel":[]}]},`, "", 1)
 	raeume, _ := einrichtungSetzen(t, ohneKeller, nil)
-	if len(raeume["keller/vorrat"]) != 3 || len(raeume["1_og/bad"]) != 18 {
+	if len(raeume["keller/vorrat"]) != 3 || len(raeume["1_og/bad"]) != 20 {
 		t.Errorf("the cellar added: %v", raeume)
 	}
 }
