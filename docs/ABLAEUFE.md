@@ -472,7 +472,9 @@ Und hat er „Geräte“ ausgeschaltet, steht auf der kleinen Karte kein Gerät.
 Wenn jemand in der Draufsicht ein Geschoss wählt oder im Rundgang auf einem Geschoss steht,
 Dann zeichnen die Draufsicht und die kleine Karte nur dieses Geschoss: seine Räume, Wände, Treppen, Möbel und Geräte, seine gelegte Karte von Robert und sein WLAN,
 Und nichts eines anderen Geschosses: keine Wand, kein Raum, kein Dach, keine Gaube oder Terrasse darüber oder darunter, keine Karte und kein WLAN eines anderen Geschosses,
-Und das Geschoss füllt die Fläche allein; wo nur ein anderes Geschoss etwas hat, bleibt die Fläche leer.
+Und das Geschoss füllt die Fläche allein; wo nur ein anderes Geschoss etwas hat, bleibt die Fläche leer,
+Und ein Raum, den zwei Geschosse aufschreiben (eine Garage ein halbes Geschoss tiefer), steht nur auf dem Geschoss, auf dessen Höhe er liegt, mit seinen Wänden,
+Und ein Raum, den man nicht betritt und der außerhalb des Hauses liegt (ein Schuppen), ist Boden mit seinem Namen, ohne Wände wie ein Zimmer; ein Hohlraum im Haus bleibt, wie er ist.
 
 ### A-80 Die Seite hat eine ruhige Reihenfolge
 Wenn jemand den Rundgang auf dem Telefon öffnet,
@@ -482,4 +484,10 @@ Und direkt unter der Karte eine Reihe der Ebenen („Geräte“ · „Roberts Ka
 Und nur solange „WLAN“ an ist, gleich darunter, was die Farben heißen,
 Und für einen Admin darunter ein Knopf „Einrichten“, sonst nirgends,
 Und im Rundgang (3D) steht dieselbe Reihe mit „Einrichten“ unten rechts,
-Und unter „Einrichten“ stehen oben die Reiter, dann die Karte, dann was der Reiter braucht, und „Fertig“ führt zurück; „Einrichten“ selbst ist bis dahin weg.
+Und unter „Einrichten“ stehen oben die Reiter, dann die Karte, dann was der Reiter braucht, und „Fertig“ führt zurück; „Einrichten“ selbst ist bis dahin weg,
+Und auf einem neuen Gerät ist nur „Geräte“ an, „Roberts Karte“ und „WLAN“ sind aus,
+Und „Tippe ein Gerät an …“ steht nur beim ersten Mal da,
+Und keine Überschrift wiederholt das Geschoss, das oben schon gewählt ist,
+Und kein Name auf der Karte ist abgeschnitten: er steht ganz da, kürzer („Tisch“ statt „Couchtisch“) oder gar nicht, und ein Tippen sagt ihn ganz,
+Und das WLAN liegt so hell über dem Plan, dass seine Wände lesbar bleiben,
+Und unter „Einrichten“ zeigt jeder Reiter nur seine Knöpfe; was man selten braucht („Zurücksetzen“, „Als 3D-Datei speichern“), liegt hinter „Mehr …“, „Gerät suchen“ und „Fertig“ bleiben sichtbar.

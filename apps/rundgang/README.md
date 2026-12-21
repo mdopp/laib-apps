@@ -109,7 +109,14 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   floors' chips switch the floor in 2D too. A floor's plan, here and on the small map, is that floor alone, fitted to
   it alone (owner 2026-12-21: „Die Linien aus der anderen Etage“; Ablauf A-79): its rooms, walls, stairs, things,
   devices, its laid map and its Wi-Fi, never anything of another floor (`plan.js` keeps what it drew in the canvas'
-  `gezeichnet`, `window.rundgangDraufsicht.gezeichnet` and `window.rundgang.karte.gezeichnet` for tests). The devices are live on it (a lamp
+  `gezeichnet`, `window.rundgangDraufsicht.gezeichnet` and `window.rundgang.karte.gezeichnet` for tests). A room two
+  floors write (a half floor's garage) is drawn only on the floor whose height band holds its floor, its walls with it
+  (`fremd`); a room one cannot walk into outside the house (a shed) is ground with its name, no wall frame
+  (`draussen`, `rundgang.js` `planTeilen`). Radically simple (owner's rule „radikal einfaches UI und UX“): a new
+  device has only „Geräte“ on, the hint „Tippe ein Gerät an …“ is said once (`rundgang.tipp` in the device's storage),
+  no heading repeats the floor, a label on the plan is never cut (`geraete.js` `kurzFormen`: the name, the word naming the thing or
+  that word's thing part, else none), the Wi-Fi is laid lightly (30 %), and „Einrichten“ shows only the tab's buttons,
+  the rare ones („Zurücksetzen“, „Als 3D-Datei speichern“) behind „Mehr …“. The devices are live on it (a lamp
   glows in its colour, a blind's slats say open or shut, what plays has a ring), a tap switches as in the walk
   („… schaltet …“, then Homes' sentence), one's place and heading are the arrow. Two fingers pinch and pan, the mouse
   wheel zooms where it points, a drag on empty space pans, „Ganzes Geschoss“ shows the whole floor again; labels keep

@@ -139,7 +139,9 @@
   #draufsicht .knoepfe { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
   #draufsicht button[disabled] { opacity: .5; }
   #draufsicht button[aria-busy="true"] { background: var(--accent-soft); }
-  #draufsicht [data-glb] { margin-right: auto; }
+  #draufsicht [data-mehr] { margin-right: auto; }
+  #draufsicht [data-mehr-feld][hidden] { display: none; } /* the rare ones, behind „Mehr …“ */
+  #draufsicht[data-einrichten="true"][data-tab="grundriss"] .ebenen-wahl, #draufsicht[data-einrichten="true"][data-tab="raeume"] .ebenen-wahl { display: none; } /* one task at a time */
   #draufsicht [data-geraete-feld] { max-height: 42vh; display: flex; flex-direction: column; gap: var(--space-1); }
   #draufsicht [data-geraete-feld][hidden] { display: none; }
   #draufsicht [data-suche] { font: inherit; font-size: var(--text-m); padding: var(--space-2); border: 1px solid var(--edge);
@@ -186,7 +188,8 @@
   <div class="knoepfe" data-nur-einrichten><button data-hand hidden aria-pressed="false">Karte ausrichten</button><button data-suchen hidden>Vorschlag suchen</button><button data-uebernehmen hidden>Übernehmen</button><button data-verwerfen hidden>Verwerfen</button></div>
   <div class="knoepfe" data-hand-feld hidden><button data-drehen="1" aria-label="Karte 1 Grad nach links drehen">↺ 1°</button><button data-drehen="-1" aria-label="Karte 1 Grad nach rechts drehen">↻ 1°</button><button data-spiegeln>Spiegeln</button><button data-fest aria-pressed="true">Maßstab fest: 5 cm</button><button data-groesser="-1" hidden aria-label="Karte 1 Prozent kleiner">− 1 %</button><button data-groesser="1" hidden aria-label="Karte 1 Prozent größer">+ 1 %</button></div>
   <div class="knoepfe" data-masse data-nur-bearbeiten data-leer><span data-hoehe-wert></span><button data-hoehe="-1" aria-label="5 Zentimeter niedriger">− 5 cm</button><button data-hoehe="1" aria-label="5 Zentimeter höher">+ 5 cm</button></div>
-  <div class="knoepfe" data-nur-einrichten><button data-glb data-nur-bearbeiten>Als 3D-Datei speichern</button><button data-zurueck hidden data-nur-bearbeiten>Zurücksetzen</button><button data-fertig>Fertig</button></div>
+  <div class="knoepfe" data-nur-einrichten><button data-mehr data-nur-bearbeiten aria-expanded="false">Mehr …</button><button data-fertig>Fertig</button></div>
+  <div class="knoepfe" data-mehr-feld data-nur-bearbeiten hidden><button data-zurueck hidden>Zurücksetzen</button><button data-glb>Als 3D-Datei speichern</button></div>
 </div>
 <div id="fehler"><p></p></div>
 <script type="module" src="rundgang.js"></script>

@@ -209,15 +209,49 @@ function lesen(plan) {
   tuerenDurchreichen(etagen);
   for (const e of etagen) for (const w of e.waende) w.stuecke = stuecke(w, e);
   for (const e of etagen) {
-    // its own frame: a floor's plan is fitted to the floor alone, nothing of another one moves it
-    e.grenzen = rahmen([...e.raeume.flatMap((r) => r.umriss), ...e.waende.flatMap((w) => [w.a, w.b])].concat(e.raeume.length || e.waende.length ? [] : [[0, 0], [1, 1]]));
     e.treppen = treppen.filter((S) => S.L === e || S.U === e).map((S) => ({ umriss: S.umriss, ziel: (S.L === e ? S.U : S.L).id, S }));
   }
+  planTeilen(etagen);
+  // its own frame: a floor's plan is fitted to the floor alone, nothing of another one moves it
+  for (const e of etagen) e.grenzen = rahmen(planPunkte(e));
   const alle = etagen.flatMap((e) => [...e.raeume.map((r) => r.umriss), ...e.waende.map((w) => [w.a, w.b])]).flat();
   const grenzen = rahmen(alle.length ? alle : [[0, 0], [1, 1]]);
   const haus = { etagen, etage, grenzen, treppen };
   gelaenderBauen(haus, bodenBei);
   return haus;
+}
+
+// what a floor's plan from above (plan.js) leaves out or draws as ground, the walk keeps as it is:
+//  - fremd: a room another floor writes too (the same outline and floor height), whose height lies in that floor's
+//    band and not in this one's (a half floor's garage written in the Keller and the Erdgeschoss is the Keller's), and
+//    a wall with only such rooms (or none) beside it — owner 2026-12-21: „Die Linien aus der anderen Etage“;
+//  - draussen: a room one cannot walk into outside the house (its middle over 0.4 m beyond the walkable rooms: a
+//    shed, an outbuilding), drawn as ground with its name, and its walls with it; a void inside (hohlraum) stays
+function planTeilen(etagen) {
+  const gleich = (r, r2) => Math.abs(r.boden - r2.boden) < 0.01 && JSON.stringify(r.umriss) === JSON.stringify(r2.umriss);
+  const imBand = (e, h) => h >= e.boden - 0.01 && h < e.oben - 0.01;
+  for (const e of etagen) {
+    for (const r of e.raeume) {
+      r.fremd = !imBand(e, r.boden) && etagen.some((e2) => e2 !== e && imBand(e2, r.boden) && e2.raeume.some((r2) => gleich(r, r2)));
+    }
+    const geh = e.raeume.filter((r) => r.begehbar && !r.fremd).flatMap((r) => r.umriss);
+    const g = geh.length ? rahmen(geh) : null;
+    for (const r of e.raeume) {
+      const [mx, my] = mitte(r.umriss);
+      r.draussen = !r.begehbar && !r.fremd && !!g && (mx < g.x0 - 0.4 || mx > g.x1 + 0.4 || my < g.y0 - 0.4 || my > g.y1 + 0.4);
+    }
+    for (const w of e.waende) {
+      const seiten = [0.25, 0.5, 0.75].flatMap((t) => [1, -1].map((k) => raumAn(e, w, w.l * t, k)));
+      const weg = (r) => r && (r.fremd || r.draussen);
+      w.fremd = seiten.some(weg) && seiten.every((r) => !r || weg(r));
+    }
+  }
+}
+
+// the points of floor e's plan from above (what plan.js draws of it)
+export function planPunkte(e) {
+  const p = [...e.raeume.filter((r) => !r.fremd).flatMap((r) => r.umriss), ...e.waende.filter((w) => !w.fremd).flatMap((w) => [w.a, w.b])];
+  return p.length ? p : [[0, 0], [1, 1]];
 }
 
 // does wall v run beside wall w (the same wall, written in another floor)?

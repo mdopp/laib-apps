@@ -64,7 +64,7 @@
 
 
 import { grundMalen, pfeilMalen, bilderLader, karteVon, grundrissVon, bildMalen, aufBild, wlanMalen } from './plan.js';
-import { suchWorte, artWort, kurzName, symboleLegen, symboleMalen, glimmen, farbeCss } from './geraete.js';
+import { suchWorte, artWort, kurzFormen, symboleLegen, symboleMalen, glimmen, farbeCss } from './geraete.js';
 import { raeumeStarten } from './raeume.js';
 import { ebenenStarten } from './ebenen.js';
 const ZEIT = 10000; // ms a save waits for its answer
@@ -132,11 +132,10 @@ export function wertung(suche, { name, raumName, art, form }) {
     : teile.some((t) => t.startsWith(w)) ? 1 : text.includes(w) ? 2 : Infinity), 0);
 }
 
-// passend: text cut with „…“ to fit breite pixels (messen: a text's width); '' when not even three letters fit
-export function passend(text, breite, messen) {
-  if (messen(text) <= breite) return text;
-  for (let n = text.length - 1; n >= 3; n--) { const t = text.slice(0, n).trimEnd() + '…'; if (messen(t) <= breite) return t; }
-  return '';
+// passend: the first of texte (a text, or its shorter forms, geraete.js kurzFormen) that fits breite pixels (messen: a
+// text's width), never cut; '' when none does (the full name then on a tap)
+export function passend(texte, breite, messen) {
+  return [].concat(texte).find((t) => t && messen(t) <= breite) || '';
 }
 
 export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZeigen = () => {} }) {
@@ -144,6 +143,12 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   const leinwand = feld.querySelector('canvas'), cx = leinwand.getContext('2d');
   const status = feld.querySelector('[role=status]'), titel = feld.querySelector('h2'), hinweis = feld.querySelector('[data-hinweis]');
   const zurueck = feld.querySelector('[data-zurueck]'), fertig = feld.querySelector('[data-fertig]');
+  const mehrKnopf = feld.querySelector('[data-mehr]'), mehrFeld = feld.querySelector('[data-mehr-feld]'); // the rare ones
+  const mehr = (auf) => { mehrFeld.hidden = !auf; mehrKnopf.setAttribute('aria-expanded', String(auf)); };
+  mehrKnopf.addEventListener('click', () => { mehr(mehrFeld.hidden); erzaehle('mehr', { auf: !mehrFeld.hidden, etage: E.id }); });
+  // „Tippe ein Gerät an …“: said once on this device, then the screen speaks for itself
+  const TIPP = 'Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.';
+  const tipp = () => { try { if (localStorage.getItem('rundgang.tipp') === '1') return ''; localStorage.setItem('rundgang.tipp', '1'); } catch { /* no storage: say it */ } return TIPP; };
   // the layers, their legend and „Einrichten“ (#bedienung): one block, under the top view's map while it is open, at
   // the bottom right of the walk otherwise
   const bedienung = document.getElementById('bedienung'), bedienungPlatz = feld.querySelector('[data-bedienung-platz]');
@@ -187,7 +192,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   function rahmen() {
     const r = leinwand.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
     leinwand.width = Math.round(r.width * dpr); leinwand.height = Math.round(r.height * dpr);
-    const pts = [...E.raeume.flatMap((x) => x.umriss), ...E.waende.flatMap((w) => [w.a, w.b])];
+    const pts = [...E.raeume.filter((x) => !x.fremd).flatMap((x) => x.umriss), ...E.waende.filter((w) => !w.fremd).flatMap((w) => [w.a, w.b])];
     const x0 = Math.min(...pts.map((p) => p[0])), x1 = Math.max(...pts.map((p) => p[0]));
     const y0 = Math.min(...pts.map((p) => p[1])), y1 = Math.max(...pts.map((p) => p[1]));
     const rand = 16 * dpr, s0 = Math.min((leinwand.width - 2 * rand) / (x1 - x0), (leinwand.height - 2 * rand) / (y1 - y0));
@@ -321,7 +326,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   }
 
   // the labels: the chosen thing's always (on a pill), then the furniture's inside its piece and the devices' under
-  // their symbol, each only where it overlaps neither another label nor a symbol; cut with „…“ to fit. Their size is
+  // their symbol, each only where it overlaps neither another label nor a symbol; never cut: a shorter form or none. Their size is
   // the screen's, whatever the zoom: zoomed in, more of them fit
   function etikettenMalen(ms) {
     const { px, dpr } = mass, h = 13 * dpr, frei = [];
@@ -333,8 +338,8 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     const box = (x, y, w) => ({ x0: x - w / 2 - 2 * dpr, x1: x + w / 2 + 2 * dpr, y0: y - h / 2, y1: y + h / 2 });
     const kandidaten = [];
     const sym = symbole.find((q) => q.d.k === gewaehlt), mg = !sym && gewaehlt && ms.find((m) => schluessel(m) === gewaehlt);
-    if (sym) kandidaten.push({ text: kurzName(sym.d.name), x: sym.x, y: sym.y + mass.dpr * SYMBOL + h / 2 + 3 * dpr, breite: 220 * dpr, sel: true, eigen: sym });
-    if (mg) { const [x, y] = px([mg.x, mg.y]); kandidaten.push({ text: kurzName(mg.name), x, y, breite: 220 * dpr, sel: true }); }
+    if (sym) kandidaten.push({ text: kurzFormen(sym.d.name), x: sym.x, y: sym.y + mass.dpr * SYMBOL + h / 2 + 3 * dpr, breite: 220 * dpr, sel: true, eigen: sym });
+    if (mg) { const [x, y] = px([mg.x, mg.y]); kandidaten.push({ text: kurzFormen(mg.name), x, y, breite: 220 * dpr, sel: true }); }
     // a piece too small for its word: under it, last, only where no other piece, label or symbol is, inside the picture
     const draussen = [], stuecke = ms.map((m) => { const xs = ecken(m).map((p) => px(p)); return { m, x0: Math.min(...xs.map((p) => p[0])),
       x1: Math.max(...xs.map((p) => p[0])), y0: Math.min(...xs.map((p) => p[1])), y1: Math.max(...xs.map((p) => p[1])) }; });
@@ -343,15 +348,15 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
       const xs = ecken(m).map((p) => px(p)), w = Math.max(...xs.map((p) => p[0])) - Math.min(...xs.map((p) => p[0]));
       const hh = Math.max(...xs.map((p) => p[1])) - Math.min(...xs.map((p) => p[1]));
       const [x, y] = px([m.x, m.y]), rand = Math.max(0, (hh - h) / 2 - 2 * dpr);
-      if (hh < h || !passend(kurzName(m.name), w - 4 * dpr, messen)) {
-        draussen.push({ text: kurzName(m.name), x, y: Math.max(...xs.map((p) => p[1])) + h / 2 + 2 * dpr, breite: 110 * dpr, meiden: m,
+      if (hh < h || !passend(kurzFormen(m.name), w - 4 * dpr, messen)) {
+        draussen.push({ text: kurzFormen(m.name), x, y: Math.max(...xs.map((p) => p[1])) + h / 2 + 2 * dpr, breite: 110 * dpr, meiden: m,
           orte: [0, -(hh + h + 4 * dpr)] }); // under it, else over it
         continue;
       }
       // its middle, else its upper or lower part (a lamp's symbol may sit on a table's middle)
-      kandidaten.push({ text: kurzName(m.name), x, y, breite: w - 4 * dpr, orte: [0, -rand, rand] });
+      kandidaten.push({ text: kurzFormen(m.name), x, y, breite: w - 4 * dpr, orte: [0, -rand, rand] });
     }
-    for (const s of symbole) if (s !== sym) kandidaten.push({ text: kurzName(s.d.name, s.d.raumName), x: s.x, y: s.y + mass.dpr * SYMBOL + h / 2 + 2 * dpr, breite: 90 * dpr, eigen: s });
+    for (const s of symbole) if (s !== sym) kandidaten.push({ text: kurzFormen(s.d.name, s.d.raumName), x: s.x, y: s.y + mass.dpr * SYMBOL + h / 2 + 2 * dpr, breite: 90 * dpr, eigen: s });
     kandidaten.push(...draussen);
     etiketten = [];
     for (const k of kandidaten) {
@@ -714,7 +719,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     gewaehlt = m ? schluessel(m) : null;
     masseZeigen(m);
     zurueck.hidden = !(bearbeiten && m && m.vonHand);
-    if (!m) sage(bearbeiten ? 'Tippe ein Möbel oder Gerät an – „Gerät suchen“ findet eines.' : 'Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.');
+    if (!m) sage(bearbeiten ? 'Tippe ein Möbel oder Gerät an – „Gerät suchen“ findet eines.' : status.textContent === TIPP ? TIPP : tipp());
     else if (m.geraet && m.amDing) sage(`${m.name} (${m.raumName}) ist im Plan „${m.moebel}“ – es steht, wo das steht.`);
     else if (m.geraet) sage(`${m.name} (${m.raumName})${m.ohnePlatz ? ', noch ohne Platz' : m.fenster ? ', am Fenster' : ''}: ziehen zum Verschieben.`);
     else if (!m.ziehbar) sage(m.art === 'unbekannt' ? 'Das ist, wo Robert nicht hinkommt – niemand hat es benannt; es lässt sich nicht verschieben.' : `${m.name} steht mehrmals da und lässt sich hier nicht einzeln verschieben.`);
@@ -725,7 +730,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   async function tippen(sx, sy) {
     if (einrichten && tab === 'raeume') return raumTippen(mass.m(sx, sy));
     const d = symbolBei(sx, sy), m = !d && getroffen(mass.m(sx, sy)), id = d ? d.id : m && m.mitGeraet;
-    if (!id) { gewaehlt = m ? schluessel(m) : null; sage(m ? `${m.name} (${m.raumName})` : 'Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.'); zeichnen(); return; }
+    if (!id) { gewaehlt = m ? schluessel(m) : null; sage(m ? `${m.name} (${m.raumName})` : ''); zeichnen(); return; }
     gewaehlt = d ? d.k : schluessel(m);
     erzaehle('tippen', { geraet: id, etage: E.id });
     const name = (d || m).name;
@@ -962,7 +967,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
 
   // ---- open and close, the mode, the floor ----
   function kopfZeigen() {
-    titel.textContent = `${einrichten ? 'Einrichten' : 'Draufsicht'} · ${E.name}`;
+    titel.textContent = einrichten ? 'Einrichten' : 'Draufsicht'; // the floor is the chip on top
     const hier = dinge.liste.filter((m) => m.etage === E.id); // a floor the plan furnishes needs no map
     const g = !einrichten || tab === 'grundriss' || tab === 'raeume' || (hier.length && hier.every((m) => m.einrichtung)) ? '' : dinge.kartenGrund[E.id];
     hinweis.textContent = HINWEIS[g] || '';
@@ -978,6 +983,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     tab = neuerTab;
     bearbeiten = einrichten && tab === 'moebel';
     vorschlag = null; hand = null; raumGewaehlt = -1;
+    mehr(false);
     if (tab === 'ebenen' && einrichten && !dinge.ebenen.karte && (dinge.robertsKarte || {})[E.id]) dinge.ebene('karte', true); // the tab is about the map
     if (geraeteAn) geraeteOeffnen(false);
     knopf.setAttribute('aria-pressed', String(einrichten));

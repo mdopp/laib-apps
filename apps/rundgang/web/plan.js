@@ -10,13 +10,27 @@
 // roof of another floor; what it drew is cx.canvas.gezeichnet {etage, raeume, waende, treppen} (names, ids; for tests)
 export function grundMalen(cx, e, { px, s, d = 1, tok, hier = null, alpha = 1, treppen = true, wand = '--muted' }) {
   const pfad = (poly) => { cx.beginPath(); poly.forEach((p, i) => (i ? cx.lineTo(...px(p)) : cx.moveTo(...px(p)))); cx.closePath(); };
-  const g = { etage: e.id, raeume: [], waende: [], treppen: [] };
+  const g = { etage: e.id, raeume: [], waende: [], treppen: [], draussen: [] };
   cx.globalAlpha = alpha;
-  for (const r of e.raeume) { pfad(r.umriss); cx.fillStyle = r === hier ? tok('--accent-soft') : r.begehbar ? tok('--line') : tok('--edge'); cx.fill(); g.raeume.push(r.name); }
+  for (const r of e.raeume) {
+    if (r.fremd || r.draussen) continue; // another floor's (rundgang.js planTeilen); ground outside: below
+    pfad(r.umriss); cx.fillStyle = r === hier ? tok('--accent-soft') : r.begehbar ? tok('--line') : tok('--edge'); cx.fill(); g.raeume.push(r.name);
+  }
+  // a shed or an outbuilding outside the house: ground with its name, no wall frame
+  for (const r of e.raeume.filter((x) => x.draussen)) {
+    pfad(r.umriss); cx.fillStyle = tok('--ok-soft'); cx.fill();
+    const xs = r.umriss.map((p) => px(p)), mx = xs.reduce((a, p) => a + p[0], 0) / xs.length, my = xs.reduce((a, p) => a + p[1], 0) / xs.length;
+    const name = String(r.anzeige || r.name || ''), w = Math.max(...xs.map((p) => p[0])) - Math.min(...xs.map((p) => p[0]));
+    cx.font = `${11 * d}px ${tok('--font') || 'sans-serif'}`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+    const t = name.replace(/^./, (c) => c.toUpperCase());
+    if (cx.measureText(t).width <= w - 4 * d) { cx.fillStyle = tok('--muted'); cx.fillText(t, mx, my); }
+    g.draussen.push(r.name);
+  }
   cx.globalAlpha = 1;
   if (treppen) for (const t of e.treppen) { pfad(t.umriss); cx.fillStyle = tok('--warn-soft'); cx.fill(); g.treppen.push(t.ziel); }
   cx.strokeStyle = tok(wand); cx.lineCap = 'butt';
   for (const w of e.waende) {
+    if (w.fremd) continue;
     if (w.stuecke.some((st) => st.fest && !st.glas)) g.waende.push(w.id);
     for (const st of w.stuecke) {
       if (!st.fest || st.glas) continue;
@@ -84,7 +98,7 @@ export function wlanMalen(cx, w, mass, tok) {
   if (!w) return;
   cx.save();
   aufBild(cx, w.px_zu_m, mass);
-  cx.globalAlpha = 0.5;
+  cx.globalAlpha = 0.3; // light: the plan's lines stay readable on it
   for (const stufe of ['gut', 'mittel', 'schwach']) {
     cx.fillStyle = tok('--wlan-' + stufe) || tok('--muted');
     for (const [x, y, b, h] of w.stufen[stufe] || []) cx.fillRect(x, y, b, h);

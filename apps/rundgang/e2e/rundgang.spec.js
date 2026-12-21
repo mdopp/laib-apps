@@ -403,6 +403,12 @@ test('ablauf:A-35 outdoors is open, a sliding door is glass, a glass wall is gla
 const fake = 'http://127.0.0.1:18642';
 const dinge = (page) => page.evaluate(() => window.rundgangDinge && window.rundgangDinge.geraete);
 const geraet = async (page, id) => (await dinge(page)).find((d) => d.id === id);
+// „Mehr …“ in „Einrichten“: the rare buttons, opened when it is closed
+async function mehr(page) {
+  const k = page.locator('#draufsicht [data-mehr]');
+  if ((await k.getAttribute('aria-expanded')) !== 'true') await k.click();
+}
+
 async function geladen(page) {
   await page.waitForFunction(() => window.rundgangDinge && window.rundgangDinge.geraete.length > 0, null, { timeout: 15_000 });
 }
@@ -661,7 +667,7 @@ test('ablauf:A-38 ablauf:A-39 an admin drags the sofa and turns the cupboard on 
   await expect(page.locator('#stellen')).toBeVisible({ timeout: 5000 });
   await page.locator('#stellen').click();
   await expect(page.locator('#draufsicht')).toBeVisible();
-  await expect(page.locator('#draufsicht h2')).toHaveText('Einrichten · Erdgeschoss');
+  await expect(page.locator('#draufsicht h2')).toHaveText('Einrichten');
   await expect(page.locator('#draufsicht [data-hinweis]')).toBeHidden(); // the Erdgeschoss lies on Robert's map
   const wo = (name) => page.evaluate((n) => window.rundgangDraufsicht.bildschirm(n), name);
   const vorher = (await page.evaluate(() => window.rundgangDraufsicht.liste)).find((m) => m.name === 'Ecksofa');
@@ -679,6 +685,7 @@ test('ablauf:A-38 ablauf:A-39 an admin drags the sofa and turns the cupboard on 
   let sofa = (await page.evaluate(() => window.rundgangDinge.liste)).find((m) => m.name === 'Ecksofa');
   expect(sofa.vonHand).toBe(true);
   expect(sofa.x).toBeCloseTo(vorher.x + 1, 1);
+  await mehr(page);
   await expect(page.locator('#draufsicht [data-zurueck]')).toBeVisible();
   // turn the cupboard a quarter at its handle
   const regalVorher = (await page.evaluate(() => window.rundgangDraufsicht.liste)).find((m) => m.name === 'Regal');
@@ -720,6 +727,7 @@ test('ablauf:A-38 ablauf:A-39 an admin drags the sofa and turns the cupboard on 
   await page.locator('#stellen').click();
   const s2 = await wo('Ecksofa');
   await page.mouse.click(s2.mitte.x, s2.mitte.y);
+  await mehr(page);
   await page.locator('#draufsicht [data-zurueck]').click();
   await expect(page.locator('#draufsicht [role=status]')).toHaveText('Zurückgesetzt', { timeout: 10_000 });
   sofa = (await page.evaluate(() => window.rundgangDinge.liste)).find((m) => m.name === 'Ecksofa');
@@ -735,7 +743,8 @@ test('ablauf:A-38 ablauf:A-39 an admin drags the sofa and turns the cupboard on 
   await page.locator('#draufsicht [data-fertig]').click();
   await page.evaluate(() => window.rundgang.wechsle('keller'));
   await page.locator('#stellen').click();
-  await expect(page.locator('#draufsicht h2')).toHaveText('Einrichten · Keller');
+  await expect(page.locator('#draufsicht h2')).toHaveText('Einrichten');
+  expect(await page.evaluate(() => window.rundgangDraufsicht.etage)).toBe('keller');
   await expect(page.locator('#draufsicht [data-hinweis]')).toBeHidden();
   await page.locator('#draufsicht [data-fertig]').click();
   // reset the cupboard for the next run
@@ -796,6 +805,7 @@ test('ablauf:A-43 an admin saves the house as a 3D file; it opens and names its 
   await page.waitForFunction(() => window.rundgangDinge.moebelListe.some((m) => m.raum === 'bad'), null, { timeout: 15_000 });
   await page.locator('#stellen').click();
   const knopf = page.locator('#draufsicht [data-glb]');
+  await mehr(page);
   await expect(knopf).toHaveText('Als 3D-Datei speichern');
   const [download] = await Promise.all([page.waitForEvent('download'), knopf.click()]);
   expect(download.suggestedFilename()).toMatch(/^haus-\d{4}-\d{2}-\d{2}\.glb$/);
@@ -907,7 +917,7 @@ test('ablauf:A-51 devices without a place are fanned out, never on one spot; the
   const r = await page.evaluate(async () => {
     const { auffaechern } = await import('./dinge.js');
     const { wertung, passend } = await import('./draufsicht.js');
-    const { legen, kurzName } = await import('./geraete.js');
+    const { legen, kurzName, kurzFormen } = await import('./geraete.js');
     const innen = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c; } return c; };
     const raum = [[0, 0], [4, 0], [4, 3], [0, 3]], flur = [[0, 0], [1, 0], [1, 6], [0, 6]];
     const abst = (ps) => Math.min(...ps.flatMap((p, i) => ps.slice(i + 1).map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))));
@@ -924,7 +934,9 @@ test('ablauf:A-51 devices without a place are fanned out, never on one spot; the
         ['wohn steh', { name: 'Stehlampe', raumName: 'Wohnzimmer', art: 'licht' }], ['Bad', { name: 'Stehlampe', raumName: 'Wohnzimmer', art: 'licht' }]].map(([s, x]) => wertung(s, x)),
       kurz: [kurzName('Hängeleuchte über dem Esstisch'), kurzName('Wohnzimmerwandlicht links neben dem Fenster', 'Wohnzimmer'), kurzName('Küchenzeile (unten)'), kurzName('Lampe'),
         kurzName('Küchenlicht', 'Küche'), kurzName('Badewannenlicht', 'Bad'), kurzName('Badlicht', 'Bad'), kurzName('Küche', 'Küche')],
-      passend: [passend('Küchenzeile', 1000, (t) => t.length * 10), passend('Küchenzeile', 60, (t) => t.length * 10), passend('Küchenzeile', 20, (t) => t.length * 10)],
+      passend: [passend('Küchenzeile', 1000, (t) => t.length * 10), passend(kurzFormen('Küchenzeile'), 60, (t) => t.length * 10), passend('Küchenzeile', 20, (t) => t.length * 10),
+        passend(kurzFormen('Couchtisch'), 60, (t) => t.length * 10), passend(kurzFormen('Unbekanntes Möbel'), 60, (t) => t.length * 10)],
+      formen: [kurzFormen('Couchtisch'), kurzFormen('Unbekanntes Möbel'), kurzFormen('Bügelbrett'), kurzFormen('Palme'), kurzFormen('Deckenspot Treppe')],
     };
   });
   expect(r.eins).toEqual([[2, 1.5]]); // one alone: the middle
@@ -939,7 +951,9 @@ test('ablauf:A-51 devices without a place are fanned out, never on one spot; the
   // „TV“ finds a player, a soundbar; „Lampen“ a light; the stove before the cupboard with an oven; a room's name finds; nothing else
   expect(r.wertung.map((x) => (x === Infinity ? 'keine' : x))).toEqual([0, 0, 'keine', 0, 0, 2, 1, 'keine']);
   expect(r.kurz).toEqual(['Hängeleuchte', 'Wandlicht', 'Küchenzeile', 'Lampe', 'Licht', 'Badewannenlicht', 'Licht', 'Küche']);
-  expect(r.passend).toEqual(['Küchenzeile', 'Küche…', '']);
+  // a label never cut (owner 2026-12-21, „radikal einfach“): the name, a shorter form that still says it, or none
+  expect(r.passend).toEqual(['Küchenzeile', 'Zeile', '', 'Tisch', 'Möbel']);
+  expect(r.formen).toEqual([['Couchtisch', 'Tisch'], ['Unbekanntes Möbel', 'Möbel'], ['Bügelbrett', 'Brett'], ['Palme'], ['Deckenspot Treppe', 'Deckenspot', 'Spot']]); // never only where it is
 });
 
 test('ablauf:A-51 an admin finds the TV and a lamp in the list, taps one, it is chosen on the plan; symbols and labels never overlap; dragged, it stays', async ({ page }, info) => {
@@ -1006,6 +1020,7 @@ test('ablauf:A-51 an admin finds the TV and a lamp in the list, taps one, it is 
   expect(nachher.ohnePlatz).toBe(false);
   expect(nachher.x).toBeCloseTo(vorher.x + 1, 1);
   expect((await geraet(page, 'media_player.soundbar')).x).toBeCloseTo(vorher.x + 1, 1);
+  await mehr(page);
   await expect(page.locator('#draufsicht [data-zurueck]')).toBeVisible();
   // „Zurücksetzen“: back without a place
   await page.locator('#draufsicht [data-zurueck]').click();
@@ -1245,6 +1260,7 @@ test('ablauf:A-58 the top view zooms with two fingers and the wheel, pans, „Ga
   const b = await liste();
   expect(b.x - a.x).toBeCloseTo(0.5, 1);
   await page.screenshot({ path: info.outputPath('zoom-gezogen.png') });
+  await mehr(page);
   await page.locator('#draufsicht [data-zurueck]').click();
   await expect(page.locator('#draufsicht [role=status]')).toHaveText('Zurückgesetzt', { timeout: 10_000 });
 });
@@ -2012,6 +2028,16 @@ test('ablauf:A-79 each floor\'s top view and small map draw that floor alone: it
     if (id === '1_og') expect(g.wlan).toBe(false); // Robert never measured up there: nothing of the floor below shows
     await page.screenshot({ path: info.outputPath(`etage-${id}.png`) });
   }
+  // the Erdgeschoss' shed (`schuppen`, not walkable, outside the house): ground with its name, no wall frame
+  await page.locator('#etagen button[data-etage="erdgeschoss"]').click();
+  await page.waitForTimeout(300);
+  const eg = await page.evaluate(() => window.rundgangDraufsicht.gezeichnet);
+  expect(eg.draussen).toEqual(['schuppen']);
+  expect(eg.raeume).not.toContain('schuppen');
+  for (const w of ['schuppen_links', 'schuppen_rechts', 'schuppen_hinten']) expect(eg.waende).not.toContain(w);
+  const og = await (async () => { await page.locator('#etagen button[data-etage="1_og"]').click(); await page.waitForTimeout(300); return page.evaluate(() => window.rundgangDraufsicht.gezeichnet); })();
+  expect(og.raeume).toContain('hohlraum'); // a void inside the house stays a room
+  expect(og.draussen).toEqual([]);
   // where another floor has something and this one nothing, the canvas stays empty: the 1 OG's balcony (3.5, 7.8) on
   // the Erdgeschoss, the Erdgeschoss' shed (5.0, 7.8) in the Keller
   await page.locator('#etagen button[data-etage="erdgeschoss"]').click();
@@ -2090,7 +2116,7 @@ test('ablauf:A-80 the page in one order: the switch 2D | 3D and the floors on to
   await expect.poll(() => page.evaluate(() => window.rundgangDraufsicht.symbole.length)).toBeGreaterThan(5);
   // „Einrichten“: its tabs on top, then the map, then the tab's buttons; the button itself is gone until „Fertig“
   await page.locator('#stellen').click();
-  await expect(page.locator('#draufsicht h2')).toHaveText('Einrichten · Erdgeschoss');
+  await expect(page.locator('#draufsicht h2')).toHaveText('Einrichten');
   await expect(page.locator('#stellen')).toBeHidden();
   const reiter = await box('#draufsicht .reiter'), karte2 = await box('#draufsicht canvas'), fertig = await box('#draufsicht [data-fertig]');
   expect(reiter.height).toBeGreaterThan(30);
@@ -2107,4 +2133,97 @@ test('ablauf:A-80 the page in one order: the switch 2D | 3D and the floors on to
   await page.locator('#ansicht').click();
   await expect(page.locator('#draufsicht')).toBeHidden();
   expect((await box('#bedienung')).y).toBeGreaterThan(vp.height / 2);
+});
+
+test('ablauf:A-79 a room two floors write (a half floor\'s garage) is drawn on the floor whose height it is at, its walls with it', async ({ page }) => {
+  await page.route('**/haus.json', async (route) => {
+    const plan = await (await route.fetch()).json();
+    // a garage half a floor down, written in the Keller and in the Erdgeschoss, as the real house writes one
+    const garage = { name: 'garage', umriss: [[6.3, 0.2], [8.0, 0.2], [8.0, 3.0], [6.3, 3.0]], boden_m: -1.0 };
+    const wand = { id: 'garage_aussen', a: [8.05, 0.1], b: [8.05, 3.1], dicke_m: 0.1 };
+    for (const g of plan.geschosse.filter((x) => x.id === 'keller' || x.id === 'erdgeschoss')) {
+      g.raeume.push(JSON.parse(JSON.stringify(garage)));
+      g.waende.push(JSON.parse(JSON.stringify(wand)));
+    }
+    await route.fulfill({ json: plan });
+  });
+  await page.reload();
+  await geladen(page);
+  await zweiD(page);
+  const auf = async (id) => { await page.locator(`#etagen button[data-etage="${id}"]`).click(); await page.waitForTimeout(300); return page.evaluate(() => window.rundgangDraufsicht.gezeichnet); };
+  const keller = await auf('keller'), eg = await auf('erdgeschoss');
+  expect(keller.raeume).toContain('garage');
+  expect(keller.waende).toContain('garage_aussen');
+  expect(eg.raeume).not.toContain('garage'); // -1.0 m is the Keller's height, not the Erdgeschoss'
+  expect(eg.waende).not.toContain('garage_aussen');
+  expect(eg.raeume).toEqual(expect.arrayContaining(['wohnzimmer', 'küche', 'flur']));
+  await page.locator('#ansicht').click();
+  await page.evaluate(() => window.rundgang.wechsle('erdgeschoss'));
+  await expect.poll(() => page.evaluate(() => window.rundgang.karte.gezeichnet && window.rundgang.karte.gezeichnet.etage)).toBe('erdgeschoss');
+  expect((await page.evaluate(() => window.rundgang.karte.gezeichnet)).raeume).not.toContain('garage');
+});
+
+// owner 2026-12-21, „radikal einfach“: a new device starts calm, says its hint once, cuts no label, hides the rare
+test('ablauf:A-80 a new device: the plan and its devices only, the hint once, no label cut, the rare buttons behind „Mehr …“, a light Wi-Fi', async ({ page }, info) => {
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
+  await page.reload();
+  await geladen(page);
+  await zweiD(page);
+  // the layers: only „Geräte“ on; no legend
+  await expect(page.locator('#draufsicht [data-ebene-geraete]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#draufsicht [data-ebene]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#draufsicht [data-wlan]')).toHaveAttribute('aria-pressed', 'false');
+  await expect(page.locator('#draufsicht [data-legende]')).toBeHidden();
+  // the hint: said the first time, not again (also after a reload)
+  const status = page.locator('#draufsicht [role=status]');
+  await expect(status).toHaveText('Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.');
+  await page.locator('#etagen button[data-etage="keller"]').click();
+  await page.locator('#etagen button[data-etage="erdgeschoss"]').click();
+  await expect(status).toHaveText('Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.'); // still the one said
+  await page.reload();
+  await geladen(page);
+  await zweiD(page);
+  await expect(status).toHaveText('');
+  // no heading repeats the floor's chip
+  await expect(page.locator('#draufsicht h2')).toBeHidden();
+  // labels: never „…“, in every floor
+  for (const id of ['keller', 'erdgeschoss', '1_og']) {
+    await page.locator(`#etagen button[data-etage="${id}"]`).click();
+    await page.waitForTimeout(300);
+    const e = await page.evaluate(() => window.rundgangDraufsicht.etiketten.map((x) => x.text));
+    expect(e.length).toBeGreaterThan(0);
+    for (const t of e) expect(t).not.toContain('…');
+  }
+  await page.locator('#etagen button[data-etage="erdgeschoss"]').click();
+  await page.screenshot({ path: info.outputPath('ruhig-2d.png') });
+  // the Wi-Fi light: the plan's walls stay dark under it
+  const wand = [3.0, 6.5]; // kueche_flur, a solid wall (its door is at 5.5)
+  const ohne = await page.evaluate((p) => window.rundgangDraufsicht.farbeBei(p), wand);
+  await page.locator('#draufsicht [data-wlan]').click();
+  await page.waitForTimeout(300);
+  const mit = await page.evaluate((p) => window.rundgangDraufsicht.farbeBei(p), wand);
+  expect(Math.max(...[0, 1, 2].map((i) => Math.abs(mit[i] - ohne[i])))).toBeLessThan(60); // tinted at most lightly
+  await page.screenshot({ path: info.outputPath('ruhig-wlan.png') });
+  await page.locator('#draufsicht [data-wlan]').click();
+  // „Einrichten“: one task; the rare ones behind „Mehr …“, „Gerät suchen“ and „Fertig“ in sight
+  await page.locator('#stellen').click();
+  await expect(page.locator('#draufsicht h2')).toHaveText('Einrichten');
+  await expect(page.locator('#draufsicht [data-geraete]')).toBeVisible();
+  await expect(page.locator('#draufsicht [data-fertig]')).toBeVisible();
+  await expect(page.locator('#draufsicht [data-glb]')).toBeHidden();
+  await expect(page.locator('#draufsicht [data-mehr]')).toHaveAttribute('aria-expanded', 'false');
+  await page.screenshot({ path: info.outputPath('ruhig-einrichten.png') });
+  await page.locator('#draufsicht [data-mehr]').click();
+  await expect(page.locator('#draufsicht [data-mehr]')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#draufsicht [data-glb]')).toBeVisible();
+  expect(ereignisse('mehr').at(-1)).toMatchObject({ auf: true });
+  await page.screenshot({ path: info.outputPath('ruhig-mehr.png') });
+  // another tab: only its own buttons, „Mehr …“ closed and gone, no layers in „Räume“
+  await page.locator('#draufsicht [data-tab="raeume"]').click();
+  await expect(page.locator('#draufsicht [data-mehr]')).toBeHidden();
+  await expect(page.locator('#draufsicht [data-glb]')).toBeHidden();
+  await expect(page.locator('#draufsicht [data-geraete]')).toBeHidden();
+  await expect(page.locator('#draufsicht .ebenen-wahl')).toBeHidden();
+  await page.locator('#draufsicht [data-tab="moebel"]').click();
+  await expect(page.locator('#draufsicht [data-mehr]')).toHaveAttribute('aria-expanded', 'false');
 });

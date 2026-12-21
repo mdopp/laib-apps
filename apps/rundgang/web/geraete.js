@@ -117,6 +117,20 @@ export function kurzName(name, raum = '') {
   if (rest && KOPF.some((w) => norm(rest).startsWith(w))) k = rest.replace(/^./, (c) => c.toUpperCase());
   return k;
 }
+// kurzFormen: a label's words, then shorter ones that still say what it is (owner 2026-12-21: „radikal einfach“, a
+// label is never cut): the word that names the thing („Deckenspot Treppe“ → „Deckenspot“, „Unbekanntes Möbel“ →
+// „Möbel“), then that word's thing part („Couchtisch“ → „Tisch“); never a word that only says where; the label is the
+// first that fits, or none
+export function kurzFormen(name, raum = '') {
+  const k = kurzName(name, raum), woerter = k.split(/\s+/).filter(Boolean);
+  const ding = (w) => TEILE.find((t) => w.toLowerCase().endsWith(t));
+  const wort = woerter.length > 1 ? woerter.find((w) => ding(w)) : null, w = wort || k, t = ding(w);
+  const teil = t && w.length > t.length + 2 ? w.slice(w.length - t.length).replace(/^./, (c) => c.toUpperCase()) : '';
+  return [...new Set([k, wort, teil].filter(Boolean))];
+}
+const TEILE = ['tisch', 'schrank', 'regal', 'sofa', 'stuhl', 'bank', 'brett', 'ständer', 'kommode', 'teppich', 'lampe', 'leuchte', 'licht',
+  'spot', 'leiste', 'speicher', 'kiste', 'korb', 'bett', 'sessel', 'ofen', 'becken', 'heizkörper', 'maschine', 'trockner', 'kühlschrank',
+  'spiegel', 'pflanze', 'möbel', 'matte', 'box', 'lautsprecher', 'teil', 'zeile', 'theke', 'insel', 'wanne', 'dusche', 'vorleger', 'tor', 'tür'];
 const KOPF = ['licht', 'lampe', 'leuchte', 'wand', 'decke', 'tisch', 'steh', 'lese', 'spot', 'strahler', 'lautsprecher', 'radio', 'box', 'rollo',
   'schalter', 'steckdose', 'fernseh', 'tv', 'soundbar', 'heizung', 'thermostat', 'fenster', 'sensor', 'tuer', 'pendel', 'haenge', 'regal'];
 
