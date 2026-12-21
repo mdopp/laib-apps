@@ -134,28 +134,21 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   }
   const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {},
     liste: [], geraeteListe: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, robertsKarte: {}, ausKarte: 0, wlan: {}, wlanGrund: {} };
-  // the layers, each remembered on this device: Robert's map under the plan (2D), his Wi-Fi (2D and the floors in 3D)
-  const ebenen = { karte: false, wlan: false, grundriss: false };
-  for (const k of Object.keys(ebenen)) { try { ebenen[k] = localStorage.getItem('rundgang.ebene.' + k) === '1'; } catch { /* no storage: off */ } }
+  // the layers, each remembered on this device: the devices' symbols (on until switched off), Robert's map under the
+  // plan, his Wi-Fi (the plans and the floors in 3D); their row is draufsicht.js'
+  const ebenen = { geraete: true, karte: false, wlan: false, grundriss: false };
+  for (const k of Object.keys(ebenen)) {
+    try { const v = localStorage.getItem('rundgang.ebene.' + k); if (v !== null) ebenen[k] = v === '1'; } catch { /* no storage: as it starts */ }
+  }
   const wlanGruppen = new Map(); // floor → its Wi-Fi tint on the floors (3D)
-  const wlanKnopf = document.getElementById('wlan3d'), wlanLegende = document.getElementById('wlan-legende');
   function ebene(name, an) {
     ebenen[name] = !!an;
     try { localStorage.setItem('rundgang.ebene.' + name, an ? '1' : '0'); } catch { /* not kept: on for now */ }
     wlanZeigen();
   }
   function wlanZeigen() {
-    const irgendwo = Object.values(stand.wlan).some(Boolean);
     for (const g of wlanGruppen.values()) g.visible = ebenen.wlan;
-    if (!wlanKnopf) return;
-    wlanKnopf.hidden = !irgendwo;
-    wlanKnopf.setAttribute('aria-pressed', String(ebenen.wlan));
-    const w = stand.wlan[ich.e.id];
-    wlanLegende.hidden = !(irgendwo && ebenen.wlan);
-    wlanLegende.querySelector('span').textContent = w ? `WLAN am ${new Date(w.gemessen).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}:` : 'Hier kein WLAN gemessen';
-    wlanLegende.querySelector('ul').hidden = !w;
   }
-  if (wlanKnopf) wlanKnopf.addEventListener('click', () => { ebene('wlan', !ebenen.wlan); erzaehle('ebene', { name: 'wlan', an: ebenen.wlan, ansicht: '3d', etage: ich.e.id }); });
   let wlanEtage = null;
   const getroffen = []; // meshes a tap can hit: device and photo frames
   let gruppen = new Map(), bekannt = '';

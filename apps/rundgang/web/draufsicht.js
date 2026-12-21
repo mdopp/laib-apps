@@ -144,8 +144,11 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   const leinwand = feld.querySelector('canvas'), cx = leinwand.getContext('2d');
   const status = feld.querySelector('[role=status]'), titel = feld.querySelector('h2'), hinweis = feld.querySelector('[data-hinweis]');
   const zurueck = feld.querySelector('[data-zurueck]'), fertig = feld.querySelector('[data-fertig]');
-  const ebeneKnopf = feld.querySelector('[data-ebene]'), wlanKnopf = feld.querySelector('[data-wlan]'), legende = feld.querySelector('[data-legende]');
-  const ganzKnopf = feld.querySelector('[data-ganz]'), bearbeitenKnopf = feld.querySelector('[data-bearbeiten]');
+  // the layers, their legend and „Einrichten“ (#bedienung): one block, under the top view's map while it is open, at
+  // the bottom right of the walk otherwise
+  const bedienung = document.getElementById('bedienung'), bedienungPlatz = feld.querySelector('[data-bedienung-platz]');
+  const ebeneKnopf = bedienung.querySelector('[data-ebene]'), wlanKnopf = bedienung.querySelector('[data-wlan]'), legende = bedienung.querySelector('[data-legende]');
+  const geraeteEbene = bedienung.querySelector('[data-ebene-geraete]'), ganzKnopf = feld.querySelector('[data-ganz]');
   const suchen = feld.querySelector('[data-suchen]'), uebernehmen = feld.querySelector('[data-uebernehmen]'), verwerfen = feld.querySelector('[data-verwerfen]');
   const handKnopf = feld.querySelector('[data-hand]'), handFeld = feld.querySelector('[data-hand-feld]'), festKnopf = feld.querySelector('[data-fest]');
   const spiegelnKnopf = feld.querySelector('[data-spiegeln]'), drehKnoepfe = feld.querySelectorAll('[data-drehen]'), groessenKnoepfe = feld.querySelectorAll('[data-groesser]');
@@ -153,7 +156,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   // pose it started from), b (the picture), px [w, h], boden, mitte (its floor's middle, pixels), karte (Homes' map),
   // jetzt (the share in the rooms it started with), fest (the scale fixed), grenzen (its scale's bounds)}
   let hand = null;
-  const reiter = feld.querySelectorAll('[data-tab]'), grundrissEbene = feld.querySelector('[data-grundriss-ebene]');
+  const reiter = feld.querySelectorAll('[data-tab]'), grundrissEbene = bedienung.querySelector('[data-grundriss-ebene]');
   const grundrissDatei = feld.querySelector('[data-grundriss-datei]'), grundrissHoch = feld.querySelector('[data-grundriss-hoch]');
   const grundrissLegenKnopf = feld.querySelector('[data-grundriss-legen]'), grundrissWeg = feld.querySelector('[data-grundriss-weg]');
   let einrichten = false, tab = 'moebel', raumGewaehlt = -1; // the mode, its tab, the room chosen in „Räume“ (its index)
@@ -288,7 +291,8 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
       }
     }
     // the devices: one symbol each, the chosen one first so it stays where it is; none on another
-    const R = SYMBOL * dpr, gs = geraete().sort((a, b) => (b.k === gewaehlt) - (a.k === gewaehlt));
+    // (the layer „Geräte“ off: none, but while an admin places things)
+    const R = SYMBOL * dpr, gs = dinge.ebenen.geraete || bearbeiten ? geraete().sort((a, b) => (b.k === gewaehlt) - (a.k === gewaehlt)) : [];
     symbole = symboleLegen(gs, px, R);
     symboleMalen(cx, symbole, R, { tok, dpr, live, gewaehlt, bearbeiten });
     etikettenMalen(ms);
@@ -373,15 +377,24 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   function roberts() { return karteVon(vorschlag ? { bild: vorschlag.karte_bild, px_zu_m: vorschlag.px_zu_m } : (dinge.robertsKarte || {})[E.id], laden); }
   // the floor's plan picture as the layer „Grundriss“, when it is laid
   function grundrissBild() { return grundrissVon((dinge.grundrissBild || {})[E.id], laden); }
-  function ebenenZeigen() {
-    const k = (dinge.robertsKarte || {})[E.id], w = (dinge.wlan || {})[E.id];
-    ebeneKnopf.hidden = !k && !(einrichten && dinge.darfStellen); // an admin may lay a map that is not there yet
+  // the layers' row for the floor shown (the top view's, or in the walk yours): a segment for each layer there is
+  function reiheZeigen() {
+    const F = offen ? E : ich.e, k = (dinge.robertsKarte || {})[F.id], w = (dinge.wlan || {})[F.id], g = (dinge.grundrissBild || {})[F.id];
+    geraeteEbene.setAttribute('aria-pressed', String(dinge.ebenen.geraete));
+    ebeneKnopf.hidden = !k && !(offen && einrichten && dinge.darfStellen); // an admin may lay a map that is not there yet
     ebeneKnopf.setAttribute('aria-pressed', String(dinge.ebenen.karte));
     wlanKnopf.hidden = !dinge.wlanIrgendwo;
     wlanKnopf.setAttribute('aria-pressed', String(dinge.ebenen.wlan));
+    grundrissEbene.hidden = !(g && g.px_zu_m) || einrichten;
+    grundrissEbene.setAttribute('aria-pressed', String(dinge.ebenen.grundriss));
     legende.hidden = !dinge.ebenen.wlan || !dinge.wlanIrgendwo;
-    legende.querySelector('span').textContent = w ? `WLAN, von Robert gemessen am ${datum(w.gemessen)}:` : wlanFehlt(E.id);
+    const text = w ? `WLAN, von Robert gemessen am ${datum(w.gemessen)}:` : wlanFehlt(F.id);
+    if (legende.firstChild.textContent !== text) legende.firstChild.textContent = text;
     legende.querySelector('ul').hidden = !w;
+    knopf.hidden = !dinge.darfStellen;
+  }
+  function ebenenZeigen() {
+    reiheZeigen();
     const ebenenTab = einrichten && tab === 'ebenen', gTab = einrichten && tab === 'grundriss', g = (dinge.grundrissBild || {})[E.id];
     suchen.hidden = !(ebenenTab && dinge.ebenen.karte && (!hand || hand.art === 'karte'));
     uebernehmen.hidden = verwerfen.hidden = !((ebenenTab && dinge.ebenen.karte && (vorschlag || hand)) || (gTab && hand));
@@ -391,8 +404,6 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     grundrissLegenKnopf.setAttribute('aria-pressed', String(!!hand && hand.art === 'grundriss'));
     grundrissWeg.hidden = !(gTab && g) || !!hand;
     grundrissHoch.firstChild.textContent = g ? 'Neuen Grundriss hochladen' : 'Grundriss hochladen';
-    grundrissEbene.hidden = !(g && g.px_zu_m) || einrichten;
-    grundrissEbene.setAttribute('aria-pressed', String(dinge.ebenen.grundriss));
     handFeld.hidden = !hand;
     feld.dataset.hand = hand ? hand.art : 'false';
     if (hand) {
@@ -409,17 +420,22 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     return g === 'andere_karte' ? 'Roberts letzte WLAN-Messung ist von einer anderen Karte – auf diesem Geschoss gibt es keine.'
       : 'Auf diesem Geschoss hat Robert kein WLAN gemessen.';
   }
+  geraeteEbene.addEventListener('click', () => {
+    dinge.ebene('geraete', !dinge.ebenen.geraete);
+    erzaehle('ebene', { name: 'geraete', an: dinge.ebenen.geraete, ansicht: offen ? '2d' : '3d', etage: (offen ? E : ich.e).id });
+    ebenenZeigen();
+  });
   ebeneKnopf.addEventListener('click', () => {
     dinge.ebene('karte', !dinge.ebenen.karte);
     if (!dinge.ebenen.karte) { vorschlag = null; hand = null; }
     const da = !!(dinge.robertsKarte || {})[E.id];
-    erzaehle('ebene', { name: 'karte', an: dinge.ebenen.karte, karte: da, etage: E.id });
+    erzaehle('ebene', { name: 'karte', an: dinge.ebenen.karte, karte: da, ansicht: offen ? '2d' : '3d', etage: (offen ? E : ich.e).id });
     if (dinge.ebenen.karte && !da) sage('Auf diesem Geschoss liegt Roberts Karte noch nicht – „Vorschlag suchen“ legt sie hin.');
     ebenenZeigen();
   });
   wlanKnopf.addEventListener('click', () => {
     dinge.ebene('wlan', !dinge.ebenen.wlan);
-    erzaehle('ebene', { name: 'wlan', an: dinge.ebenen.wlan, da: !!(dinge.wlan || {})[E.id], etage: E.id });
+    erzaehle('ebene', { name: 'wlan', an: dinge.ebenen.wlan, da: !!(dinge.wlan || {})[(offen ? E : ich.e).id], ansicht: offen ? '2d' : '3d', etage: (offen ? E : ich.e).id });
     ebenenZeigen();
   });
   ganzKnopf.addEventListener('click', ganz);
@@ -698,7 +714,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     gewaehlt = m ? schluessel(m) : null;
     masseZeigen(m);
     zurueck.hidden = !(bearbeiten && m && m.vonHand);
-    if (!m) sage(bearbeiten ? 'Tippe ein Möbel oder Gerät an – „Geräte“ sucht eines.' : 'Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.');
+    if (!m) sage(bearbeiten ? 'Tippe ein Möbel oder Gerät an – „Gerät suchen“ findet eines.' : 'Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.');
     else if (m.geraet && m.amDing) sage(`${m.name} (${m.raumName}) ist im Plan „${m.moebel}“ – es steht, wo das steht.`);
     else if (m.geraet) sage(`${m.name} (${m.raumName})${m.ohnePlatz ? ', noch ohne Platz' : m.fenster ? ', am Fenster' : ''}: ziehen zum Verschieben.`);
     else if (!m.ziehbar) sage(m.art === 'unbekannt' ? 'Das ist, wo Robert nicht hinkommt – niemand hat es benannt; es lässt sich nicht verschieben.' : `${m.name} steht mehrmals da und lässt sich hier nicht einzeln verschieben.`);
@@ -955,8 +971,6 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     feld.dataset.einrichten = String(einrichten);
     feld.dataset.tab = tab;
     for (const b of reiter) b.setAttribute('aria-selected', String(b.dataset.tab === tab));
-    bearbeitenKnopf.hidden = einrichten || !dinge.darfStellen;
-    ansicht.textContent = offen ? '3D' : '2D';
     ansicht.setAttribute('aria-label', offen ? 'Zurück in die 3D-Ansicht' : 'Draufsicht (2D) mit den Geräten');
   }
   function modus(an, neuerTab = tab) {
@@ -991,6 +1005,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     offen = auf;
     feld.hidden = !auf;
     document.body.dataset.ansicht = auf ? '2d' : '3d';
+    (auf ? bedienungPlatz : document.body).appendChild(bedienung);
     if (!auf) { bearbeiten = einrichten = false; raumGewaehlt = -1; raeume.zeigen(null, -1); karten.zeigen(null); knopf.setAttribute('aria-pressed', 'false'); }
     knoepfeZeigen(auf ? E.id : ich.e.id); // the floors' buttons: the floor shown; back in 3D, yours
     if (!auf) { erzaehle('draufsicht', { offen: false, bearbeiten: false, etage: ich.e.id }); kopfZeigen(); vorschlag = null; hand = null; if (geraeteAn) geraeteOeffnen(false); return; }
@@ -1017,9 +1032,8 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   // „Möbel stellen“ at the top of the 3D view: the top view in the mode; „Fertig“ goes back there
   knopf.addEventListener('click', () => {
     if (speichert) return;
-    if (!offen) { vonDrei = true; oeffnen(true, true); } else modus(!einrichten);
+    if (!offen) { vonDrei = true; oeffnen(true, true); } else { vonDrei = false; modus(!einrichten); }
   });
-  bearbeitenKnopf.addEventListener('click', () => { vonDrei = false; modus(true); });
   fertig.addEventListener('click', () => {
     if (speichert) return;
     if (vonDrei) { vonDrei = false; oeffnen(false); } else modus(false);
@@ -1044,9 +1058,8 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   }
   setInterval(() => { // the button follows what the server says; an open view follows the newest places and states
     tiefLink();
-    knopf.hidden = !dinge.darfStellen;
     if (offen && einrichten && !dinge.darfStellen) modus(false);
-    if (offen) { bearbeitenKnopf.hidden = einrichten || !dinge.darfStellen; ebeneKnopf.hidden = !(dinge.robertsKarte || {})[E.id] && !(einrichten && dinge.darfStellen); wlanKnopf.hidden = !dinge.wlanIrgendwo; }
+    reiheZeigen();
     if (offen && !zug && !speichert && !hand) zeichnen();
   }, 500);
   kopfZeigen();
@@ -1095,7 +1108,12 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     // the canvas' colour where the floor's metre point p is drawn (for a test: Robert's map under the plan or not)
     farbeBei(p) {
       const [x, y] = mass.px(p), d = cx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
-      return [d[0], d[1], d[2]];
+      return [d[0], d[1], d[2], d[3]];
+    },
+    // what the plan drew last (plan.js: the floor, its rooms, walls, stairs), the layers on it and its devices
+    get gezeichnet() {
+      return { ...(leinwand.gezeichnet || {}), karte: !!(dinge.ebenen.karte && roberts()), wlan: !!(dinge.ebenen.wlan && (dinge.wlan || {})[E.id]),
+        geraete: symbole.map((q) => q.d.id) };
     },
     // where a metre point is on the screen (css px), and how many screen px a metre is now
     aufSchirm(p) { const [x, y] = mass.px(p); return { x: mass.rect.left + x / mass.dpr, y: mass.rect.top + y / mass.dpr, mPx: mass.s / mass.dpr }; },

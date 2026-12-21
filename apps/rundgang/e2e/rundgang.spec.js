@@ -1137,7 +1137,7 @@ test('ablauf:A-57 the joystick is always there; dragging its knob walks, letting
   expect(r.x).toBeLessThan(vp.width / 3); expect(r.y + r.height).toBeGreaterThan(vp.height * 0.7); // bottom left
   // never on the floors' buttons or the little map
   const trifft = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-  for (const b of [...(await page.locator('#unten button').all()), page.locator('#karte')]) expect(trifft(r, await b.boundingBox())).toBe(false);
+  for (const b of [...(await page.locator('#kopf button').all()), page.locator('#karte')]) expect(trifft(r, await b.boundingBox())).toBe(false);
   await page.screenshot({ path: info.outputPath('joystick.png') });
   await setze(page, { x: 2.5, y: 3.0, blick: 0, neigung: 0 });
   await page.waitForTimeout(300);
@@ -1233,7 +1233,7 @@ test('ablauf:A-58 the top view zooms with two fingers and the wheel, pans, „Ga
   expect(Math.hypot(sofa1.mitte.x - sofa0.mitte.x, sofa1.mitte.y - sofa0.mitte.y)).toBeLessThan(6);
   expect(sofa1.mPx).toBeGreaterThan(sofa0.mPx * 1.5);
   // the admin's mode, zoomed: the sofa dragged half a metre lands half a metre on
-  await page.locator('#draufsicht [data-bearbeiten]').click();
+  await page.locator('#stellen').click();
   await expect(page.locator('#draufsicht')).toHaveAttribute('data-bearbeiten', 'true');
   const liste = () => page.evaluate(() => window.rundgangDraufsicht.liste.find((m) => m.name === 'Ecksofa'));
   const a = await liste(), s = await page.evaluate(() => window.rundgangDraufsicht.bildschirm('Ecksofa'));
@@ -1257,12 +1257,11 @@ test('ablauf:A-59 everyone switches 3D ⇄ 2D; the devices are live there, a tap
   await page.waitForTimeout(300);
   const wo = () => page.evaluate(() => ({ ...window.rundgang.position, etage: window.rundgang.etage, blick: Math.round(window.rundgang.blick) }));
   const vorher = await wo();
-  await expect(page.locator('#ansicht')).toHaveText('2D');
+  expect(await page.evaluate(() => document.body.dataset.ansicht)).toBe('3d'); // one switch „2D | 3D“, the view you are in marked
   await zweiD(page);
-  await expect(page.locator('#ansicht')).toHaveText('3D');
   expect(await page.evaluate(() => document.body.dataset.ansicht)).toBe('2d');
   await expect(page.locator('#stick')).toBeHidden();
-  await expect(page.locator('#draufsicht [data-bearbeiten]')).toBeHidden(); // placing is an admin's
+  await expect(page.locator('#stellen')).toBeHidden(); // placing is an admin's
   expect(ereignisse('draufsicht').at(-1)).toMatchObject({ offen: true, bearbeiten: false, etage: 'erdgeschoss' });
   // the Stehlampe is off; a tap on its symbol: „schaltet …“, then Homes' sentence, and it is on, in 2D and in the walk
   expect((await page.evaluate(() => window.rundgangDinge.zustand('light.stehlampe'))).an).toBe(false);
@@ -1288,7 +1287,7 @@ test('ablauf:A-59 everyone switches 3D ⇄ 2D; the devices are live there, a tap
   // an admin: „Möbel stellen“ is a mode of the top view, „Fertig“ ends it and stays in 2D
   await admin(page);
   await zweiD(page);
-  await page.locator('#draufsicht [data-bearbeiten]').click();
+  await page.locator('#stellen').click();
   await expect(page.locator('#draufsicht')).toHaveAttribute('data-bearbeiten', 'true');
   await page.locator('#draufsicht [data-fertig]').click();
   await expect(page.locator('#draufsicht')).toHaveAttribute('data-bearbeiten', 'false');
@@ -1364,14 +1363,14 @@ test('ablauf:A-62 Robert\'s Wi-Fi is a layer: three colours in 2D with the day m
   await expect(page.locator('#draufsicht [data-legende]')).not.toContainText('gemessen am');
   await page.locator('#ansicht').click();
   // in the walk: the button „WLAN“ is on (the same layer), the floor is tinted
-  await expect(page.locator('#wlan3d')).toBeVisible();
-  await expect(page.locator('#wlan3d')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#bedienung [data-wlan]')).toBeVisible();
+  await expect(page.locator('#bedienung [data-wlan]')).toHaveAttribute('aria-pressed', 'true');
   expect(await page.evaluate(() => window.rundgangDinge.wlanSichtbar)).toBeTruthy();
   await setze(page, { etage: 'erdgeschoss', x: 3.0, y: 2.0, blick: 0, neigung: -0.6 });
   await page.waitForTimeout(500);
   await page.screenshot({ path: info.outputPath('3d-wlan.png') });
-  await page.locator('#wlan3d').click();
-  await expect(page.locator('#wlan3d')).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('#bedienung [data-wlan]').click();
+  await expect(page.locator('#bedienung [data-wlan]')).toHaveAttribute('aria-pressed', 'false');
 });
 
 // owner 2026-12-21: „In der Küche fehlt der Backofen.“
@@ -1933,13 +1932,13 @@ test('ablauf:A-74 an admin sees Robert\'s kept maps in „Einrichten › Ebenen�
 
 // cleanup card E (the house's setup moved from Homes into the Rundgang): the small map of the walk draws the floor's
 // devices as the top view's symbols, small and live, and the layers the person switched on in the top view
-test('ablauf:A-77 the small map shows the floor\'s devices live, a lamp switched on and off, and the layers switched on in 2D', async ({ page }, info) => {
+test('ablauf:A-78 the small map shows the floor\'s devices live, a lamp switched on and off, and the layers switched on in 2D', async ({ page }, info) => {
   await geladen(page);
   await setze(page, { etage: 'erdgeschoss', x: 2.0, y: 1.5, blick: 40, neigung: 0 });
   const karte = () => page.evaluate(() => window.rundgang.karte);
   await expect.poll(async () => (await karte()).symbole.length, { timeout: 10_000 }).toBeGreaterThan(5);
   const k = await karte();
-  expect(k.ebenen).toEqual([]); // a new device: no layer switched on
+  expect(k.ebenen).toEqual(['geraete']); // a new device: only the devices, no layer switched on
   const ids = k.symbole.map((s) => s.id);
   expect(ids).toEqual(expect.arrayContaining(['light.stehlampe', 'cover.wohnzimmer', 'media_player.tv']));
   expect(ids).not.toContain('light.bad'); // only the floor one is on
@@ -1970,14 +1969,14 @@ test('ablauf:A-77 the small map shows the floor\'s devices live, a lamp switched
   await expect(page.locator('#draufsicht [data-ebene]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#ansicht').click();
   await expect(page.locator('#draufsicht')).toBeHidden();
-  await expect.poll(async () => (await karte()).ebenen, { timeout: 5000 }).toEqual(['karte']);
+  await expect.poll(async () => (await karte()).ebenen, { timeout: 5000 }).toEqual(['geraete', 'karte']);
   const mitKarte = await bei();
   expect(mitKarte).not.toEqual(ohne);
   await zweiD(page);
   await page.locator('#draufsicht [data-wlan]').click();
   await expect(page.locator('#draufsicht [data-wlan]')).toHaveAttribute('aria-pressed', 'true');
   await page.locator('#ansicht').click();
-  await expect.poll(async () => (await karte()).ebenen, { timeout: 5000 }).toEqual(['karte', 'wlan']);
+  await expect.poll(async () => (await karte()).ebenen, { timeout: 5000 }).toEqual(['geraete', 'karte', 'wlan']);
   expect(await bei()).not.toEqual(mitKarte); // Robert's Wi-Fi was good there: tinted over the plan
   expect((await karte()).symbole.length).toBe(ids.length); // the devices stay over the layers
   await page.locator('#karte').screenshot({ path: info.outputPath('minimap-ebenen.png') });
@@ -1985,4 +1984,127 @@ test('ablauf:A-77 the small map shows the floor\'s devices live, a lamp switched
   // the top view of the same floor, the same layers and symbols, for comparison
   await zweiD(page);
   await page.screenshot({ path: info.outputPath('draufsicht-ebenen.png') });
+});
+
+// owner 2026-12-21: „Die Linien aus der anderen Etage“ — a floor's plan is that floor alone
+test('ablauf:A-79 each floor\'s top view and small map draw that floor alone: its rooms, walls, layers and devices, nothing of another', async ({ page }, info) => {
+  const haus = await (await page.request.get('/haus.json')).json();
+  const von = Object.fromEntries(haus.geschosse.map((g) => [g.id, { raeume: g.raeume.map((r) => r.name), waende: g.waende.map((w) => w.id) }]));
+  await geladen(page);
+  await zweiD(page);
+  // Robert's map and his Wi-Fi on: each floor still shows only its own
+  for (const sel of ['[data-ebene]', '[data-wlan]']) await page.locator('#draufsicht ' + sel).click();
+  for (const id of ['keller', 'erdgeschoss', '1_og']) {
+    await page.locator(`#etagen button[data-etage="${id}"]`).click();
+    await page.waitForTimeout(400);
+    if (id === 'erdgeschoss') await expect.poll(() => page.evaluate(() => window.rundgangDraufsicht.gezeichnet.karte)).toBe(true);
+    const g = await page.evaluate(() => window.rundgangDraufsicht.gezeichnet);
+    expect(g.etage).toBe(id);
+    expect(g.raeume.length).toBeGreaterThan(0);
+    for (const r of g.raeume) expect(von[id].raeume).toContain(r);
+    for (const w of g.waende) expect(von[id].waende).toContain(w);
+    const andere = Object.entries(von).filter(([e]) => e !== id).flatMap(([, v]) => v.waende).filter((w) => !von[id].waende.includes(w));
+    for (const w of g.waende) expect(andere).not.toContain(w);
+    const etageVon = await page.evaluate(() => Object.fromEntries(window.rundgangDinge.geraeteListe.map((d) => [d.id, d.etage])));
+    for (const d of g.geraete) expect(etageVon[d]).toBe(id);
+    expect(g.karte).toBe(id === 'erdgeschoss'); // only the Erdgeschoss has a laid map; no other floor's is borrowed
+    expect(g.wlan).toBe(await page.evaluate((e) => !!window.rundgangDinge.wlan[e], id)); // its own measurement or none
+    if (id === '1_og') expect(g.wlan).toBe(false); // Robert never measured up there: nothing of the floor below shows
+    await page.screenshot({ path: info.outputPath(`etage-${id}.png`) });
+  }
+  // where another floor has something and this one nothing, the canvas stays empty: the 1 OG's balcony (3.5, 7.8) on
+  // the Erdgeschoss, the Erdgeschoss' shed (5.0, 7.8) in the Keller
+  await page.locator('#etagen button[data-etage="erdgeschoss"]').click();
+  for (const sel of ['[data-ebene]', '[data-wlan]']) await page.locator('#draufsicht ' + sel).click();
+  const leer = async (id, p) => {
+    await page.locator(`#etagen button[data-etage="${id}"]`).click();
+    await page.waitForTimeout(300);
+    const a = await page.evaluate((q) => window.rundgangDraufsicht.aufSchirm(q), p), c = await page.locator('#draufsicht canvas').boundingBox();
+    expect(a.x > c.x && a.x < c.x + c.width && a.y > c.y && a.y < c.y + c.height).toBe(true); // on the canvas, so the check can fail
+    return page.evaluate((q) => window.rundgangDraufsicht.farbeBei(q), p);
+  };
+  expect((await leer('erdgeschoss', [3.5, 7.8]))[3]).toBe(0);
+  expect((await leer('keller', [5.0, 7.8]))[3]).toBe(0);
+  expect((await leer('1_og', [3.5, 7.8]))[3]).toBeGreaterThan(0); // the balcony on its own floor: drawn
+  // the small map in the walk: the floor you are on, framed by it alone
+  await page.locator('#ansicht').click();
+  for (const id of ['keller', 'erdgeschoss', '1_og']) {
+    await page.evaluate((e) => window.rundgang.wechsle(e), id);
+    await expect.poll(() => page.evaluate(() => window.rundgang.karte.gezeichnet && window.rundgang.karte.gezeichnet.etage)).toBe(id);
+    const g = await page.evaluate(() => window.rundgang.karte.gezeichnet);
+    for (const r of g.raeume) expect(von[id].raeume).toContain(r);
+    for (const w of g.waende) expect(von[id].waende).toContain(w);
+  }
+  await page.evaluate(() => window.rundgang.wechsle('keller'));
+  await page.waitForTimeout(300);
+  expect((await page.evaluate(() => window.rundgang.karteBei([5.0, 7.8])))[3]).toBe(0);
+});
+
+// owner 2026-12-21: „Bessere Struktur der Seite, die weniger verwirrend ist“ — one calm order, as Homes' Hauskarte
+test('ablauf:A-80 the page in one order: the switch 2D | 3D and the floors on top, the map, its layers and their legend under it, then „Einrichten“', async ({ page }, info) => {
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
+  await page.reload();
+  await geladen(page);
+  await expect(page.locator('#stellen')).toBeVisible({ timeout: 5000 });
+  const box = (sel) => page.locator(sel).boundingBox();
+  const vp = page.viewportSize();
+  // in the walk: the switch and the floors at the top, the layers and „Einrichten“ at the bottom right, one of each
+  const kopf = await box('#kopf');
+  expect(kopf.y).toBeLessThan(30);
+  expect(await page.locator('#ansicht').count()).toBe(1);
+  expect(await page.locator('[data-ebene-geraete]').count()).toBe(1);
+  expect(await page.locator('[data-wlan]').count()).toBe(1);
+  expect(await page.locator('[data-legende]').count()).toBe(1);
+  expect(await page.locator('button', { hasText: /^Einrichten$/ }).count()).toBe(1);
+  expect((await box('#bedienung')).y).toBeGreaterThan(vp.height / 2);
+  await page.screenshot({ path: info.outputPath('ordnung-3d.png') });
+  // the top view: the same switch and floors on top, then the map as wide as the page, under it the layers
+  await zweiD(page);
+  expect(await page.evaluate(() => document.body.dataset.ansicht)).toBe('2d');
+  const karte = await box('#draufsicht canvas'), reihe = await box('#draufsicht .ebenen-wahl'), stellen = await box('#stellen');
+  expect((await box('#kopf')).y + (await box('#kopf')).height).toBeLessThanOrEqual(karte.y + 1);
+  expect(karte.width).toBeGreaterThan(vp.width * 0.9);
+  expect(reihe.y).toBeGreaterThanOrEqual(karte.y + karte.height);
+  expect(reihe.y - (karte.y + karte.height)).toBeLessThan(24); // directly under the map
+  expect(stellen.y).toBeGreaterThan(reihe.y);
+  // the layers: segments of one row, each says whether it is on; the legend only while „WLAN“ is
+  const geraete = page.locator('#draufsicht [data-ebene-geraete]'), wlan = page.locator('#draufsicht [data-wlan]'), legende = page.locator('#draufsicht [data-legende]');
+  await expect(geraete).toHaveAttribute('aria-pressed', 'true');
+  await expect(legende).toBeHidden();
+  await wlan.click();
+  await expect(wlan).toHaveAttribute('aria-pressed', 'true');
+  await expect(legende).toBeVisible();
+  const l = await legende.boundingBox(), r2 = await box('#draufsicht .ebenen-wahl');
+  expect(l.y).toBeGreaterThanOrEqual(r2.y + r2.height);
+  expect(l.y - (r2.y + r2.height)).toBeLessThan(16); // right under the row
+  expect(ereignisse('ebene').at(-1)).toMatchObject({ name: 'wlan', an: true, ansicht: '2d', etage: 'erdgeschoss' });
+  await page.screenshot({ path: info.outputPath('ordnung-2d-wlan.png') });
+  await wlan.click();
+  await expect(legende).toBeHidden();
+  // „Geräte“ off: no symbol on the plan or the small map, and a tap switches nothing; on again: back
+  await geraete.click();
+  await expect(geraete).toHaveAttribute('aria-pressed', 'false');
+  await expect.poll(() => page.evaluate(() => window.rundgangDraufsicht.symbole.length)).toBe(0);
+  await page.screenshot({ path: info.outputPath('ordnung-ohne-geraete.png') });
+  await geraete.click();
+  await expect.poll(() => page.evaluate(() => window.rundgangDraufsicht.symbole.length)).toBeGreaterThan(5);
+  // „Einrichten“: its tabs on top, then the map, then the tab's buttons; the button itself is gone until „Fertig“
+  await page.locator('#stellen').click();
+  await expect(page.locator('#draufsicht h2')).toHaveText('Einrichten · Erdgeschoss');
+  await expect(page.locator('#stellen')).toBeHidden();
+  const reiter = await box('#draufsicht .reiter'), karte2 = await box('#draufsicht canvas'), fertig = await box('#draufsicht [data-fertig]');
+  expect(reiter.height).toBeGreaterThan(30);
+  expect(reiter.y + reiter.height).toBeLessThanOrEqual(karte2.y + 1);
+  expect(fertig.y).toBeGreaterThan(karte2.y + karte2.height);
+  for (const t of ['grundriss', 'raeume', 'moebel', 'ebenen']) {
+    await page.locator(`#draufsicht [data-tab="${t}"]`).click();
+    expect((await box('#draufsicht .reiter')).height).toBeGreaterThan(30); // never squeezed away by a long tab
+    await page.screenshot({ path: info.outputPath(`ordnung-einrichten-${t}.png`) });
+  }
+  await page.locator('#draufsicht [data-fertig]').click();
+  await expect(page.locator('#stellen')).toBeVisible();
+  // and back in the walk, the block is at the bottom right again
+  await page.locator('#ansicht').click();
+  await expect(page.locator('#draufsicht')).toBeHidden();
+  expect((await box('#bedienung')).y).toBeGreaterThan(vp.height / 2);
 });

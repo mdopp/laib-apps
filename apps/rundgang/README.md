@@ -86,7 +86,7 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   `sauger.json` (Bumper's measurement; the Rundgang holds no key of its own); a floor takes the one whose map lies on it. Only when its `karte` is the map that floor is laid
   on (`roboterkarte.karte`, or its name, or that in hex) it goes into `roberts_karte.wlan` in the picture's pixels (`px`,
   `w`, `h`, `gemessen`); else `wlan_grund` says why (`andere_karte`, `keine_karte`) and the top view says it in a
-  sentence. The layer „WLAN“ draws the three levels over the plan with the day measured; in the walk the button „WLAN“
+  sentence. The layer „WLAN“ draws the three levels over the plan with the day measured; in the walk the same layer
   tints the floor of each room softly. `GET ausrichten/<floor>` (admins) searches the turn (3° steps, both mirrors), the scale
   (4.5–5.5 cm a pixel) and the shift that maximise treffer + abdeckung, coarse then refined (a few seconds), and answers
   `{vorschlag (a roboterkarte), px_zu_m, jetzt?, anders_gespiegelt, karte_bild (Robert's picture; the top view draws it over the plan itself),
@@ -100,12 +100,20 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   turn within 6°, shift within 1 m, then step by step), so a house built twice keeps the half the hand chose;
   „Übernehmen“ sends the pose as three tie points (`hinweis` „von Hand ausgerichtet …“).
 - `web/draufsicht.js`: the top view (2D) for everyone (owner 2026-12-21: „zwischen 3D und Draufsicht (2D) mit den
-  Geräten drauf einfach hin und her schalten“). The button „2D“ beside the floors opens the floor from above, „3D“ goes
-  back to where one stood and looked; the floor buttons switch the floor in 2D too. The devices are live on it (a lamp
+  Geräten drauf einfach hin und her schalten“). One calm order, phone first, as Homes' Hauskarte (owner 2026-12-21:
+  „Bessere Struktur der Seite, die weniger verwirrend ist“; Ablauf A-80): on top the one switch „2D | 3D“ (the view
+  one is in marked) and the floors' chips; then the map as wide as the page; directly under it one segmented row of
+  layers („Geräte“ · „Roberts Karte“ · „WLAN“, „Grundriss“ once one is laid; each on or off, kept on the device), the
+  legend right under it only while „WLAN“ is on; then an admin's one „Einrichten“. In the walk the same block
+  (`#bedienung`) stands at the bottom right, beside the joystick. „3D“ goes back to where one stood and looked; the
+  floors' chips switch the floor in 2D too. A floor's plan, here and on the small map, is that floor alone, fitted to
+  it alone (owner 2026-12-21: „Die Linien aus der anderen Etage“; Ablauf A-79): its rooms, walls, stairs, things,
+  devices, its laid map and its Wi-Fi, never anything of another floor (`plan.js` keeps what it drew in the canvas'
+  `gezeichnet`, `window.rundgangDraufsicht.gezeichnet` and `window.rundgang.karte.gezeichnet` for tests). The devices are live on it (a lamp
   glows in its colour, a blind's slats say open or shut, what plays has a ring), a tap switches as in the walk
   („… schaltet …“, then Homes' sentence), one's place and heading are the arrow. Two fingers pinch and pan, the mouse
   wheel zooms where it points, a drag on empty space pans, „Ganzes Geschoss“ shows the whole floor again; labels keep
-  their size. Layers: „Roberts Karte“, „WLAN“. Logs `draufsicht`, `zoom`, `ebene`, `tippen`, `stellen`. One plan surface
+  their size. Logs `draufsicht`, `zoom`, `ebene`, `tippen`, `stellen`. One plan surface
   (owner 2026-12-21: „Man hat mit Editieren und so weiter viele gleiche Darstellungen und Wege. Führst du die
   zusammen?“): looking, switching and all setup of the house („Einrichten“) are modes of this one view, and the rooms,
   stairs, walls, the arrow and the layers (Robert's map, the plan picture, the Wi-Fi) are drawn by `web/plan.js` for it
@@ -227,8 +235,8 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   `farbe`, `schaltbar`; `farbeCss`, `spielt`) and the symbol drawn from above (`symbolMalen`, `symboleLegen`,
   `symboleMalen`, `glimmen`). `web/dinge.js` builds the 3D meshes from it, `web/draufsicht.js` the top view's symbols,
   and the walk's small map (`web/rundgang.js` `karte`) the same symbols, small (9 canvas px) and live: a lamp that is
-  on is filled with its colour, over the layers switched on in the top view (Roberts Karte, Grundriss, WLAN, drawn by
-  `web/plan.js`), the arrow on top (Ablauf A-77; `window.rundgang.karte`, `kartePixel`, `karteBei` for tests).
+  on is filled with its colour (none while „Geräte“ is off), over the layers switched on (Roberts Karte, Grundriss, WLAN, drawn by
+  `web/plan.js`), the arrow on top (Ablauf A-78; `window.rundgang.karte`, `kartePixel`, `karteBei` for tests).
 - `web/dinge.js`: the furniture where `platz.go` put them, in their shapes (`formen.js`), the devices
   as things (a lamp glows in its colour when on, a blind open or shut, a speaker that plays), a small frame
   with the room's photo on its longest wall; what Homes only guesses (`vermutet`) or where the place is only

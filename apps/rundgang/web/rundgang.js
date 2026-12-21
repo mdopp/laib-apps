@@ -209,6 +209,8 @@ function lesen(plan) {
   tuerenDurchreichen(etagen);
   for (const e of etagen) for (const w of e.waende) w.stuecke = stuecke(w, e);
   for (const e of etagen) {
+    // its own frame: a floor's plan is fitted to the floor alone, nothing of another one moves it
+    e.grenzen = rahmen([...e.raeume.flatMap((r) => r.umriss), ...e.waende.flatMap((w) => [w.a, w.b])].concat(e.raeume.length || e.waende.length ? [] : [[0, 0], [1, 1]]));
     e.treppen = treppen.filter((S) => S.L === e || S.U === e).map((S) => ({ umriss: S.umriss, ziel: (S.L === e ? S.U : S.L).id, S }));
   }
   const alle = etagen.flatMap((e) => [...e.raeume.map((r) => r.umriss), ...e.waende.map((w) => [w.a, w.b])]).flat();
@@ -1314,7 +1316,7 @@ async function los() {
   const KLEIN = 9; // canvas px: a device's symbol on the small map (the top view's are 13 css px)
   let kartenSymbole = null, kartenStand = { ebenen: [], symbole: [] }, kartenPx = null; // laid once per floor and list (legen)
   function karte() {
-    const g = haus.grenzen, rand = 10, W = kc.width, H = kc.height, D = window.rundgangDinge;
+    const g = ich.e.grenzen, rand = 10, W = kc.width, H = kc.height, D = window.rundgangDinge;
     const s = Math.min((W - 2 * rand) / (g.x1 - g.x0), (H - 2 * rand) / (g.y1 - g.y0));
     const px = ([x, y]) => [rand + (x - g.x0) * s, H - rand - (y - g.y0) * s], mass = { s, bx: rand - g.x0 * s, by: H - rand + g.y0 * s };
     kx.clearRect(0, 0, W, H);
@@ -1328,14 +1330,15 @@ async function los() {
     const w = ebenen.wlan && (D.wlan || {})[id];
     if (w) wlanMalen(kx, w, mass, tok);
     const liste = (D && D.geraeteListe) || [];
-    if (!kartenSymbole || kartenSymbole.liste !== liste || kartenSymbole.id !== id) {
-      kartenSymbole = { liste, id, symbole: symboleLegen(liste.filter((d) => d.etage === id), px, KLEIN, 1) };
+    const mitGeraeten = !D || ebenen.geraete !== false; // the layer „Geräte“
+    if (!kartenSymbole || kartenSymbole.liste !== liste || kartenSymbole.id !== id || kartenSymbole.mit !== mitGeraeten) {
+      kartenSymbole = { liste, id, mit: mitGeraeten, symbole: mitGeraeten ? symboleLegen(liste.filter((d) => d.etage === id), px, KLEIN, 1) : [] };
     }
     const live = (gid) => (D && D.zustand(gid)) || {};
     symboleMalen(kx, kartenSymbole.symbole, KLEIN, { tok, dpr: KLEIN / 13, live });
     pfeilMalen(kx, px([ich.x, ich.y]), ich.blick, 14, tok);
     const k = W / (kc.clientWidth || W); // canvas px a css px
-    kartenStand = { ebenen: [unter && 'karte', gb && 'grundriss', w && 'wlan'].filter(Boolean),
+    kartenStand = { ebenen: [kartenSymbole.mit && 'geraete', unter && 'karte', gb && 'grundriss', w && 'wlan'].filter(Boolean), gezeichnet: kc.gezeichnet,
       symbole: kartenSymbole.symbole.map((q) => ({ id: q.d.id, x: q.x / k, y: q.y / k, an: !!live(q.d.id).an })) };
   }
 

@@ -6,15 +6,18 @@
 
 // grundMalen: floor e's rooms (hier: the one you are in, lit; alpha: how opaque the rooms are, a map under them shows
 // through), its stairs and its solid walls (wand: their colour), on cx with px (metres → canvas px), s canvas px a
-// metre, d the thinnest line
+// metre, d the thinnest line. Only floor e (owner 2026-12-21: „Die Linien aus der anderen Etage“): never a room, wall or
+// roof of another floor; what it drew is cx.canvas.gezeichnet {etage, raeume, waende, treppen} (names, ids; for tests)
 export function grundMalen(cx, e, { px, s, d = 1, tok, hier = null, alpha = 1, treppen = true, wand = '--muted' }) {
   const pfad = (poly) => { cx.beginPath(); poly.forEach((p, i) => (i ? cx.lineTo(...px(p)) : cx.moveTo(...px(p)))); cx.closePath(); };
+  const g = { etage: e.id, raeume: [], waende: [], treppen: [] };
   cx.globalAlpha = alpha;
-  for (const r of e.raeume) { pfad(r.umriss); cx.fillStyle = r === hier ? tok('--accent-soft') : r.begehbar ? tok('--line') : tok('--edge'); cx.fill(); }
+  for (const r of e.raeume) { pfad(r.umriss); cx.fillStyle = r === hier ? tok('--accent-soft') : r.begehbar ? tok('--line') : tok('--edge'); cx.fill(); g.raeume.push(r.name); }
   cx.globalAlpha = 1;
-  if (treppen) for (const t of e.treppen) { pfad(t.umriss); cx.fillStyle = tok('--warn-soft'); cx.fill(); }
+  if (treppen) for (const t of e.treppen) { pfad(t.umriss); cx.fillStyle = tok('--warn-soft'); cx.fill(); g.treppen.push(t.ziel); }
   cx.strokeStyle = tok(wand); cx.lineCap = 'butt';
   for (const w of e.waende) {
+    if (w.stuecke.some((st) => st.fest && !st.glas)) g.waende.push(w.id);
     for (const st of w.stuecke) {
       if (!st.fest || st.glas) continue;
       cx.lineWidth = Math.max(1.5 * d, w.d * s);
@@ -24,6 +27,7 @@ export function grundMalen(cx, e, { px, s, d = 1, tok, hier = null, alpha = 1, t
       cx.stroke();
     }
   }
+  cx.canvas.gezeichnet = g;
   return pfad;
 }
 

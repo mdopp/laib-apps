@@ -461,8 +461,25 @@ Dann bekommt es je Geschoss jede Karte darauf mit ihrem Bild (`/intern/hauskarte
 Und ein Gerät, dessen Platz der Rundgang nur schätzt, und ein Möbel sind nicht dabei,
 Und ein Platz, der noch auf eine gelegte Karte wartet (`kartenplaetze.json`, als Anteil des Kartenbilds), kommt so, wie er dort steht; legt ein Admin die Karte des Geschosses, steht er in der nächsten Minute in Metern in `platz.json`.
 
-### A-77 Die kleine Karte im Rundgang zeigt die Geräte und die Ebenen
+### A-78 Die kleine Karte im Rundgang zeigt die Geräte und die Ebenen
 Wenn jemand im Rundgang (3D) geht,
 Dann zeigt die kleine Karte oben rechts sein Geschoss mit jedem Gerät darauf, als dasselbe Zeichen wie in der Draufsicht, nur kleiner, und so, wie es gerade ist: eine Lampe, die an ist, leuchtet in ihrer Farbe,
 Und schaltet er eine Lampe, ist sie auf der kleinen Karte gleich an oder aus,
-Und hat er in der Draufsicht „Roberts Karte“, „Grundriss“ oder „WLAN“ eingeschaltet, liegen diese Ebenen auch auf der kleinen Karte, die Geräte darüber.
+Und hat er unter der Karte „Roberts Karte“, „Grundriss“ oder „WLAN“ eingeschaltet, liegen diese Ebenen auch auf der kleinen Karte, die Geräte darüber.,
+Und hat er „Geräte“ ausgeschaltet, steht auf der kleinen Karte kein Gerät.
+
+### A-79 Jedes Geschoss zeigt nur sich selbst
+Wenn jemand in der Draufsicht ein Geschoss wählt oder im Rundgang auf einem Geschoss steht,
+Dann zeichnen die Draufsicht und die kleine Karte nur dieses Geschoss: seine Räume, Wände, Treppen, Möbel und Geräte, seine gelegte Karte von Robert und sein WLAN,
+Und nichts eines anderen Geschosses: keine Wand, kein Raum, kein Dach, keine Gaube oder Terrasse darüber oder darunter, keine Karte und kein WLAN eines anderen Geschosses,
+Und das Geschoss füllt die Fläche allein; wo nur ein anderes Geschoss etwas hat, bleibt die Fläche leer.
+
+### A-80 Die Seite hat eine ruhige Reihenfolge
+Wenn jemand den Rundgang auf dem Telefon öffnet,
+Dann stehen oben ein Umschalter „2D | 3D“, der die Ansicht zeigt, in der er gerade ist, und die Geschosse (Keller · Erdgeschoss · 1 OG), je einmal,
+Und darunter die Karte, so breit wie die Seite,
+Und direkt unter der Karte eine Reihe der Ebenen („Geräte“ · „Roberts Karte“ · „WLAN“), jede ein Teil derselben Reihe, das zeigt, ob sie an ist,
+Und nur solange „WLAN“ an ist, gleich darunter, was die Farben heißen,
+Und für einen Admin darunter ein Knopf „Einrichten“, sonst nirgends,
+Und im Rundgang (3D) steht dieselbe Reihe mit „Einrichten“ unten rechts,
+Und unter „Einrichten“ stehen oben die Reiter, dann die Karte, dann was der Reiter braucht, und „Fertig“ führt zurück; „Einrichten“ selbst ist bis dahin weg.
