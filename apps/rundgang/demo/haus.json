@@ -64,7 +64,8 @@
         {"umriss": [[4.1, 4.6], [6.0, 4.6], [6.0, 7.0], [4.1, 7.0]], "von": "erdgeschoss", "nach": "1_og", "stufen": 14,
          "laeufe": [{"linie": [[5.575, 4.6], [5.575, 6.2]], "stufen": 7, "breite_m": 0.85}, {"linie": [[4.525, 6.2], [4.525, 4.6]], "stufen": 7, "breite_m": 0.85}],
          "podeste": [{"umriss": [[4.1, 6.2], [6.0, 6.2], [6.0, 7.0], [4.1, 7.0]], "hoehe_m": 1.3, "zu": "1_og/atelier"}],
-         "hinweis": "zweiläufig, Podest auf halber Höhe mit der Tür zum Atelier"}
+         "hinweis": "zweiläufig, Podest auf halber Höhe mit der Tür zum Atelier",
+         "ausstattung": {"handlauf": "wand_rechts", "stufen": "offen, Holz auf schwarzen Wangen", "stufenlicht": {"anzahl": 4, "wand": "rechts", "geraet": "light.treppe"}}}
       ],
       "raeume": [
         {"name": "wohnzimmer", "umriss": [[0.2, 0.2], [6.0, 0.2], [6.0, 3.95], [0.2, 3.95]], "farben": {"wand": "#f2f0eb", "boden": "#a89a88", "boden_art": "holz", "akzente": [{"wand": "links", "farbe": "#9a9284", "art": "stein"}, {"wand": "vorn", "farbe": "#4f5256", "von_m": 3.2, "bis_m": 4.2}]}},
@@ -74,7 +75,10 @@
       ]
     },
     {
-      "id": "1_og", "hoehe_m": 2.5, "boden_m": 2.6, "dach": {"neigung_grad": 40, "kniestock_m": 1.0, "firstrichtung": "parallel zur Front (x)", "flaechen": [{"seite": "vorn", "x_von": 0, "x_bis": 6.2, "bezug_y": 0.2, "bezug_z_abs_m": 3.6, "steigt_nach": "+y"}]},
+      "id": "1_og", "hoehe_m": 2.5, "boden_m": 2.6, "dach": {"neigung_grad": 40, "kniestock_m": 1.0, "firstrichtung": "parallel zur Front (x)", "traufe_y_m": -0.3,
+        "flaechen": [{"seite": "vorn", "x_von": 0, "x_bis": 6.2, "bezug_y": 0.2, "bezug_z_abs_m": 3.6, "steigt_nach": "+y"},
+                     {"seite": "hinten", "x_von": 0, "x_bis": 3.05, "bezug_y": 7.0, "bezug_z_abs_m": 4.05, "steigt_nach": "-y"}],
+        "hinweis": "hinten nur über dem Bad; rechts davon (x > 3.05) eine Gaube mit Flachdach, das Dachfenster des Bads in der Schräge"},
       "waende": [
         {"id": "links", "a": [0.1, 0], "b": [0.1, 7.2], "dicke_m": 0.2},
         {"id": "rechts", "a": [6.1, 0], "b": [6.1, 7.2], "dicke_m": 0.2},
@@ -93,8 +97,8 @@
       "tueren": [
         {"an_wand": "schlafen_hinten", "pos": [4.0, 4.0], "breite_m": 0.9, "hoehe_m": 2.0},
         {"an_wand": "bad_flur", "pos": [3.0, 5.5], "breite_m": 0.8, "hoehe_m": 2.0},
-        {"an_wand": "hinten_flur", "pos": [3.55, 7.1], "breite_m": 0.8, "hoehe_m": 2.0},
-        {"an_wand": "hinten_flur", "pos": [5.05, 7.1], "breite_m": 0.8, "hoehe_m": 2.0}
+        {"an_wand": "hinten_flur", "pos": [3.55, 7.1], "breite_m": 0.8, "hoehe_m": 2.0, "jalousie": "cover.balkon"},
+        {"an_wand": "hinten_flur", "pos": [5.05, 7.1], "breite_m": 0.8, "hoehe_m": 2.0, "jalousie": "cover.balkon"}
       ],
       "fenster": [
         {"an_wand": "hinten_bad", "pos": [1.5, 7.1], "breite_m": 1.0, "bruestung_m": 1.0, "hoehe_m": 1.2},
@@ -106,7 +110,7 @@
       "raeume": [
         {"name": "schlafen", "umriss": [[0.2, 0.6], [6.0, 0.6], [6.0, 3.95], [0.2, 3.95]], "decke_abs_m": 4.9, "dachschraege": [{"seite": "vorn", "neigung_grad": 40, "von_y": 0.6, "hoehe_bei_von_y_m": 1.0, "bis_y": 2.15, "hoehe_bei_bis_y_m": 2.3}], "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}},
         {"name": "hohlraum", "umriss": [[0.2, 0.2], [6.0, 0.2], [6.0, 0.55], [0.2, 0.55]], "begehbar": false, "hoehe_max_m": 1.0, "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}},
-        {"name": "bad", "umriss": [[0.2, 4.05], [2.95, 4.05], [2.95, 7.0], [0.2, 7.0]], "boden_m": 2.8, "decke_abs_m": 4.9, "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}, "einrichtung": [
+        {"name": "bad", "umriss": [[0.2, 4.05], [2.95, 4.05], [2.95, 7.0], [0.2, 7.0]], "boden_m": 2.8, "decke_abs_m": 4.9, "dachschraege": [{"seite": "hinten", "neigung_grad": 40, "von_y": 7.0, "hoehe_bei_von_y_m": 1.25, "bis_y": 5.99, "hoehe_bei_bis_y_m": 2.1}], "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}, "einrichtung": [
           {"name": "Badewanne", "form": "ding", "x": 1.0, "y": 4.48, "w": 0, "breite_m": 1.7, "tiefe_m": 0.75, "hoehe_m": 0.6, "farbe": "#f4f4f2"},
           {"name": "Waschtisch", "form": "schrank", "x": 0.47, "y": 5.7, "w": -1.5708, "breite_m": 0.9, "tiefe_m": 0.5, "hoehe_m": 0.85, "farbe": "#3a5a8a"},
           {"name": "Spiegel", "form": "spiegel", "x": 0.23, "y": 5.7, "w": -1.5708, "breite_m": 0.8, "tiefe_m": 0.03, "hoehe_m": 0.9, "ab_m": 1.1},
@@ -122,11 +126,17 @@
           {"name": "Deckenspot", "form": "spot", "x": 0.6, "y": 6.6, "w": 0, "breite_m": 0.09, "tiefe_m": 0.09, "hoehe_m": 0.02},
           {"name": "Fluter", "form": "stehlampe", "x": 2.7, "y": 5.0, "w": -1.5708, "breite_m": 0.2, "tiefe_m": 0.2, "hoehe_m": 0.35, "geraet": "light.fluter"},
           {"name": "Spiegelleuchte", "form": "spot", "x": 0.3, "y": 5.7, "w": -1.5708, "breite_m": 0.6, "tiefe_m": 0.05, "hoehe_m": 0.02, "ab_m": 2.05, "geraet": "switch.spiegelleuchte"},
-          {"name": "Bewegungsmelder", "form": "sensor", "x": 2.9, "y": 4.15, "w": 3.1416, "breite_m": 0.07, "tiefe_m": 0.035, "hoehe_m": 0.07, "ab_m": 2.1, "geraet": "binary_sensor.bad_bewegung", "anzeige": ["sensor.bad_temperatur"]}
+          {"name": "Bewegungsmelder", "form": "sensor", "x": 2.9, "y": 4.15, "w": 3.1416, "breite_m": 0.07, "tiefe_m": 0.035, "hoehe_m": 0.07, "ab_m": 2.1, "geraet": "binary_sensor.bad_bewegung", "anzeige": ["sensor.bad_temperatur"]},
+          {"name": "Waschbecken", "form": "waschbecken", "x": 0.47, "y": 5.7, "w": -1.5708, "breite_m": 0.6, "tiefe_m": 0.45, "hoehe_m": 0.15, "ab_m": 0.85},
+          {"name": "Toilette", "form": "toilette", "x": 2.3, "y": 4.36, "w": 0, "breite_m": 0.38, "tiefe_m": 0.56, "hoehe_m": 0.8}
         ], "einrichtung_quelle": "ausgedacht, für die Tests"},
         {"name": "flur oben", "umriss": [[3.05, 4.05], [6.0, 4.05], [6.0, 4.6], [4.1, 4.6], [4.1, 7.0], [3.05, 7.0]], "decke_abs_m": 4.9, "farben": {"wand": "#f5f4f0", "boden": "#cfc6b8", "boden_art": "holz", "angenommen": true}},
         {"name": "balkon", "umriss": [[3.1, 7.2], [4.0, 7.2], [4.0, 8.4], [3.1, 8.4]], "aussen": true},
-        {"name": "atelier", "umriss": [[4.1, 7.2], [6.0, 7.2], [6.0, 8.4], [4.1, 8.4]], "boden_m": 1.3, "decke_abs_m": 3.5, "farben": {"wand": "#f3efe6", "boden": "#b9a68c", "boden_art": "holz"}}
+        {"name": "atelier", "umriss": [[4.1, 7.2], [6.0, 7.2], [6.0, 8.4], [4.1, 8.4]], "boden_m": 1.3, "decke_abs_m": 3.5, "farben": {"wand": "#f3efe6", "boden": "#b9a68c", "boden_art": "holz"}, "einrichtung": [
+          {"name": "Hochschrank", "form": "schrank", "x": 5.7, "y": 7.8, "w": 1.5708, "breite_m": 0.6, "tiefe_m": 0.6, "hoehe_m": 2.1, "farbe": "#e8e4dc"},
+          {"name": "Backofen", "form": "geraet", "x": 5.7, "y": 7.8, "w": 1.5708, "breite_m": 0.56, "tiefe_m": 0.03, "hoehe_m": 0.6, "ab_m": 0.5},
+          {"name": "Mikrowelle", "form": "geraet", "x": 5.7, "y": 7.8, "w": 1.5708, "breite_m": 0.56, "tiefe_m": 0.03, "hoehe_m": 0.38, "ab_m": 1.2}
+        ], "einrichtung_quelle": "ausgedacht: eine Teeküche, Backofen und Mikrowelle im Hochschrank"}
       ]
     }
   ]

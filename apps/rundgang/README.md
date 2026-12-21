@@ -82,14 +82,30 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   with `einrichtung` keep theirs), also those Homes does not know. Another id of the same robot on the floor or another
   size: drawn anew, not used, `karte_grund: neu` („Robert hat die Karte neu gezeichnet – sie muss neu ausgerichtet
   werden.“); none at Homes: `fehlt`. A line `{"ereignis":"karte","quelle":"passpunkte","treffer","abdeckung"}`: the share
-  of Robert's floor inside the rooms, of the rooms under his floor. For an admin `geraete.json` carries per floor
+  of Robert's floor inside the rooms, of the rooms under his floor. For everyone in the family (owner 2026-12-21: „wenn
+  wir Karten übereinander legen, sieht man das nur beim Editieren statt immer“) `geraete.json` carries per floor
   `roberts_karte {bild, w, h, px_zu_m, quelle}` and `GET karte/<floor>.png` the picture: the top view's layer „Roberts
-  Karte“ draws it under the plan. `GET ausrichten/<floor>` (admins) searches the turn (3° steps, both mirrors), the scale
+  Karte“ draws it under the plan, on or off as this device last had it (`localStorage`). Robert's Wi-Fi measurement
+  (owner 2026-12-21: „Wäre cool, wenn man Roberts WLAN-Abdeckung auch beim Haus begehen sieht“; `wlan.go`): Homes sends
+  a floor's `wlan {karte, gemessen, stufen: {gut, mittel, schwach: [[x, y, w, h] in the map's viewBox]}}` (Bumper's
+  measurement, through Homes; the Rundgang holds no key of its own). Only when its `karte` is the map that floor is laid
+  on (`roboterkarte.karte`, or its name, or that in hex) it goes into `roberts_karte.wlan` in the picture's pixels (`px`,
+  `w`, `h`, `gemessen`); else `wlan_grund` says why (`andere_karte`, `keine_karte`) and the top view says it in a
+  sentence. The layer „WLAN“ draws the three levels over the plan with the day measured; in the walk the button „WLAN“
+  tints the floor of each room softly. `GET ausrichten/<floor>` (admins) searches the turn (3° steps, both mirrors), the scale
   (4.5–5.5 cm a pixel) and the shift that maximise treffer + abdeckung, coarse then refined (a few seconds), and answers
   `{vorschlag (a roboterkarte), px_zu_m, jetzt?, anders_gespiegelt, bild (the proposal over the plan, PNG), karte_bild,
   ms}`; it writes nothing, and keeps the mirror of the map as it lies (a house built twice side by side fits both ways).
   `POST ausrichten/<floor> {vorschlag}` („Übernehmen“) keeps it in `roboterkarte.json`.
-- `eigen.go`, `web/draufsicht.js`: an admin places by hand (owner 2026-12-19). Admin is the box's login: `Remote-Groups`
+- `web/draufsicht.js`: the top view (2D) for everyone (owner 2026-12-21: „zwischen 3D und Draufsicht (2D) mit den
+  Geräten drauf einfach hin und her schalten“). The button „2D“ beside the floors opens the floor from above, „3D“ goes
+  back to where one stood and looked; the floor buttons switch the floor in 2D too. The devices are live on it (a lamp
+  glows in its colour, a blind's slats say open or shut, what plays has a ring), a tap switches as in the walk
+  („… schaltet …“, then Homes' sentence), one's place and heading are the arrow. Two fingers pinch and pan, the mouse
+  wheel zooms where it points, a drag on empty space pans, „Ganzes Geschoss“ shows the whole floor again; labels keep
+  their size. Layers: „Roberts Karte“, „WLAN“. Logs `draufsicht`, `zoom`, `ebene`, `tippen`, `stellen`.
+- `eigen.go`, `web/draufsicht.js`: an admin places by hand (owner 2026-12-19), a mode of the top view („Möbel
+  stellen“; from the walk, „Fertig“ goes back to 3D). Admin is the box's login: `Remote-Groups`
   naming `admins` (Authelia's header, copied by Caddy to every route, trusted only with the proxy secret, as Homes reads
   it); `geraete.json` says `darf_stellen`. „Möbel stellen“ opens the floor from above: tap a thing, drag it, turn it at
   its handle or with two fingers; letting go saves (`POST platz {etage, raum, ding, x, y, w, b, t, umriss?}`, an admin
@@ -204,11 +220,16 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
 {"geschosse": [{"id": "erdgeschoss", "name"?: "…", "boden_m": 0, "hoehe_m": 2.6,
   "waende":  [{"id": "vorn", "a": [x, y], "b": [x, y], "dicke_m": 0.2, "glas"?: true, "farbe"?: "#…", "art"?: "stein"}],
   "tueren":  [{"an_wand": "vorn", "pos": [x, y], "breite_m": 0.9, "hoehe_m": 2.0, "oeffnet_nach"?: [dx, dy],
-               "art"?: "schiebetuer", "fluegel_pos"?: [x, y], "angel"?: [x, y], "farbe"?: "#…"}],
-  "fenster": [{"an_wand": "vorn", "pos": [x, y], "breite_m": 1.2, "bruestung_m": 0.9, "hoehe_m": 1.2}],
+               "art"?: "schiebetuer", "fluegel_pos"?: [x, y], "angel"?: [x, y], "farbe"?: "#…", "glas"?: true,
+               "jalousie"?: "cover.…"}],
+  "fenster": [{"an_wand": "vorn", "pos": [x, y], "breite_m": 1.2, "bruestung_m": 0.9, "hoehe_m": 1.2, "jalousie"?: "cover.…"}],
   "treppen": [{"umriss": [[x, y], …], "von": "erdgeschoss", "nach": "1_og", "stufen"?: 15, "farbe"?: "#…",
                "laeufe"?: [{"linie": [[x, y], [x, y], …], "stufen": 9, "breite_m": 0.9, "von_m"?: 0, "bis_m"?: 1.65}],
-               "podeste"?: [{"umriss": [[x, y], …], "hoehe_m": 1.65, "zu"?: "1_og/kind"}]}],
+               "podeste"?: [{"umriss": [[x, y], …], "hoehe_m": 1.65, "zu"?: "1_og/kind"}],
+               "ausstattung"?: {"handlauf"?: "wand_links", "stufen"?: "offen, Holz auf schwarzen Wangen",
+                                "stufenlicht"?: {"anzahl": 4, "wand": "rechts", "geraet"?: "light.…"}, "podest"?: "gelaender"}}],
+  "dach"?:   {"neigung_grad": 38, "flaechen": [{"seite"?: "vorn", "x_von": 0, "x_bis": 8.3, "bezug_y": 1.24,
+               "bezug_z_abs_m": 3.85, "steigt_nach": "+y"}, …], "first_y_m"?: 6.1, "traufe_y_m"?: -0.4},
   "raeume":  [{"name": "wohnzimmer", "umriss": [[x, y], …], "boden_m"?: 2.8, "decke_abs_m"?: 4.9,
                "begehbar"?: false, "aussen"?: true, "farben"?: {…}, "dachschraege"?: [{"von_y", "hoehe_bei_von_y_m", "bis_y",
                "hoehe_bei_bis_y_m", "gilt_fuer_x_bis"?}]}]}]}
@@ -229,6 +250,11 @@ A stair (`treppen`), written in each floor it joins (once is enough; the one wit
   says `quelle: umriss`.
 - `farbe`: the treads' colour (wood by default); risers and stringers white, handrails wood. `steigung_m`, `auftritt_m`,
   `hinweis`: read past.
+- `ausstattung` (owner's photo 2026-12-21), each field optional: `handlauf` `wand_links`/`wand_rechts` (seen walking up):
+  a round oak rail on that wall, no railing there; `stufen` in words: `offen` leaves the risers out, `schwarz` makes the
+  stringers black steel, `Holz` the treads dark wood; `stufenlicht {anzahl, wand, geraet}`: small lights evenly along that
+  side of the first flight, 25 cm over the treads, glowing with the device and switching it on a tap; that side's open
+  parts are a half-height wall with an oak cap, and so are a landing's open edges (`podest: "gelaender"` keeps a railing).
 
 Two fields only for Homes' things (`web/dinge.js`), both optional:
 
@@ -254,8 +280,12 @@ A room's own furniture, optional (`einrichtung.go`):
   front faces `(-sin w, cos w)` (a chair to its table, a picture into the room); `ab_m`: its lower edge above the room's
   floor (a picture, a wall cupboard, a pendant); `farbe`: its body's colour, over its kind's.
 - `form`: `tisch`, `stuhl`, `sofa`, `sessel`, `couchtisch`, `schreibtisch`, `bett`, `schrank`, `regal`, `geraet`, `heizung`,
-  `bild`, `spiegel`, `teppich`, `haenge`, `stehlampe`, `pflanze`, `tv`, `kamin`, `spot`, `sensor`, `ding`; none: by its
-  name. `spot`: flush in the room's ceiling, whatever `ab_m` says; one much longer than deep (`breite_m` > 3 × `tiefe_m`)
+  `bild`, `spiegel`, `teppich`, `haenge`, `stehlampe`, `pflanze`, `tv`, `kamin`, `spot`, `sensor`, `waschbecken`,
+  `toilette`, `dusche`, `ding`; none: by its name. A `geraet` named Backofen/Ofen or Mikrowelle is a built-in front (a
+  dark glass door with its handle, a strip of controls with a display over it); thin (≤ 8 cm) and lying inside another
+  thing (its tall cabinet), it is drawn on that thing's front face. `kamin`: a black box stove, a large glass door and a
+  glass side window with the fire behind, a log compartment under it, its flue up and bent back into the wall (at most
+  1.9 m). `spiegel` with „schrank“ in its name or deeper than 8 cm is a mirror cabinet with its light. `spot`: flush in the room's ceiling, whatever `ab_m` says; one much longer than deep (`breite_m` > 3 × `tiefe_m`)
   is a strip at `ab_m` (under a cupboard), lighting down. A `stehlampe` under 0.6 m is a floor uplighter washing the
   wall over it. `sensor`: a small box at `ab_m`.
 - `geraet`?: the HA entity this thing is (owner 2026-12-20): it glows in the device's live colour, a tap switches it, it
@@ -266,10 +296,24 @@ A room's own furniture, optional (`einrichtung.go`):
   its `anzeige`?: `["sensor.…"]` names (as far as Homes sends them; such a reading is not drawn as a device of its own).
   A thing without `geraet` is furniture. In the top view a spot is a ring, a sensor a dot; a device on a thing moves with
   it.
-- A blind (`cover.*`, art `rollo`) with no place hangs over a window or sliding glass door of its room: the one in the
-  plan room its name starts like (≥ 3 letters, „Esszimmerjalousien“ → `esszimmer…`), else the biggest, one not yet
-  taken first; it is drawn down over the window when shut, up in its box when open.
+- A blind (`cover.*`, art `rollo`) a window's or a door's `jalousie` names hangs over each opening that names it (one
+  blind may cover the glazing and the terrace door), before any other place. A blind with no place hangs over a window
+  or glass door (a sliding door, `glas`, „Glas“ in its `hinweis`) of its room no blind names: the one in the plan room
+  its name starts like (≥ 3 letters, „Esszimmerjalousien“ → `esszimmer…`), else the biggest, one not yet taken first;
+  it is drawn down over the window when shut, up in its box when open. It is only drawn: a shut blind over a door does
+  not stop the walk.
 - An open plan's parts (`bereich` shared) are one room: the einrichtung of all its parts is drawn.
+
+The roof over the top floor, optional (`web/dach.js`; owner 2026-12-21: „Oben sollte man eine Dachschräge haben, bzw.
+draußen darüber ein Dach und keine Wand.“): each of `flaechen` rises at `neigung_grad` from the line y = `bezug_y` at the
+absolute height `bezug_z_abs_m` towards `steigt_nach` (`+y` or `-y`), over x from `x_von` to `x_bis`, from its eave to
+the ridge (`first_y_m`, else where two opposite planes meet). `traufe_y_m` is the front eave; the other planes overhang
+as far (assumed). Every wall of the floor under a plane ends at the roof's underside (a gable wall is cut to the slopes,
+no wall stands above the eaves); outside each plane is a slab of tiles. Over x where only one side has a plane (a dormer,
+a roof terrace), that plane ends at the ridge with a vertical wall down to the floor's top and a flat roof over the
+rooms behind it (assumed: plans rarely say how high). A window whose middle is above the roof there is a roof window in
+the slope. The rooms' sloped ceilings inside stay their `dachschraege`. Other fields (`kniestock_m`, `decke_abs_m`, …)
+are read past.
 
 Optional, for the look:
 

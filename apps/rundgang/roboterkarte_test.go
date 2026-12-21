@@ -121,6 +121,8 @@ type ebenenAntwort struct {
 		ID           string         `json:"id"`
 		KarteGrund   string         `json:"karte_grund"`
 		RobertsKarte map[string]any `json:"roberts_karte"`
+		WLAN         map[string]any `json:"wlan"`
+		WLANGrund    string         `json:"wlan_grund"`
 		Raeume       []struct {
 			ID     string
 			Moebel []moebel
@@ -131,7 +133,8 @@ type ebenenAntwort struct {
 // Ablauf A-44: hat das Geschoss eine roboterkarte und gibt Homes genau diese Karte, stehen die Möbel auf Roberts
 // Flecken, ohne Plan-Foto; das Protokoll sagt treffer und abdeckung; die Räume des Plans, die Homes nicht kennt, sind
 // dabei. Eine andere Kennung desselben Saugers: neu gezeichnet, nicht benutzt, eine Zeile, der Admin liest es; keine
-// Karte bei Homes: „fehlt“. roboterkarte.json steht über haus.json. Nur ein Admin bekommt die Ebene und ihr Bild.
+// Karte bei Homes: „fehlt“. roboterkarte.json steht über haus.json. Jeder bekommt die Ebene und ihr Bild (seit 2026-12-21:
+// die Draufsicht zeigt sie allen).
 func TestRoboterkarteImRundgang(t *testing.T) {
 	haus := hausMitRoboterkarte(t, demoRoboterkarte())
 	admin := map[string]string{proxyHeader: geheim, "Remote-User": "michael", "Remote-Groups": "admins"}
@@ -171,13 +174,13 @@ func TestRoboterkarteImRundgang(t *testing.T) {
 	if code, body, hdr := get(t, h, "/karte/erdgeschoss.png", admin); code != 200 || hdr.Get("Content-Type") != "image/png" || !bytes.HasPrefix([]byte(body), []byte("\x89PNG")) {
 		t.Errorf("the layer's picture: %d", code)
 	}
-	for p, hdr := range map[string]map[string]string{"/karte/erdgeschoss.png": viaCaddy, "/karte/keller.png": admin} {
-		if code, _, _ := get(t, h, p, hdr); code != map[bool]int{true: 403, false: 404}[hdr["Remote-Groups"] == ""] {
-			t.Errorf("%s %v: %d", p, hdr, code)
+	for p, want := range map[string]int{"/karte/erdgeschoss.png": 200, "/karte/keller.png": 404} {
+		if code, _, _ := get(t, h, p, viaCaddy); code != want {
+			t.Errorf("%s for a family member: %d, want %d", p, code, want)
 		}
 	}
-	if a, _, _, _ := frage(demoHomesKarte, viaCaddy, ""); a.Etagen[0].RobertsKarte != nil {
-		t.Errorf("a family member got the layer")
+	if a, _, _, _ := frage(demoHomesKarte, viaCaddy, ""); a.Etagen[0].RobertsKarte == nil {
+		t.Errorf("a family member has no layer")
 	}
 
 	neu := `[{"sauger":"vacuum.robert","karte":"4e6575","name":"Neu","typ":"image/svg+xml","stand":"2026-12-20T09:00:00Z","bild_px":[160,150]}]`

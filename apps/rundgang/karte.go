@@ -34,6 +34,7 @@ type homesKarte struct {
 	Y       float64 `json:"y"`
 	Seite   float64 `json:"seite"`
 	Spiegel bool    `json:"spiegel"`
+	Karte   string  `json:"karte"` // the map's name the plan lies on (Homes after 2026-12-21; older: none)
 }
 
 // grundrissPunkte is haus.json's `grundriss`: two points of Homes' plan picture (px, y down) and their metres
@@ -51,9 +52,12 @@ type karte struct {
 	frei   []bool // the robot cleaned it (floor, carpet)
 	zuPx   affin  // metres → the picture's pixels (y down)
 	stand  string
-	pixelM float64 // metres per pixel, as the alignments say (deebot: 0.05)
-	png    []byte  // the picture itself (an SVG's embedded PNG): the top view's layer „Roberts Karte“
-	quelle string  // passpunkte (haus.json's roboterkarte) or ausrichtung (Homes' plan photo)
+	pixelM float64    // metres per pixel, as the alignments say (deebot: 0.05)
+	png    []byte     // the picture itself (an SVG's embedded PNG): the top view's layer „Roberts Karte“
+	quelle string     // passpunkte (haus.json's roboterkarte) or ausrichtung (Homes' plan photo)
+	vb     [4]float64 // the map's viewBox, and where its PNG lies in it: Robert's Wi-Fi is measured in the viewBox
+	platz  [4]float64
+	namen  []string // the map's ids as Homes names it (its id, its name): the Wi-Fi of the same map lies on it
 }
 
 var (
@@ -122,7 +126,7 @@ func bildLesen(bild []byte, typ string) (*karte, [4]float64, [4]float64, error) 
 		return nil, vb, platz, err
 	}
 	b := img.Bounds()
-	k := &karte{w: b.Dx(), h: b.Dy(), frei: make([]bool, b.Dx()*b.Dy()), png: roh}
+	k := &karte{w: b.Dx(), h: b.Dy(), frei: make([]bool, b.Dx()*b.Dy()), png: roh, vb: vb, platz: platz}
 	n := 0
 	for y := range k.h {
 		for x := range k.w {

@@ -324,7 +324,7 @@ Und „Zurücksetzen“ gibt ihm seinen Platz von vorher zurück; findet die Suc
 
 ### A-52 Der Kaminofen und der Fernseher sehen aus wie sie
 Wenn im Raum ein Kaminofen steht (die Form `kamin`, schmal und niedriger als die Decke) oder ein Fernseher auf einer Kiste,
-Dann steht der Ofen als schlanke dunkle Säule da, vorn ein Fenster, hinter dem das Feuer glüht, oben das Rohr, das nach hinten in die Wand geht,
+Dann steht der Ofen als schwarzer Kastenofen da, vorn eine große Glastür und an der Seite ein Glasfenster, hinter denen das Feuer glüht, darunter das Fach mit dem Holz, oben das Rohr, das hochgeht und nach hinten in die Wand biegt,
 Und der Fernseher ist ein flacher Bildschirm auf seinem Fuß auf der Kiste, der leuchtet, während er spielt,
 Und beide stehen in „Möbel stellen“ mit ihrem Namen, und die Suche findet sie.
 
@@ -358,3 +358,52 @@ Wenn jemand den Rundgang öffnet, auf dem Telefon oder am Computer,
 Dann steht unten links immer ein Joystick, ein Kreis mit einem Knopf, über den Geschoss-Knöpfen und nicht auf der kleinen Karte,
 Und wer den Knopf zieht, geht in diese Richtung, je weiter, desto schneller (auf einer Treppe die Treppe entlang); beim Loslassen springt er zurück und das Gehen hört auf,
 Und wer anderswo zieht, sieht sich um und geht dabei nicht.
+
+### A-58 Die Draufsicht zoomen
+Wenn jemand in der Draufsicht (2D) mit zwei Fingern auseinanderzieht oder am Computer das Rad dreht,
+Dann wird der Plan dort größer, wo die Finger oder die Maus sind, und zwei Finger schieben ihn; die Namen bleiben gleich groß und lesbar,
+Und „Ganzes Geschoss“ zeigt wieder das ganze Geschoss,
+Und ein Admin zieht auch vergrößert ein Möbel an seinen Platz.
+
+### A-59 Zwischen 3D und 2D umschalten, die Geräte live
+Wenn jemand im Rundgang unten „2D“ tippt (jeder, nicht nur ein Admin),
+Dann sieht er sein Geschoss von oben mit den Geräten darauf, so wie sie gerade sind: eine Lampe leuchtet in ihrer Farbe, eine Jalousie ist offen oder zu, was spielt, hat einen Ring; sein Platz und seine Blickrichtung sind ein Pfeil,
+Und ein Tippen auf ein Gerät schaltet es wie im Rundgang, mit „… schaltet …“ und danach dem Satz von Homes; die Geschoss-Knöpfe wechseln das Geschoss,
+Und „3D“ bringt ihn zurück, wo er stand und wohin er sah,
+Und „Möbel stellen“ ist für einen Admin ein Modus darin; „Fertig“ beendet ihn.
+
+### A-60 Roberts Karte liegt unter dem Plan, für alle
+Wenn Homes' Plan eines Geschosses auf Roberts Karte ausgerichtet ist,
+Dann kann jeder in der Draufsicht „Roberts Karte“ einschalten, nicht nur beim Möbel stellen, und sieht die Karte unter dem Plan,
+Und das Gerät merkt sich, ob sie an ist, auch nach dem nächsten Öffnen.
+
+### A-61 Durch eine Decke scheint nichts
+Wenn jemand in einem Raum nach oben sieht,
+Dann sieht er die Decke und nichts vom Geschoss darüber (keine Wand, kein Möbel, keine Kante), außer durch das Treppenloch,
+Und ein Spot über ihm ist ein kleiner Ring in der Decke, keine große Scheibe.
+
+### A-62 Roberts WLAN-Messung im Haus
+Wenn Robert auf einer Karte gemessen hat, wie gut das WLAN ist, und der Plan des Geschosses auf genau dieser Karte liegt,
+Dann zeigt die Draufsicht die Ebene „WLAN“ mit gut, mittel und schwach in drei Farben und dem Tag der Messung, und im Rundgang färbt „WLAN“ den Boden leicht,
+Und liegt der Plan auf einer anderen Karte als die Messung, sagt die Draufsicht das in einem Satz, statt etwas Falsches zu zeigen.
+
+### A-63 Backofen und Mikrowelle im Hochschrank
+Wenn die Einrichtung einen Backofen oder eine Mikrowelle (die Form `geraet`) in einem Hochschrank nennt,
+Dann sieht man an der Front des Schranks die Tür aus dunklem Glas mit Griff und darüber die Leiste mit Knöpfen und Anzeige,
+Und liegt das Gerät im Plan im Schrank, steht seine Front trotzdem vorn am Schrank, nie in ihm versteckt.
+
+### A-64 Bad und Treppe, wie sie sind
+Wenn die Einrichtung ein Waschbecken, eine Toilette, eine Dusche oder einen Spiegel mit Licht nennt,
+Dann steht jedes als es selbst da (Becken, Schüssel mit Deckel und Spülkasten, Duschwanne mit Glas, Spiegel mit Leuchte),
+Und nennt eine Treppe ihre Ausstattung (`ausstattung`: der Handlauf an der Wand, offene Holzstufen auf schwarzen Wangen, Stufenlichter an einem Gerät), sieht die Treppe so aus: keine Setzstufen, der runde Handlauf an der Wand, eine halbhohe Wand mit Eichenkante am Podest,
+Und die Stufenlichter leuchten mit ihrem Gerät, ein Tippen schaltet es.
+
+### A-65 Das Dach über dem obersten Geschoss
+Wenn der Plan eines Geschosses sein Dach nennt (`dach`: Neigung, Flächen, First, Traufe),
+Dann steht draußen ein Satteldach mit dreieckigen Giebeln, keine senkrechte Wand über der Traufe; wo hinten keine Dachfläche ist (eine Gaube, eine Dachterrasse), bleibt die Wand senkrecht, mit einem flachen Dach darüber,
+Und drinnen enden die Wände an der Schräge, und ein Fenster über der Dachfläche sitzt als Dachfenster in der Schräge.
+
+### A-66 Eine Jalousie über Glastüren
+Wenn eine Tür aus Glas ist (eine Schiebetür, „Glas“ im Hinweis) oder ein Fenster oder eine Tür im Plan seine Jalousie nennt (`jalousie`: die Entität),
+Dann hängt die Jalousie dort, vor jeder anderen Wahl, eine Jalousie auch über mehreren Öffnungen (die Glasfront und die Terrassentür),
+Und eine geschlossene Jalousie vor einer Tür hält niemanden auf: man geht hindurch.
