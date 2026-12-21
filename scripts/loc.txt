@@ -95,4 +95,8 @@
 #   wlan) are gone; a device is drawn by one page module (web/geraete.js) in 3D, in the top view and on the walk's
 #   small map; each floor drawn alone and the page in one order (the owner's feedback, 2026-12-21), page script, not
 #   counted (the coordinator's cleanup card E, 2026-12-21; on top of bumper-wlan's 11,428 lowered to what it needs + 1)
-10689 apps
+# 10,751: bumper-wlan keeps one Wi-Fi measurement per map, about 62 lines (server.py: wlan/<mid>.json, the newest of each
+#   map, at most 20; GET /wlan the newest as before and every map's beside it; the one wlan.json of before moved once at
+#   start, logged) (the coordinator, 2026-12-21: Robert cleaned the 1 OG and then the EG, and the 1 OG's measurement was
+#   gone; a fix of a bug, need + 1)
+10751 apps

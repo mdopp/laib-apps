@@ -9,9 +9,15 @@ Bumper's MQTT (no TLS, inside the pod), and asks the robot after each clean:
    cleans), and once while nothing is stored, it sends `getCachedMapInfo`
    for the map in use, then `getMapInfo {mid, type: "st"}`; the robot answers with `onMapInfo` pieces;
 3. it decodes them (`karte.py`: base64, LZMA with Ecovacs' 9-byte header) and keeps the levels gut / mittel /
-   schwach as rectangles in Home Assistant's map frame (deebot-client's viewBox) in `/data/wlan.json`.
+   schwach as rectangles in Home Assistant's map frame (deebot-client's viewBox), one measurement per map:
+   `/data/wlan/<mid>.json`, the newest of that map (a robot of several floors keeps the upstairs map's when it
+   cleans downstairs; at most 20 maps, the longest unmeasured goes). The map's name rides along as `name` where the
+   robot's `getCachedMapInfo` says one. A `/data/wlan.json` of before (the last measurement only) becomes its map's
+   once at start (`ereignis=umgezogen`).
 
-`GET /wlan` (bearer `WLAN_KEY`) answers that file, 404 `noch nicht gemessen` before the first map; `GET /healthz`.
+`GET /wlan` (bearer `WLAN_KEY`) answers the newest measurement's fields (`mid`, `gemessen`, `stufen`, `pixel`,
+`werte`, as before) and beside them `karten`: every map's measurement, newest first, each with its `mid` and
+`gemessen`; 404 `noch nicht gemessen` before the first map; `GET /healthz`.
 Every step is one log line `bumper-wlan: ereignis=… key=value`; the values the robot sent are logged as `werte=`.
 
 Sources: ecovacs-deebot.js `library/commands/map.js` (GetMapInfo, `wifiHeatMap` → `st`), `library/mapTemplate.js`

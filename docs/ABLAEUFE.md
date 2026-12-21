@@ -146,7 +146,7 @@ Und bei einer anderen Angabe als ec oder rsa startet er nicht und sagt, warum; k
 
 ### A-23 Nach dem Saugen holt die Box die WLAN-Karte des Roboters
 Wenn der Saugroboter fertig gesaugt hat (oder die Box ihn neu kennt und noch keine WLAN-Karte hat),
-Dann fragt die Box ihn nach der Karte, auf der er beim Saugen das WLAN gemessen hat, und hebt die letzte auf, eingeteilt in gut, mittel und schwach,
+Dann fragt die Box ihn nach der Karte, auf der er beim Saugen das WLAN gemessen hat, und hebt sie auf, eingeteilt in gut, mittel und schwach,
 Und Homes bekommt sie nur mit seinem Schlüssel; solange es keine gibt, sagt die Box „noch nicht gemessen“,
 Und antwortet der Roboter nicht oder lehnt ab, bleibt die alte Karte, und das Protokoll sagt, woran es lag.
 
@@ -155,6 +155,13 @@ Wenn der Saugroboter saugt und dabei jede Minute meldet, wie viel er schon gesch
 Dann ist das für die Box noch kein Ende: fertig ist er erst, wenn er meldet, dass er nicht mehr saugt (er fährt zur Station oder bleibt stehen), oder wenn sein Abschlussbericht kommt,
 Und 90 Sekunden danach fragt die Box ihn einmal nach der WLAN-Karte, und das Protokoll sagt einmal „reinigung-zu-ende“, mit Fläche und Dauer,
 Und eine Pause, nach der er weitersaugt, ist kein Ende; ein Roboter, der nie sagt, ob er saugt, ist 90 Sekunden nach seiner letzten Meldung fertig.
+
+### A-81 Jede Karte des Roboters behält ihre eigene WLAN-Messung
+Wenn der Saugroboter erst oben saugt und danach unten, auf einer anderen Karte,
+Dann bleibt die Messung von oben, und die von unten kommt dazu: die Box hebt je Karte die neueste Messung auf,
+Und saugt er wieder oben, ersetzt die neue Messung nur die alte von oben,
+Und Homes bekommt die neueste wie bisher und daneben die Messung jeder Karte, mit ihrer Karte und wann sie gemessen wurde,
+Und die eine Messung, die die Box bisher aufhob, wird beim ersten Start einmal zur Messung ihrer Karte, und das Protokoll sagt es.
 
 ## Rundgang durchs Haus (rundgang)
 
