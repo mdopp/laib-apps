@@ -84,4 +84,8 @@
 #   Homes' Hauskarte with the places as fractions of the map); the Ebenen list is page script, not counted; Homes loses
 #   its kept maps, floor assignment and places in its next card (owner 2026-12-21: „is as much as possible moved out of
 #   Homes, not just the UI?“, Homes ADR 0008; Rundgang growth approved by the owner, need + 1)
-11411 apps
+# 11,428: bumper-wlan ends a clean when the robot says so, about 17 lines (server.py Messer._atr: onCleanInfo_V2 leaving
+#   clean/pause, reportStats, onStats only for a robot that says no state, each 90 s later in takt(), logged once with
+#   the area and time) (the coordinator, 2026-12-21: the T9 sends onStats every minute while it cleans, so one clean
+#   logged „reinigung-zu-ende“ 32 times; a fix of a bug, need + 1)
+11428 apps

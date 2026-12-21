@@ -4,7 +4,9 @@ The robot vacuum's Wi-Fi map for Homes' Hauskarte. It runs in the `bumper` templ
 Bumper's MQTT (no TLS, inside the pod), and asks the robot after each clean:
 
 1. it learns the robot from its own messages (`iot/atr/…`) or from Home Assistant's questions to it;
-2. after `reportStats`/`onStats` (end of a clean), and once while nothing is stored, it sends `getCachedMapInfo`
+2. at the end of a clean (`onCleanInfo_V2` leaving `clean`/`pause`, as the T9 sends `goCharging`, or
+   `reportStats`; a robot that says no state: 90 s after its last `onStats`, which the T9 sends every minute while it
+   cleans), and once while nothing is stored, it sends `getCachedMapInfo`
    for the map in use, then `getMapInfo {mid, type: "st"}`; the robot answers with `onMapInfo` pieces;
 3. it decodes them (`karte.py`: base64, LZMA with Ecovacs' 9-byte header) and keeps the levels gut / mittel /
    schwach as rectangles in Home Assistant's map frame (deebot-client's viewBox) in `/data/wlan.json`.

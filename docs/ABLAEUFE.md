@@ -150,6 +150,12 @@ Dann fragt die Box ihn nach der Karte, auf der er beim Saugen das WLAN gemessen 
 Und Homes bekommt sie nur mit seinem Schlüssel; solange es keine gibt, sagt die Box „noch nicht gemessen“,
 Und antwortet der Roboter nicht oder lehnt ab, bleibt die alte Karte, und das Protokoll sagt, woran es lag.
 
+### A-77 Die Box merkt genau einmal, dass der Roboter fertig gesaugt hat
+Wenn der Saugroboter saugt und dabei jede Minute meldet, wie viel er schon geschafft hat,
+Dann ist das für die Box noch kein Ende: fertig ist er erst, wenn er meldet, dass er nicht mehr saugt (er fährt zur Station oder bleibt stehen), oder wenn sein Abschlussbericht kommt,
+Und 90 Sekunden danach fragt die Box ihn einmal nach der WLAN-Karte, und das Protokoll sagt einmal „reinigung-zu-ende“, mit Fläche und Dauer,
+Und eine Pause, nach der er weitersaugt, ist kein Ende; ein Roboter, der nie sagt, ob er saugt, ist 90 Sekunden nach seiner letzten Meldung fertig.
+
 ## Rundgang durchs Haus (rundgang)
 
 ### A-25 Der Rundgang beginnt in einem Raum, und man geht los
