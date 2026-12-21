@@ -480,7 +480,8 @@ test('ablauf:A-31 looking at a lamp and tapping switches it; it glows; an error 
   await geladen(page);
   await setze(page, { x: 4.5, y: 0.9, blick: 0, neigung: 0.05 });
   const vorher = (await geraet(page, 'light.stehlampe')).an;
-  await expect(page.locator('#ziel')).toHaveText('Stehlampe schalten');
+  // the target is named once a frame has looked through the view: on a slow runner (SwiftShader) that takes seconds
+  await expect(page.locator('#ziel')).toHaveText('Stehlampe schalten', { timeout: 20_000 });
   await page.locator('#ziel').click();
   await expect(page.locator('#ziel')).toHaveText('Stehlampe: schaltet …'); // at once, before Homes answered
   await expect.poll(() => geraet(page, 'light.stehlampe').then((d) => d.an)).toBe(!vorher);
@@ -2067,7 +2068,7 @@ test('ablauf:A-79 each floor\'s top view and small map draw that floor alone: it
   }
   await page.evaluate(() => window.rundgang.wechsle('keller'));
   await expect.poll(() => page.evaluate(() => window.rundgang.karte.gezeichnet && window.rundgang.karte.gezeichnet.etage)).toBe('keller');
-  await expect.poll(async () => (await page.evaluate(() => window.rundgang.karteBei([5.0, 7.8])))[3]).toBe(0); // drawn: a slow machine
+  await expect.poll(async () => (await page.evaluate(() => window.rundgang.karteBei([5.0, 7.8])))[3], { timeout: 20_000 }).toBe(0); // drawn: a slow machine draws late
 });
 
 // owner 2026-12-21: „Bessere Struktur der Seite, die weniger verwirrend ist“ — one calm order, as Homes' Hauskarte
