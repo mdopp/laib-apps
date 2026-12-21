@@ -115,7 +115,7 @@
   #draufsicht canvas { flex: 1; min-height: 0; width: 100%; touch-action: none; background: var(--panel); border: 1px solid var(--edge);
     border-radius: var(--radius-s); }
   #draufsicht p { margin: 0; font-size: var(--text-s); }
-  #draufsicht [role=status] { min-height: 1.4em; }
+  #draufsicht [role=status] { min-height: 2.8em; } /* two lines kept: a sentence that wraps never moves the plan */
   #draufsicht [role=status][data-art="fehler"] { color: var(--warn); }
   #draufsicht [data-masse][data-leer] { visibility: hidden; } /* kept in place: the plan never jumps when a thing is chosen */
   #draufsicht [data-hinweis] { background: var(--warn-soft); border-radius: var(--radius-s); padding: var(--space-2); }
