@@ -442,3 +442,31 @@ Wenn Homes noch Grundrisse und Raumfotos hält (`GET /intern/rundgang/bilder-alt
 Dann holt der Rundgang jedes Bild, das er noch nicht hat, legt den Grundriss dorthin, wo Homes' Lage auf dem Plan ihn hatte, behält Geräteplätze, die Homes auf seinem Grundriss hatte, als eigene Plätze und Roberts Karte so ausgerichtet, wie Homes sie hatte,
 Und erst wenn alles da ist, sagt er Homes, dass es seine Kopie löschen darf (`DELETE`); fehlt ein Bild, bleibt alles in Homes und der nächste Versuch holt nur, was noch fehlt,
 Und hat Homes nichts mehr (410), ist es fertig; ein älteres Homes (404) wird später wieder gefragt; jeder Schritt steht in einer Zeile `uebernahme` im Protokoll.
+
+### A-72 Der Rundgang behält Roberts Karten selbst
+Wenn Homes weitergibt, was Home Assistant über die Sauger sagt (`GET /intern/rundgang/sauger.json`, jede Minute gefragt),
+Dann behält der Rundgang die aktive Karte eines Saugers, sobald HA sie neu gezeichnet hat (dieselbe nicht noch einmal), höchstens 20 je Sauger,
+Und eine Karte, deren Name ein Geschoss sagt („EG“), legt er auf dieses Geschoss, die einzige Karte eines Saugers auf das Geschoss seines Bereichs, eine Karte ohne solchen Hinweis auf keines; was er einmal entschieden hat, entscheidet er nicht neu,
+Und meldet der Sauger eine Karte 14 Tage nicht mehr, vergisst er sie samt Bild; ein älteres Homes (404) ist kein Fehler; jeder Schritt steht in einer Zeile im Protokoll.
+
+### A-73 Die Karte eines Geschosses kommt vom Rundgang selbst
+Wenn eine Karte, die der Rundgang behält, auf einem Geschoss liegt,
+Dann nimmt er Liste und Bild von sich selbst (Homes muss sie nicht mehr haben): die Möbel stehen auf Roberts Flecken, die Ebene „Roberts Karte“ ist da, „Karte ausrichten“ findet sie,
+Und Roberts WLAN-Messung kommt aus Homes' `sauger.json` und liegt nur auf dem Geschoss ihrer Karte; solange der Rundgang keine Karte hat, nimmt er die von Homes wie bisher.
+
+### A-74 Roberts Karten unter „Einrichten › Ebenen“
+Wenn ein Admin in „Einrichten“ den Reiter „Ebenen“ öffnet,
+Dann sieht er die Karten, die auf diesem Geschoss liegen, und darunter die anderen, jede mit Bild, Name, Sauger und wer sie wohin gelegt hat,
+Und wählt er für eine Karte ein Geschoss oder „keine Etage“, steht sofort „Speichert …“ darunter und danach der Satz des Servers; geht es schief, sagt ein Satz warum und die Wahl bleibt wie vorher,
+Und „Löschen“ fragt erst und nimmt die Karte dann weg, bis Robert sie neu zeichnet; ein Familienmitglied kann nichts davon.
+
+### A-75 Homes' Hauskarte fragt das Hausmodell des Rundgangs
+Wenn Homes mit seinem Schlüssel `GET /intern/hauskarte.json` fragt (nie über die Anmeldung),
+Dann bekommt es je Geschoss jede Karte darauf mit ihrem Bild (`/intern/hauskarte/karte/<sauger>/<hex>`) und jedes Gerät, das ein Admin gestellt hat, als Anteil des Kartenbilds,
+Und ein Gerät, dessen Platz der Rundgang nur schätzt, ist nicht dabei; ein Platz, der noch auf eine gelegte Karte wartet, kommt so, wie Homes ihn hatte.
+
+### A-76 Roberts Karten, ihre Geschosse und die Geräteplätze kommen einmal von Homes herüber
+Wenn Homes sein altes Hausmodell noch hält (`GET /intern/rundgang/hausmodell-alt.json`),
+Dann holt der Rundgang jedes Kartenbild, das er nicht hat, nimmt Homes' eigene Zuordnung als seine und das Wort eines Admins als Admin-Wort, nie über eines, das hier schon gilt,
+Und ein Geräteplatz auf einer Karte, die auf ihrem Geschoss liegt, wird zu Metern in `platz.json`; einer ohne gelegte Karte wartet in `kartenplaetze.json`, bis sie gelegt ist,
+Und erst wenn jedes Bild da ist, darf Homes löschen (`DELETE`); 410 ist fertig, ein älteres Homes (404) wird später wieder gefragt; jeder Versuch steht in einer Zeile `hausmodell`.

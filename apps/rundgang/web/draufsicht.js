@@ -14,7 +14,8 @@
 // gleiche Darstellungen und Wege. Führst du die zusammen?“: all setup of the house here, Homes ADR 0008), with four
 // tabs: „Grundriss“ (the floor's plan picture uploaded and laid by hand over the drawn plan and Robert's map, below),
 // „Räume“ (a tapped room's name, HA area, photos and „Möbel erkennen“, raeume.js), „Möbel & Geräte“ (the placing
-// below) and „Ebenen“ (Robert's map laid, by a proposal or by hand). The layer „Grundriss“ shows a laid plan picture
+// below) and „Ebenen“ (Robert's maps the Rundgang keeps, each put on a floor or none, or deleted, ebenen.js; the
+// floor's map laid, by a proposal or by hand). The layer „Grundriss“ shows a laid plan picture
 // under the plan to everyone.
 //
 // „Möbel & Geräte“ (owner 2026-12-19: „Admins verschieben Möbel“): tap a thing to choose it,
@@ -64,6 +65,7 @@
 
 import { grundMalen, pfeilMalen } from './plan.js';
 import { raeumeStarten } from './raeume.js';
+import { ebenenStarten } from './ebenen.js';
 const ZEIT = 10000; // ms a save waits for its answer
 const SUCHZEIT = 45000; // ms the search for a proposal may take
 const GRIFF = 0.45; // m beyond a thing's end: its turning handle
@@ -196,6 +198,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   const grundrissLegenKnopf = feld.querySelector('[data-grundriss-legen]'), grundrissWeg = feld.querySelector('[data-grundriss-weg]');
   let einrichten = false, tab = 'moebel', raumGewaehlt = -1; // the mode, its tab, the room chosen in „Räume“ (its index)
   const raeume = raeumeStarten({ feld, dinge, erzaehle, alsJpeg });
+  const karten = ebenenStarten({ feld, dinge, erzaehle }); // „Ebenen“: Robert's maps and their floors
   const geraeteKnopf = feld.querySelector('[data-geraete]'), geraeteFeld = feld.querySelector('[data-geraete-feld]');
   const sucheEl = feld.querySelector('[data-suche]'), listeEl = feld.querySelector('[data-geraete-liste]');
   const masseFeld = feld.querySelector('[data-masse]'), hoeheWert = feld.querySelector('[data-hoehe-wert]'), hoeheKnoepfe = feld.querySelectorAll('[data-hoehe]');
@@ -1090,6 +1093,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     erzaehle('draufsicht', { offen, bearbeiten, einrichten, tab, etage: E.id });
     kopfZeigen();
     raeume.zeigen(einrichten && tab === 'raeume' ? E : null, -1);
+    karten.zeigen(einrichten && tab === 'ebenen' ? E : null);
     waehle(null);
     if (einrichten && tab === 'raeume') sage('Tippe einen Raum an: Name, Bereich in Home Assistant, Fotos, Möbel erkennen.');
     if (einrichten && tab === 'grundriss') sage((dinge.grundrissBild || {})[E.id] ? 'Der Grundriss dieses Geschosses: „Grundriss ausrichten“ legt ihn auf den Plan.' : 'Noch kein Grundriss für dieses Geschoss – lade ein Foto oder Bild davon hoch.');
@@ -1110,7 +1114,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     offen = auf;
     feld.hidden = !auf;
     document.body.dataset.ansicht = auf ? '2d' : '3d';
-    if (!auf) { bearbeiten = einrichten = false; raumGewaehlt = -1; raeume.zeigen(null, -1); knopf.setAttribute('aria-pressed', 'false'); }
+    if (!auf) { bearbeiten = einrichten = false; raumGewaehlt = -1; raeume.zeigen(null, -1); karten.zeigen(null); knopf.setAttribute('aria-pressed', 'false'); }
     knoepfeZeigen(auf ? E.id : ich.e.id); // the floors' buttons: the floor shown; back in 3D, yours
     if (!auf) { erzaehle('draufsicht', { offen: false, bearbeiten: false, etage: ich.e.id }); kopfZeigen(); vorschlag = null; hand = null; if (geraeteAn) geraeteOeffnen(false); return; }
     modus(mitBearbeiten);
@@ -1122,6 +1126,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     E = e;
     hand = null; vorschlag = null; raumGewaehlt = -1;
     raeume.zeigen(einrichten && tab === 'raeume' ? E : null, -1);
+    karten.zeigen(einrichten && tab === 'ebenen' ? E : null);
     Object.assign(sicht, { z: 1, tx: 0, ty: 0 });
     ganzKnopf.hidden = true;
     lokal = new Map();

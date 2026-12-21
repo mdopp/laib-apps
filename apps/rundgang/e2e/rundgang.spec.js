@@ -1866,3 +1866,65 @@ test('ablauf:A-70 Homes\' link „Im Haus einrichten“ opens the room\'s tab wi
   await page.waitForTimeout(1500);
   await expect(page.locator('#draufsicht')).toBeHidden();
 });
+
+test('ablauf:A-74 an admin sees Robert\'s kept maps in „Einrichten › Ebenen“, puts one on the floor and on none, a failed save says so, deletes one; a family member may not', async ({ page }, info) => {
+  await admin(page);
+  // the Rundgang asked Homes' relay at its start: Robert's EG (on the Erdgeschoss by its name) and Flitzer's one map (no floor)
+  await expect.poll(async () => page.evaluate(async () => ((await (await fetch('karten')).json()).karten || []).length), { timeout: 15_000 }).toBe(2);
+  await page.locator('#stellen').click();
+  await page.locator('#draufsicht [data-tab="ebenen"]').click();
+  const feld = page.locator('#draufsicht [data-karten-feld]');
+  const hier = feld.locator('[data-karten-hier] [data-karte]'), andere = feld.locator('[data-karten-andere] [data-karte]');
+  await expect(hier).toHaveCount(1, { timeout: 10_000 });
+  await expect(hier.first()).toContainText('Karte „EG“');
+  await expect(hier.first()).toContainText('Robert · Erdgeschoss, vom Rundgang selbst zugeordnet');
+  await expect(andere).toHaveCount(1);
+  await expect(andere.first()).toContainText('Flitzer · noch keiner Etage zugeordnet');
+  expect(ereignisse('karten').at(-1)).toMatchObject({ etage: 'erdgeschoss', hier: 1, andere: 1 });
+  await expect.poll(() => hier.first().locator('img').evaluate((i) => i.complete && i.naturalWidth)).toBeGreaterThan(0);
+  await expect(feld.locator('[data-karte="vacuum.oben/576f686e756e67"] select')).toHaveValue('');
+  await page.screenshot({ path: info.outputPath('einrichten-ebenen.png') });
+  // a save that fails: „Speichert …“ while it runs, then the server's sentence, and the choice as it was
+  const flitzer = feld.locator('[data-karte="vacuum.oben/576f686e756e67"]');
+  await page.route('**/karten/vacuum.oben/*', async (route) => {
+    if (route.request().method() !== 'POST') return route.continue();
+    await new Promise((r) => setTimeout(r, 1200));
+    await route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ satz: 'Das ließ sich nicht speichern. Versuch es gleich noch einmal.' }) });
+  });
+  await flitzer.locator('select').selectOption('erdgeschoss');
+  await expect(flitzer.locator('.satz')).toHaveText('Speichert …');
+  await expect(flitzer.locator('select')).toHaveAttribute('aria-busy', 'true');
+  await expect(flitzer.locator('.satz')).toHaveText('Das ließ sich nicht speichern. Versuch es gleich noch einmal.', { timeout: 10_000 });
+  await expect(flitzer.locator('.satz')).toHaveAttribute('data-art', 'fehler');
+  await expect(flitzer.locator('select')).toHaveValue('');
+  expect(ereignisse('karte_etage').at(-1)).toMatchObject({ sauger: 'vacuum.oben', etage: 'erdgeschoss', gut: false });
+  await page.unroute('**/karten/vacuum.oben/*');
+  // put on this floor: it moves up, said at the map
+  await flitzer.locator('select').selectOption('erdgeschoss');
+  await expect(hier).toHaveCount(2, { timeout: 10_000 });
+  await expect(flitzer.locator('.satz')).toHaveText('Gespeichert: diese Karte liegt jetzt auf dieser Etage.');
+  await expect(flitzer).toContainText('Flitzer · Erdgeschoss, von einem Admin gelegt');
+  await expect(feld.locator('[data-karten-andere]')).toHaveCount(0);
+  expect(ereignisse('karte_etage').at(-1)).toMatchObject({ sauger: 'vacuum.oben', etage: 'erdgeschoss', gut: true });
+  await page.screenshot({ path: info.outputPath('einrichten-ebenen-gelegt.png') });
+  // on no floor again
+  await flitzer.locator('select').selectOption('');
+  await expect(andere).toHaveCount(1, { timeout: 10_000 });
+  await expect(flitzer.locator('.satz')).toHaveText('Gespeichert: diese Karte liegt auf keiner Etage.');
+  await expect(flitzer).toContainText('Flitzer · von einem Admin auf keine Etage gelegt');
+  // deleted, asked first: gone, said at the top
+  page.once('dialog', (d) => d.accept());
+  await flitzer.locator('[data-karte-weg]').click();
+  await expect(andere).toHaveCount(0, { timeout: 10_000 });
+  await expect(feld.locator('[data-karten-satz]')).toHaveText('Gelöscht. Zeichnet Robert die Karte neu, ist sie wieder da.');
+  expect(ereignisse('karte_weg').at(-1)).toMatchObject({ sauger: 'vacuum.oben', gut: true });
+  await expect(hier).toHaveCount(1);
+  await page.screenshot({ path: info.outputPath('einrichten-ebenen-geloescht.png') });
+  // a family member: no list, no change
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'anna' });
+  await page.reload();
+  await geladen(page);
+  const nein = await page.evaluate(async () => [(await fetch('karten')).status, (await fetch('karten/vacuum.robert/4547', { method: 'DELETE' })).status]);
+  expect(nein).toEqual([403, 403]);
+  fehler = fehler.filter((f) => !/Failed to load resource: .* (500|403)/.test(f)); // the failure and the refusals, on purpose
+});

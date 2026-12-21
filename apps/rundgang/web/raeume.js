@@ -15,41 +15,43 @@ const ZEIT = 15000; // ms a request may take
 const FOTO_KANTE = 4096; // px a photo is made at most in the browser (the server keeps 2048, a panorama 4096)
 const TAKT = 2000; // ms between two looks at a running recognition
 
+// h: an element with its attributes (text: its words, on…: a handler) and children
+export const h = (tag, attrs = {}, ...kinder) => {
+  const x = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'text') x.textContent = v;
+    else if (k.startsWith('on')) x.addEventListener(k.slice(2), v);
+    else if (v !== false && v != null) x.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kinder) if (k) x.append(k);
+  return x;
+};
+// a button's request: „… läuft“ on it (a choice keeps its options: the line says it), an honest end in its own line
+// (ebenen.js too)
+export async function fragen(knopf, laeuftText, zeile, url, init = {}) {
+  knopf.disabled = true; knopf.setAttribute('aria-busy', 'true');
+  const wahl = knopf.tagName === 'SELECT', alt = knopf.textContent;
+  if (!wahl) knopf.textContent = laeuftText;
+  zeile.textContent = wahl ? laeuftText : ''; if (wahl) zeile.dataset.art = 'laeuft'; else delete zeile.dataset.art;
+  const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), ZEIT * 4);
+  let j = {}, ok = false;
+  try {
+    const r = await fetch(url, { ...init, signal: ab.signal });
+    j = await r.json().catch(() => ({}));
+    ok = r.ok;
+    if (!ok) j.satz = j.satz || 'Das hat nicht geklappt.';
+  } catch {
+    j = { satz: ab.signal.aborted ? 'Keine Antwort – versuch es gleich noch einmal.' : 'Der Rundgang ist gerade nicht erreichbar.' };
+  }
+  clearTimeout(uhr);
+  knopf.disabled = false; knopf.removeAttribute('aria-busy'); if (!wahl) knopf.textContent = alt;
+  zeile.textContent = j.satz || ''; zeile.dataset.art = ok ? 'fertig' : 'fehler';
+  return { ok, j };
+}
+
 export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
   const el = feld.querySelector('[data-raum-feld]');
   let E = null, i = -1, hr = null, laeuft = null;
-
-  const h = (tag, attrs = {}, ...kinder) => {
-    const x = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs)) {
-      if (k === 'text') x.textContent = v;
-      else if (k.startsWith('on')) x.addEventListener(k.slice(2), v);
-      else if (v !== false && v != null) x.setAttribute(k, v === true ? '' : v);
-    }
-    for (const k of kinder) if (k) x.append(k);
-    return x;
-  };
-  // a button's request: „… läuft“ on it, an honest end in its own line
-  async function fragen(knopf, laeuftText, zeile, url, init = {}) {
-    knopf.disabled = true; knopf.setAttribute('aria-busy', 'true');
-    const alt = knopf.textContent;
-    knopf.textContent = laeuftText;
-    zeile.textContent = ''; delete zeile.dataset.art;
-    const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), ZEIT * 4);
-    let j = {}, ok = false;
-    try {
-      const r = await fetch(url, { ...init, signal: ab.signal });
-      j = await r.json().catch(() => ({}));
-      ok = r.ok;
-      if (!ok) j.satz = j.satz || 'Das hat nicht geklappt.';
-    } catch {
-      j = { satz: ab.signal.aborted ? 'Keine Antwort – versuch es gleich noch einmal.' : 'Der Rundgang ist gerade nicht erreichbar.' };
-    }
-    clearTimeout(uhr);
-    knopf.disabled = false; knopf.removeAttribute('aria-busy'); knopf.textContent = alt;
-    zeile.textContent = j.satz || ''; zeile.dataset.art = ok ? 'fertig' : 'fehler';
-    return { ok, j };
-  }
 
   function zeigen(etage, index) {
     E = etage; i = index;

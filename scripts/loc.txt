@@ -76,4 +76,12 @@
 #   the tabs „Grundriss“, „Räume“ (web/raeume.js) and the plan picture's hand are page script, not counted; Homes loses
 #   its own plan upload, alignment and photo pages in its next card (owner 2026-12-21: „Ja, dann mach weiter.“, Homes
 #   ADR 0008; Rundgang growth approved by the owner, need + 1)
-10347 apps
+# 11,411: the house model moves from Homes into the Rundgang, about 1,060 lines (kartenablage.go: Robert's maps kept
+#   here from Homes' relay of HA, every minute the active map drawn anew, at most 20 a robot, forgotten 14 days after the
+#   robot stops reporting one, the floor of each map by an admin's word or decided by Homes' ported rule, the list, the
+#   floor's choice and the delete of „Einrichten › Ebenen“; hausmodell.go: Homes' maps, floors and device places brought
+#   over once by uebernahme.go's loop, places converted to metres where the map is laid, GET /intern/hauskarte.json for
+#   Homes' Hauskarte with the places as fractions of the map); the Ebenen list is page script, not counted; Homes loses
+#   its kept maps, floor assignment and places in its next card (owner 2026-12-21: „is as much as possible moved out of
+#   Homes, not just the UI?“, Homes ADR 0008; Rundgang growth approved by the owner, need + 1)
+11411 apps

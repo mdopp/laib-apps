@@ -319,6 +319,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     stand.grundrissBild = {};
     stand.raumZu = {};
     stand.homesRaeume = {};
+    stand.homesEtage = {};
+    stand.homesEtagen = antwort.etagen.map((x) => ({ id: x.id, name: x.name }));
     wlanGruppen.clear();
     let geschaetzt = 0, verbunden = 0;
     const regeln = {};
@@ -335,6 +337,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       stand.wlanGrund[e.id] = he.wlan_grund || '';
       stand.grundrissBild[e.id] = he.grundriss_bild || null; // the floor's plan picture, kept by the Rundgang (bilder.go)
       stand.homesRaeume[e.id] = he.raeume;
+      stand.homesEtage[e.id] = { id: he.id, name: he.name }; // HA's floor it is: Robert's maps are put on those (ebenen.js)
       stand.raumZu[e.id] = new Map(); // a room of the plan (its index) → Homes' room it is
       if (stand.wlan[e.id]) wlanTint(gruppe, e, stand.wlan[e.id]);
       const vergeben = new Set(), zuRaum = new Map(), dinge = new Map(); // a device's id → the thing it is, placed
@@ -972,6 +975,9 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     // for „Einrichten“: each floor's plan picture, Homes' rooms of a floor, the one a room of the plan (its index) is
     get grundrissBild() { return stand.grundrissBild || {}; },
     homesRaeume(etage) { return (stand.homesRaeume || {})[etage] || []; },
+    // HA's floor a floor of the plan is, and all of HA's floors (for „Ebenen“: which floor a map of Robert's is on)
+    homesEtage(etage) { return (stand.homesEtage || {})[etage] || null; },
+    get homesEtagen() { return stand.homesEtagen || []; },
     raumVonPlan(etage, i) { return ((stand.raumZu || {})[etage] || new Map()).get(i) || null; },
     lichter,
     // the plan's own lights of a device (a stair's step lights): how many, and whether they glow

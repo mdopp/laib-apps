@@ -130,7 +130,10 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
     `raumfotos/<area>/<id>.jpg`, `DELETE foto/<area>/<id>`; `GET foto/…` serves the Rundgang's own first, else Homes';
     a room's `fotos` in `geraete.json` are Homes' and these (`eigene_fotos`). „Möbel erkennen“: `POST erkennen/start`,
     `GET erkennen`, `POST erkennen/wort`, the same as Homes' `/intern/erkennen` door, for the box's login (admins).
-  - „Möbel & Geräte“: the placing below. „Ebenen“: Robert's map laid (a proposal or by hand), the Wi-Fi.
+  - „Möbel & Geräte“: the placing below. „Ebenen“ (`web/ebenen.js`): Robert's maps the Rundgang keeps
+    (`kartenablage.go`, below), those on the floor shown first, each with its picture, robot, floor and who put it
+    there; a choice of floor or „keine Etage“ is saved at once, „Löschen“ asks first; then the floor's map laid (a
+    proposal or by hand, the list hidden meanwhile), the Wi-Fi.
   Every write is an admin's (403 „Das Haus einrichten dürfen nur Admins.“), logs `grundriss`, `grundriss_gelegt`,
   `grundriss_weg`, `foto`, `foto_weg`, `raum`; the page logs `reiter`, `verlinkt`, `raum`, `foto_hoch`, `erkennen`.
 - `uebernahme.go`: what Homes kept for this comes over once (Ablauf A-71), as `erkennen.json` did: `GET
@@ -141,6 +144,36 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   (`plan_px`) becomes an admin's place in `platz.json`, and Robert's map laid by Homes' alignment becomes a
   `roboterkarte.json` entry. Only when everything came, `DELETE /intern/rundgang/bilder-alt.json` lets Homes delete its
   copy; logs `uebernahme {grundrisse, fotos, schon_da, geraete, karten, fehler?}`.
+- `kartenablage.go`, `hausmodell.go`: the house model moves out of Homes (owner 2026-12-21: „is as much as possible
+  moved out of Homes, not just the UI?“; Homes ADR 0008). Homes keeps the Home Assistant connection and relays what HA
+  says now: `GET /intern/rundgang/sauger.json` `{sauger: [{id, name, etage (HA's floor of its area), karte (the active
+  map), karten, bild {typ, stand} | null, wlan | null}]}` and `GET /intern/rundgang/sauger/<vacuum>/bild` (the picture,
+  `X-Karte`: the map's name, URL-escaped). Every minute the Rundgang asks and keeps, beside the plan or in
+  `RUNDGANG_BILDER` (Ablauf A-72):
+  - `karten/<vacuum>/<hex of the map's name>.svg|png` and `karten.json {vacuum: {map: {typ, stand, w, h, weg?}}}`: the
+    active map's picture when HA drew it after the one kept; at most 20 a robot; a map the robot no longer reports is
+    dropped after 14 days; one an admin deleted (`weg`) stays away until Robert draws it anew;
+  - `kartenetagen.json {vacuum: {map: floor}}`: an admin's word („Ebenen“; `""` none); `kartenstand.json {vacuum: {map:
+    {etage, am, fehlt}}}`: what it decided itself, Homes' rule (a name that says a floor, „EG“ ≈ Erdgeschoss, HA's
+    floors from `/intern/rundgang.json` at most once an hour; a robot's one map, none put: its area's floor), once a map;
+  - `kartenplaetze.json {entity: {x, y, etage}}`: a device's place Homes kept as fractions of a map picture, until
+    that floor's map is laid (`roboterkarte.json`), then an admin's place in `platz.json` in metres.
+
+  A floor's maps (as Homes' `roboterkarten` named them, the Wi-Fi from `sauger.json` on its map's floor) and their
+  pictures come from here first, Homes' `/intern/rundgang/karte/<floor>` only while Homes still has them (Ablauf A-73).
+  `GET karten` (admins) lists them `{karten: [{sauger, sauger_name, karte, id, etage, von: admin|selbst|"", stand, px,
+  fehlt, bild}]}`, `GET karten/<vacuum>/<id>` serves a picture, `POST karten/<vacuum>/<id> {etage}` puts it on a floor,
+  `DELETE karten/<vacuum>/<id>` deletes it (Ablauf A-74). Homes' Hauskarte asks with its key (`HOMES_TOKEN`; 403 with
+  the proxy header or `X-Forwarded-For`): `GET /intern/hauskarte.json` `{etagen: [{id, karten: [{sauger, karte, typ,
+  stand, px, bild}], plaetze: {entity: {x, y, karte}}}]}`, each device an admin placed as a fraction of the floor's laid
+  map's picture (a place still in `kartenplaetze.json` as Homes had it; an estimated one left out), and `GET
+  /intern/hauskarte/karte/<vacuum>/<hex>` (Ablauf A-75). Once (Ablauf A-76, the loop of `uebernahme.go`): `GET
+  /intern/rundgang/hausmodell-alt.json {etagen, kartenstand, plaetze, karten: [{sauger, karte, typ, stand}]}`, each
+  missing picture from `/intern/rundgang/hausmodell-alt/karte/<vacuum>/<hex>`, Homes' own decisions as its own and its
+  admin's words as an admin's (never over one here), the places into `kartenplaetze.json` and on into metres where the
+  map is laid; `DELETE` only when every picture came; logs `hausmodell {karten, etagen, plaetze, schon_da, fehler}`.
+  Lines `karte_bewahrt`, `karte_entschieden {warum: name|einzige}`, `karte_vergessen`, `karte_etage`, `karte_weg`,
+  `plaetze_gelegt`; the page logs `karten`, `karte_etage`, `karte_weg`.
 - `eigen.go`, `web/draufsicht.js`: an admin places by hand (owner 2026-12-19), a mode of the top view („Möbel
   stellen“; from the walk, „Fertig“ goes back to 3D). Admin is the box's login: `Remote-Groups`
   naming `admins` (Authelia's header, copied by Caddy to every route, trusted only with the proxy secret, as Homes reads
