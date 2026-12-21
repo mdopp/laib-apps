@@ -912,7 +912,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     get wlanSichtbar() { return [...wlanGruppen].filter(([, g]) => g.visible).map(([id]) => id); },
     // a device's live state for the top view: on, its colour, its words, whether a tap switches it
     zustand(id) { const v = stand.geraete.get(id); return v && { an: v.d.an, farbe: v.d.farbe, zustand: v.d.zustand, schaltbar: !!v.d.schaltbar, laeuft: stand.laeuft.has(id) }; },
-    holen: neuHolen,
+    // after a change (a place saved, a map laid): an ask already under way left before it, so wait for it and ask anew
+    async holen() { if (laufend) await laufend; return neuHolen(); },
     // asked again and built anew whatever came (a room's area changed in „Einrichten“)
     neu() { bekannt = ''; return neuHolen(); },
     get gezielt() { return gezielt; },
