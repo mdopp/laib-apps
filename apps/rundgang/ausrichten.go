@@ -293,8 +293,8 @@ func verfeinern(l lage, wert func(lage) float64) (lage, float64) {
 	return l, v
 }
 
-// vorschlag: the lage as a roboterkarte of Homes' map hb (its corners as the tie points)
-func vorschlag(l lage, hb homesBild, w, h int, t, d float64) roboterkarte {
+// vorschlag: the lage as a roboterkarte of the kept map hb (its corners as the tie points)
+func vorschlag(l lage, hb etagenKarte, w, h int, t, d float64) roboterkarte {
 	zuM := l.zuM()
 	rk := roboterkarte{Sauger: hb.Sauger, Karte: hb.Karte, BildPx: [2]int{w, h}, MProPx: rund(l.s), Gespiegelt: zuM.det() < 0, Treffer: rund(t), Abdeckung: rund(d),
 		Hinweis: "automatisch ausgerichtet " + time.Now().Format("2006-01-02")}
@@ -310,35 +310,36 @@ type ausrichter struct {
 	h homes
 }
 
-// karteHolen: the floor's plan, Homes' map for it (the one its roboterkarte names, else the first), its picture read
-func (a ausrichter) karteHolen(etage string) (planGeschoss, homesBild, *karte, error) {
+// karteHolen: the floor's plan, its kept map (the one its roboterkarte names, else the first), its picture read; Homes'
+// answer only says which of HA's floors the plan's floor is
+func (a ausrichter) karteHolen(etage string) (planGeschoss, etagenKarte, *karte, error) {
 	geschosse, _, err := a.h.platz.plan()
 	if err != nil {
-		return planGeschoss{}, homesBild{}, nil, err
+		return planGeschoss{}, etagenKarte{}, nil, err
 	}
 	i := slices.IndexFunc(geschosse, func(g planGeschoss) bool { return g.ID == etage })
 	if i < 0 {
-		return planGeschoss{}, homesBild{}, nil, fmt.Errorf("der Hausplan kennt kein Geschoss %q", etage)
+		return planGeschoss{}, etagenKarte{}, nil, fmt.Errorf("der Hausplan kennt kein Geschoss %q", etage)
 	}
 	g := geschosse[i]
 	res, err := a.h.holen("GET", "/intern/rundgang.json", nil)
 	if err != nil {
-		return g, homesBild{}, nil, err
+		return g, etagenKarte{}, nil, err
 	}
 	defer res.Body.Close()
 	var antwort map[string]any
 	b, _ := io.ReadAll(io.LimitReader(res.Body, 8<<20))
 	if err := json.Unmarshal(b, &antwort); err != nil {
-		return g, homesBild{}, nil, err
+		return g, etagenKarte{}, nil, err
 	}
-	var hbs []homesBild
+	var hbs []etagenKarte
 	for _, eg := range paare(geschosse, antwort) {
 		if eg.g.ID == etage {
-			hbs = a.h.platz.ablage.kartenDerEtage(eg.em)
+			hbs = a.h.platz.ablage.auf(eg.haID())
 		}
 	}
 	if len(hbs) == 0 {
-		return g, homesBild{}, nil, errKarteFehlt
+		return g, etagenKarte{}, nil, errKarteFehlt
 	}
 	hb := hbs[0]
 	for _, x := range hbs {
@@ -346,7 +347,7 @@ func (a ausrichter) karteHolen(etage string) (planGeschoss, homesBild, *karte, e
 			hb = x
 		}
 	}
-	bild, typ, err := a.h.platz.karteHole(etage, hb.Sauger, hb.Karte)
+	bild, typ, err := a.h.platz.ablage.bild(hb.Sauger, hb.Karte)
 	if err != nil {
 		return g, hb, nil, err
 	}

@@ -12,7 +12,8 @@ import { dingeStarten } from './dinge.js';
 import { draufsichtStarten } from './draufsicht.js';
 import { exportStarten } from './export.js';
 import { dachLesen, dachBauen, wandAnDach } from './dach.js';
-import { grundMalen, pfeilMalen } from './plan.js';
+import { grundMalen, raumName, pfeilMalen, bilderLader, karteVon, grundrissVon, bildMalen, wlanMalen } from './plan.js';
+import { symboleLegen, symboleMalen } from './geraete.js';
 import { treppenLesen, gelaenderBauen, gelaenderIm, stehen, richtung, treppenZeichnen, treppenBeschreiben } from './treppen.js';
 
 const AUGE = 1.65; // eye height above the floor one stands on
@@ -124,10 +125,6 @@ function etagenName(g) {
   return g.name || NAMEN[g.id] || g.id;
 }
 
-function raumName(n) {
-  return n ? n.charAt(0).toUpperCase() + n.slice(1) : '';
-}
-
 // a slope of the roof in a room: its height above the room's floor at y, and where it holds
 function schraege(s) {
   const y0 = Math.min(s.von_y, s.bis_y), y1 = Math.max(s.von_y, s.bis_y);
@@ -210,11 +207,47 @@ function lesen(plan) {
   for (const e of etagen) {
     e.treppen = treppen.filter((S) => S.L === e || S.U === e).map((S) => ({ umriss: S.umriss, ziel: (S.L === e ? S.U : S.L).id, S }));
   }
+  planTeilen(etagen);
+  // its own frame: a floor's plan is fitted to the floor alone, nothing of another one moves it
+  for (const e of etagen) e.grenzen = rahmen(planPunkte(e));
   const alle = etagen.flatMap((e) => [...e.raeume.map((r) => r.umriss), ...e.waende.map((w) => [w.a, w.b])]).flat();
   const grenzen = rahmen(alle.length ? alle : [[0, 0], [1, 1]]);
   const haus = { etagen, etage, grenzen, treppen };
   gelaenderBauen(haus, bodenBei);
   return haus;
+}
+
+// what a floor's plan from above (plan.js) leaves out or draws as ground, the walk keeps as it is:
+//  - fremd: a room another floor writes too (the same outline and floor height), whose height lies in that floor's
+//    band and not in this one's (a half floor's garage written in the Keller and the Erdgeschoss is the Keller's), and
+//    a wall with only such rooms (or none) beside it — owner 2026-12-21: „Die Linien aus der anderen Etage“;
+//  - draussen: a room one cannot walk into outside the house (its middle over 0.4 m beyond the walkable rooms: a
+//    shed, an outbuilding), drawn as ground with its name, and its walls with it; a void inside (hohlraum) stays
+function planTeilen(etagen) {
+  const gleich = (r, r2) => Math.abs(r.boden - r2.boden) < 0.01 && JSON.stringify(r.umriss) === JSON.stringify(r2.umriss);
+  const imBand = (e, h) => h >= e.boden - 0.01 && h < e.oben - 0.01;
+  for (const e of etagen) {
+    for (const r of e.raeume) {
+      r.fremd = !imBand(e, r.boden) && etagen.some((e2) => e2 !== e && imBand(e2, r.boden) && e2.raeume.some((r2) => gleich(r, r2)));
+    }
+    const geh = e.raeume.filter((r) => r.begehbar && !r.fremd).flatMap((r) => r.umriss);
+    const g = geh.length ? rahmen(geh) : null;
+    for (const r of e.raeume) {
+      const [mx, my] = mitte(r.umriss);
+      r.draussen = !r.begehbar && !r.fremd && !!g && (mx < g.x0 - 0.4 || mx > g.x1 + 0.4 || my < g.y0 - 0.4 || my > g.y1 + 0.4);
+    }
+    for (const w of e.waende) {
+      const seiten = [0.25, 0.5, 0.75].flatMap((t) => [1, -1].map((k) => raumAn(e, w, w.l * t, k)));
+      const weg = (r) => r && (r.fremd || r.draussen);
+      w.fremd = seiten.some(weg) && seiten.every((r) => !r || weg(r));
+    }
+  }
+}
+
+// the points of floor e's plan from above (what plan.js draws of it)
+export function planPunkte(e) {
+  const p = [...e.raeume.filter((r) => !r.fremd).flatMap((r) => r.umriss), ...e.waende.filter((w) => !w.fremd).flatMap((w) => [w.a, w.b])];
+  return p.length ? p : [[0, 0], [1, 1]];
 }
 
 // does wall v run beside wall w (the same wall, written in another floor)?
@@ -1304,19 +1337,47 @@ async function los() {
     }
   }
 
-  // ---- the small map, in the page's own theme ----
+  // ---- the small map, in the page's own theme (owner 2026-12-21): the floor you are on as the top view draws it, the
+  // layers you switched on there under and over it (Roberts Karte, Grundriss, WLAN), its devices as the same symbols,
+  // small and live (a lamp on glows in its colour), and where you stand ----
   const kc = document.getElementById('karte'), kx = kc.getContext('2d');
   const ui = getComputedStyle(document.documentElement), tok = (n) => ui.getPropertyValue(n).trim();
+  const kartenLaden = bilderLader(() => {}); // drawn each frame: a picture shows once it has loaded
+  const KLEIN = 9; // canvas px: a device's symbol on the small map (the top view's are 13 css px)
+  let kartenSymbole = null, kartenStand = { ebenen: [], symbole: [] }, kartenPx = null; // laid once per floor and list (legen)
   function karte() {
-    const g = haus.grenzen, rand = 10, W = kc.width, H = kc.height;
+    const g = ich.e.grenzen, rand = 10, W = kc.width, H = kc.height, D = window.rundgangDinge;
     const s = Math.min((W - 2 * rand) / (g.x1 - g.x0), (H - 2 * rand) / (g.y1 - g.y0));
-    const px = ([x, y]) => [rand + (x - g.x0) * s, H - rand - (y - g.y0) * s];
+    const px = ([x, y]) => [rand + (x - g.x0) * s, H - rand - (y - g.y0) * s], mass = { s, bx: rand - g.x0 * s, by: H - rand + g.y0 * s };
     kx.clearRect(0, 0, W, H);
-    grundMalen(kx, ich.e, { px, s, tok, hier: ich.raum });
+    kartenPx = px;
+    const ebenen = D ? D.ebenen : {}, id = ich.e.id;
+    const unter = ebenen.karte && karteVon((D.robertsKarte || {})[id], kartenLaden);
+    if (unter) bildMalen(kx, unter, mass);
+    const gb = ebenen.grundriss && grundrissVon((D.grundrissBild || {})[id], kartenLaden);
+    if (gb) bildMalen(kx, gb, mass, 0.6);
+    grundMalen(kx, ich.e, { px, s, tok, hier: ich.raum, alpha: unter || gb ? 0.45 : 1 });
+    const w = ebenen.wlan && (D.wlan || {})[id];
+    if (w) wlanMalen(kx, w, mass, tok);
+    const liste = (D && D.geraeteListe) || [];
+    const mitGeraeten = !D || ebenen.geraete !== false; // the layer „Geräte“
+    if (!kartenSymbole || kartenSymbole.liste !== liste || kartenSymbole.id !== id || kartenSymbole.mit !== mitGeraeten) {
+      kartenSymbole = { liste, id, mit: mitGeraeten, symbole: mitGeraeten ? symboleLegen(liste.filter((d) => d.etage === id), px, KLEIN, 1) : [] };
+    }
+    const live = (gid) => (D && D.zustand(gid)) || {};
+    symboleMalen(kx, kartenSymbole.symbole, KLEIN, { tok, dpr: KLEIN / 13, live });
     pfeilMalen(kx, px([ich.x, ich.y]), ich.blick, 14, tok);
+    const k = W / (kc.clientWidth || W); // canvas px a css px
+    kartenStand = { ebenen: [kartenSymbole.mit && 'geraete', unter && 'karte', gb && 'grundriss', w && 'wlan'].filter(Boolean), gezeichnet: kc.gezeichnet,
+      symbole: kartenSymbole.symbole.map((q) => ({ id: q.d.id, x: q.x / k, y: q.y / k, an: !!live(q.d.id).an })) };
   }
 
   window.rundgang = {
+    // the small map as last drawn: the layers on it, each device's symbol (css px on #karte, its live on/off); the
+    // colour [r, g, b, a] of one css pixel of it, or of the point m (metres) of the floor
+    get karte() { return kartenStand; },
+    kartePixel(x, y) { const k = kc.width / (kc.clientWidth || kc.width); return [...kx.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data]; },
+    karteBei(m) { const [x, y] = kartenPx(m); return [...kx.getImageData(Math.round(x), Math.round(y), 1, 1).data]; },
     get position() { return { x: ich.x, y: ich.y, boden: ich.boden, auge: ich.boden + AUGE, flaeche: ich.flaeche, teil: ich.teil ? { ...ich.teil } : null }; },
     get etage() { return ich.e.id; },
     get sichtbar() { return haus.etagen.filter((e) => e.gruppe.visible).map((e) => e.id); }, // every floor, each in its band

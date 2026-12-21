@@ -27,7 +27,7 @@ func fakeHomes(t *testing.T, token string) (*httptest.Server, *[]string) {
 			io.WriteString(w, `{"satz":"Tore und Türen schaltest du in Homes, dort fragt es vorher nach."}`)
 		case r.URL.Path == "/intern/rundgang/schalten":
 			io.WriteString(w, `{"satz":"Stehlampe: aus","geraet":{"id":"light.stehlampe","an":false}}`)
-		case strings.HasPrefix(r.URL.Path, "/intern/rundgang/foto/"):
+		case strings.HasPrefix(r.URL.Path, "/intern/rundgang/foto/"): // an old Homes' photo door: never asked
 			w.Header().Set("Content-Type", "image/jpeg")
 			io.WriteString(w, "JPEG")
 		}
@@ -47,11 +47,16 @@ func post(t *testing.T, h http.Handler, path, body string, headers map[string]st
 	return rec.Code, rec.Body.String()
 }
 
-// Ablauf A-30, A-31: the devices and the photos come from Homes with the Rundgang's key; a tap is
-// switched for the person the login named, never for one the page names; Homes' sentence comes back.
+// Ablauf A-30, A-31: the devices come from Homes with the Rundgang's key, a room's photos are the Rundgang's own
+// (Homes is never asked for one); a tap is switched for the person the login named, never for one the page names;
+// Homes' sentence comes back.
 func TestHomesDevicesAndSwitch(t *testing.T) {
 	s, gefragt := fakeHomes(t, "k")
-	h := handler(geheim, "demo/haus.json", homes{url: s.URL, token: "k", c: s.Client()})
+	bild := &bilder{dir: t.TempDir()}
+	if _, err := bild.fotoNeu("wohnzimmer", "20261219-120000-abcdef", einBild(t, 600, 400, false)); err != nil {
+		t.Fatal(err)
+	}
+	h := handler(geheim, "demo/haus.json", homes{url: s.URL, token: "k", c: s.Client(), bild: bild})
 	if code, body, _ := get(t, h, "/geraete.json", viaCaddy); code != 200 || !strings.Contains(body, `"light.stehlampe"`) {
 		t.Fatalf("geraete.json: %d %s", code, body)
 	}
@@ -72,19 +77,20 @@ func TestHomesDevicesAndSwitch(t *testing.T) {
 			t.Errorf("%s: %d", b, code)
 		}
 	}
-	if code, body, hdr := get(t, h, "/foto/wohnzimmer/20261219-120000-abcdef", viaCaddy); code != 200 || body != "JPEG" || hdr.Get("Content-Type") != "image/jpeg" {
-		t.Errorf("foto: %d %q", code, body)
+	vorher := len(*gefragt)
+	if code, body, hdr := get(t, h, "/foto/wohnzimmer/20261219-120000-abcdef", viaCaddy); code != 200 || !strings.HasPrefix(body, "\xff\xd8") || hdr.Get("Content-Type") != "image/jpeg" {
+		t.Errorf("foto: %d %.10q", code, body)
 	}
-	req := httptest.NewRequest(http.MethodGet, "/foto/wohnzimmer/20261219-120000-abcdef?klein=1", nil)
-	req.Header.Set(proxyHeader, geheim)
-	h.ServeHTTP(httptest.NewRecorder(), req)
-	for _, p := range []string{"/foto/..%2f..%2fintern/x", "/foto/wohnzimmer/a.b", "/foto/Wohnzimmer/x"} {
+	if code, body, _ := get(t, h, "/foto/wohnzimmer/20261219-120000-abcdef?klein=1", viaCaddy); code != 200 || !strings.HasPrefix(body, "\xff\xd8") {
+		t.Errorf("thumbnail: %d", code)
+	}
+	for _, p := range []string{"/foto/..%2f..%2fintern/x", "/foto/wohnzimmer/a.b", "/foto/Wohnzimmer/x", "/foto/wohnzimmer/nur-bei-homes"} {
 		if code, _, _ := get(t, h, p, viaCaddy); code == 200 {
 			t.Errorf("%s: 200", p)
 		}
 	}
-	if last := (*gefragt)[len(*gefragt)-1]; !strings.HasPrefix(last, "GET /intern/rundgang/foto/wohnzimmer/20261219-120000-abcdef.jpg?klein=1") {
-		t.Errorf("thumbnail asked as %q", last)
+	if len(*gefragt) != vorher {
+		t.Errorf("Homes asked for a photo: %v", (*gefragt)[vorher:])
 	}
 }
 

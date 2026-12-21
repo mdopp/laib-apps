@@ -7,13 +7,12 @@ package main
 // name it is shown by. Beside the plan in the service's own folder (/data):
 //
 //   - grundrisse/<floor>.jpg and grundrisse.json {"<floor>": grundriss};
-//   - raumfotos/<area>/<id>.jpg, each with <id>.klein.jpg beside it (HA's area, as Homes kept them);
+//   - raumfotos/<area>/<id>.jpg, each with <id>.klein.jpg beside it (HA's area);
 //   - raeume.json {"<floor>/<room of the plan>": {anzeige, bereich}}.
 //
 // Every picture is kept as a new JPEG made from its pixels alone (the page turns a phone's HEIC into a JPEG first):
 // nothing of the file (EXIF, where it was taken) stays. An admin changes them (Remote-Groups `admins`); everyone
-// signed in sees them. Homes kept the plans and photos before; they come over once (uebernahme.go), and until then
-// a photo Homes still has is served from there.
+// signed in sees them. A room's photos are only these: Homes' `fotos` are never read.
 
 import (
 	"bytes"
@@ -55,7 +54,8 @@ const (
 var errBild = errors.New("kein JPEG- oder PNG-Bild")
 
 // grundriss is a floor's plan picture: its size as kept, when it came, and where it lies (three of its pixels and
-// their metres; none: not laid yet); Quelle says how it was laid (hand, homes: Homes' plan with the house's trace)
+// their metres; none: not laid yet); Quelle says how it was laid (hand; homes: one laid by Homes' plan, taken over
+// before 2026-12-21)
 type grundriss struct {
 	Breite     int         `json:"breite"`
 	Hoehe      int         `json:"hoehe"`
@@ -175,8 +175,8 @@ func (b *bilder) grundrissAendern(etage string, f func(g *grundriss) *grundriss)
 	return ablage.Ersetzen(b.pfad("grundrisse.json"), raw)
 }
 
-// grundrissSetzen keeps jpg (w×h, already made new) as floor etage's plan; laid: where it lies (nil: not yet)
-func (b *bilder) grundrissSetzen(etage string, jpg []byte, w, h int, pp []passpunkt, quelle string) error {
+// grundrissSetzen keeps jpg (w×h, already made new) as floor etage's plan, not laid yet
+func (b *bilder) grundrissSetzen(etage string, jpg []byte, w, h int) error {
 	if err := os.MkdirAll(b.pfad("grundrisse"), 0o755); err != nil {
 		return err
 	}
@@ -184,7 +184,7 @@ func (b *bilder) grundrissSetzen(etage string, jpg []byte, w, h int, pp []passpu
 		return err
 	}
 	return b.grundrissAendern(etage, func(*grundriss) *grundriss {
-		return &grundriss{Breite: w, Hoehe: h, Stand: time.Now().UTC(), Passpunkte: pp, Quelle: quelle}
+		return &grundriss{Breite: w, Hoehe: h, Stand: time.Now().UTC()}
 	})
 }
 
@@ -255,7 +255,7 @@ func (b *bilder) fotos(raum string) []string {
 	return out
 }
 
-// fotoNeu keeps a photo of room raum (as Homes' id, or a new one by the time) with its thumbnail
+// fotoNeu keeps a photo of room raum (under id, or a new one by the time) with its thumbnail
 func (b *bilder) fotoNeu(raum, id string, jpg []byte) (string, error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -414,7 +414,7 @@ func (b *bilder) grundrissHochladen(w http.ResponseWriter, r *http.Request) {
 		satzAntwort(w, http.StatusUnsupportedMediaType, "Das ist kein Bild, das der Rundgang lesen kann – nimm ein Foto oder ein PNG.")
 		return
 	}
-	if err := b.grundrissSetzen(etage, jpg, bw, bh, nil, ""); err != nil {
+	if err := b.grundrissSetzen(etage, jpg, bw, bh); err != nil {
 		log.Printf("rundgang: grundriss %s: %v", etage, err)
 		satzAntwort(w, http.StatusInternalServerError, "Der Grundriss ließ sich nicht speichern.")
 		return
@@ -579,8 +579,8 @@ func (b *bilder) raumSetzen(w http.ResponseWriter, r *http.Request) {
 	satzAntwort(w, http.StatusOK, "Gespeichert.")
 }
 
-// einsetzen puts the Rundgang's own into its answer to the page: each room's photos after Homes' (`eigene_fotos`:
-// the ones kept here, an admin may delete them), each floor's plan picture (`grundriss_bild`)
+// einsetzen puts the Rundgang's own into its answer to the page: each room's photos (`fotos`, the ones kept here, over
+// whatever Homes sent), each floor's plan picture (`grundriss_bild`)
 func (b *bilder) einsetzen(antwort []byte) []byte {
 	if b == nil || b.dir == "" {
 		return antwort
@@ -604,17 +604,7 @@ func (b *bilder) einsetzen(antwort []byte) []byte {
 		for _, y := range rs {
 			r, _ := y.(map[string]any)
 			raum, _ := r["id"].(string)
-			eigene := b.fotos(raum)
-			if len(eigene) == 0 {
-				continue
-			}
-			alt, _ := r["fotos"].([]any)
-			for _, f := range eigene {
-				if !slices.Contains(alt, any(f)) {
-					alt = append(alt, f)
-				}
-			}
-			r["fotos"], r["eigene_fotos"] = alt, eigene
+			r["fotos"] = append([]string{}, b.fotos(raum)...)
 		}
 	}
 	out, err := json.Marshal(a)

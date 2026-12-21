@@ -16,18 +16,14 @@ import (
 )
 
 // A made-up Robert for the demo house's Erdgeschoss, drawn as deebot-client draws its SVG: a palette PNG, one pixel
-// 5 cm, turned a quarter against Homes' plan picture (the demo's grundriss: 100 px a metre, 800 × 800). What stands
+// 5 cm, laid on the plan mirrored and turned a quarter (demo/haus.json's roboterkarte, demoPasspunkte). What stands
 // where he never gets, in metres:
 //   - Wohnzimmer: an L sofa along the left wall, a cupboard along the right one, a low coffee table, a block of
 //     0.55 m² by the front door nobody named, a small one of 0.2 m², a seam 15 cm deep along the front wall (the
 //     wall, drawn a little off), three single specks of noise;
 //   - Küche: the legs of a table and four chairs (single wall pixels).
-//
-// Homes' alignment: a point of the plan in plan widths p is S·e^{iW}·p + (X, Y) on the map in its widths.
 
 const kartenB, kartenH = 160, 150
-
-var demoAusrichtung = homesKarte{Typ: "image/svg+xml", Stand: "2026-12-19T09:00:00Z", S: 0.2 * 800 / kartenB, W: math.Pi / 2, X: 150.0 / kartenB, Y: 0, Seite: float64(kartenH) / kartenB}
 
 type kasten struct{ x0, y0, x1, y1 float64 }
 
@@ -72,13 +68,15 @@ func demoKarteMalen(t testing.TB, leer bool) []byte {
 	pal := color.Palette{color.NRGBA{0, 0, 0, 0}, color.NRGBA{0xba, 0xda, 0xff, 0xff}, color.NRGBA{0x4e, 0x96, 0xe2, 0xff}, color.NRGBA{0x1a, 0x81, 0xed, 0xff},
 		color.NRGBA{0xde, 0xe9, 0xfb, 0xff}, color.NRGBA{0xed, 0xf3, 0xfb, 0xff}}
 	img := image.NewPaletted(image.Rect(0, 0, kartenB, kartenH), pal)
-	a := complex(0, 0.2) // plan px → map px
+	// a pixel's middle → metres as demoPasspunkte lay it (x = v/20 − 1, y = u/20 − 0.5), written as two steps through a
+	// picture of 100 px a metre so the file stays the same to the bit
+	a := complex(0, 0.2)
 	tt := complex(150, 0)
 	beine := demoBeine()
 	for v := range kartenH {
 		for u := range kartenB {
-			q := (complex(float64(u)+0.5, float64(v)+0.5) - tt) / a // plan px
-			p := pt{(real(q) - 100) / 100, (700 - imag(q)) / 100}   // metres
+			q := (complex(float64(u)+0.5, float64(v)+0.5) - tt) / a
+			p := pt{(real(q) - 100) / 100, (700 - imag(q)) / 100}
 			c := uint8(0)
 			inRaum := false
 			for _, r := range g.Raeume {
@@ -131,15 +129,14 @@ func demoKarteMalen(t testing.TB, leer bool) []byte {
 
 func demoKarte(t testing.TB, leer bool) *karte {
 	t.Helper()
-	g := demoGeschoss(t.(*testing.T), "erdgeschoss")
-	k, err := karteLesen(demoKarteMalen(t, leer), "image/svg+xml", demoAusrichtung, g.Grundriss, 800)
+	k, err := karteNachPasspunkten(demoKarteMalen(t, leer), "image/svg+xml", demoRoboterkarte())
 	if err != nil {
 		t.Fatal(err)
 	}
 	return k
 }
 
-// The picture for the browser test's Homes (e2e/homes-fake.js) is this map; UPDATE=1 writes it anew.
+// The picture the browser test's Homes relays (e2e/homes-fake.js) is this map; UPDATE=1 writes it anew.
 func TestDemoKarteDatei(t *testing.T) {
 	want := demoKarteMalen(t, false)
 	if os.Getenv("UPDATE") != "" {
@@ -152,17 +149,16 @@ func TestDemoKarteDatei(t *testing.T) {
 		t.Fatal(err)
 	}
 	// the same pixels: Go's PNG encoder compresses differently from one version to the next
-	g := demoGeschoss(t, "erdgeschoss")
-	a, errA := karteLesen(got, "image/svg+xml", demoAusrichtung, g.Grundriss, 800)
-	b, errB := karteLesen(want, "image/svg+xml", demoAusrichtung, g.Grundriss, 800)
+	a, errA := karteNachPasspunkten(got, "image/svg+xml", demoRoboterkarte())
+	b, errB := karteNachPasspunkten(want, "image/svg+xml", demoRoboterkarte())
 	if errA != nil || errB != nil || a.w != b.w || a.h != b.h || !slices.Equal(a.frei, b.frei) {
 		t.Errorf("e2e/karte-erdgeschoss.svg is not the demo's map (UPDATE=1 go test -run TestDemoKarteDatei): %v %v", errA, errB)
 	}
 }
 
 // Ablauf A-36: der Weg von den Metern des Plans zu Roberts Pixeln: eine Wand des Plans liegt auf seiner Wand, der
-// Boden auf seinem Boden; 5 cm ein Pixel. Eine Karte, die der Sauger neu gezeichnet hat (andere Seiten als bei der
-// Ausrichtung), ein Bild ohne seine Farben, kein grundriss im Plan: nicht gelesen, und der Grund ist ein Satz.
+// Boden auf seinem Boden; 5 cm ein Pixel. Ein Bild ohne seine Farben, ohne eingebettetes Bild oder von fremdem Typ:
+// nicht gelesen, und der Grund ist ein Satz; das PNG allein geht auch.
 func TestKarteLesen(t *testing.T) {
 	k := demoKarte(t, false)
 	if math.Abs(k.pixelM-0.05) > 1e-6 {
@@ -176,26 +172,18 @@ func TestKarteLesen(t *testing.T) {
 			t.Errorf("cleaned at %v: %v, want %v", c.p, got, c.frei)
 		}
 	}
-	g := demoGeschoss(t, "erdgeschoss")
 	svg := demoKarteMalen(t, false)
-	neu := demoAusrichtung
-	neu.Seite *= 1.1
-	png1 := pngAus(t, svg)
 	for name, c := range map[string]struct {
 		bild []byte
 		typ  string
-		hk   homesKarte
-		gr   *grundrissPunkte
 		satz string
 	}{
-		"neu gezeichnet":  {svg, "image/svg+xml", neu, g.Grundriss, "neu gezeichnet"},
-		"ohne grundriss":  {svg, "image/svg+xml", demoAusrichtung, nil, "grundriss"},
-		"kein Bild darin": {[]byte(`<svg viewBox="0 0 160 150"></svg>`), "image/svg+xml", demoAusrichtung, g.Grundriss, "eingebettetes Bild"},
-		"jpeg":            {svg, "image/jpeg", demoAusrichtung, g.Grundriss, "liest der Rundgang nicht"},
-		"fremde Farben":   {fremdeFarben(t), "image/png", demoAusrichtung, g.Grundriss, "kein Boden"},
-		"png geht":        {png1, "image/png", demoAusrichtung, g.Grundriss, ""},
+		"kein Bild darin": {[]byte(`<svg viewBox="0 0 160 150"></svg>`), "image/svg+xml", "eingebettetes Bild"},
+		"jpeg":            {svg, "image/jpeg", "liest der Rundgang nicht"},
+		"fremde Farben":   {fremdeFarben(t), "image/png", "kein Boden"},
+		"png geht":        {pngAus(t, svg), "image/png", ""},
 	} {
-		k, err := karteLesen(c.bild, c.typ, c.hk, c.gr, 800)
+		k, err := karteNachPasspunkten(c.bild, c.typ, demoRoboterkarte())
 		if c.satz == "" {
 			if err != nil || !k.bei(pt{3.0, 2.0}) || k.bei(pt{0.6, 2.0}) {
 				t.Errorf("%s: %v", name, err)
@@ -205,26 +193,6 @@ func TestKarteLesen(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), c.satz) {
 			t.Errorf("%s: %v, want …%s…", name, err, c.satz)
 		}
-	}
-}
-
-// Ablauf A-36: Homes' plan laid on turned over (spiegel): the way from the plan's metres to Robert's pixels turns over too, the
-// same size; the plan's top edge (y 0 in its pixels) stays where it was, the rest goes to the other side of it.
-func TestKarteLesenGespiegelt(t *testing.T) {
-	g := demoGeschoss(t, "erdgeschoss")
-	svg := demoKarteMalen(t, false)
-	gerade, err := karteLesen(svg, "image/svg+xml", demoAusrichtung, g.Grundriss, 800)
-	if err != nil {
-		t.Fatal(err)
-	}
-	hk := demoAusrichtung
-	hk.Spiegel = true
-	um, err := karteLesen(svg, "image/svg+xml", hk, g.Grundriss, 800)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if gerade.zuPx.det() <= 0 == (um.zuPx.det() <= 0) || math.Abs(um.pixelM-gerade.pixelM) > 1e-9 {
-		t.Errorf("det %v and %v, pixel %v and %v", gerade.zuPx.det(), um.zuPx.det(), gerade.pixelM, um.pixelM)
 	}
 }
 

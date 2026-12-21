@@ -3,10 +3,11 @@
 // devices, live, its furniture from the probe, the rooms' photos, all through the Rundgang's own
 // server (geraete.json, schalten, foto/…), never Homes directly.
 //
+// What a device is (its kind, its shape from its thing, which entities are one, its live state) is geraete.js', the
+// same for the top view and the small map.
+//
 // Where a thing stands, in the plan's metres:
-// - a device Homes placed on the floor's plan (plan_px) where haus.json says where Homes' plan
-//   picture lies (the floor's `grundriss: {px: [[u, v], [u, v]], m: [[x, y], [x, y]]}`, two points
-//   of the picture and the same two in metres): there, exact;
+// - a device an admin placed (the top view, `platz`) or the plan's thing that is it (einrichtung): there, exact;
 // - else in its room (Homes' room matched to the plan's by `bereich`, else by its name), around the
 //   room's middle: `geschaetzt`, drawn lighter, and its label says so;
 // - furniture where the Rundgang's server placed it (platz.go: from the models' words „unter dem Fenster“,
@@ -16,78 +17,20 @@
 // - a thing whose footprint is Robert's (`aus_karte`, platz.go/flecken.go: where the robot never gets) stands as the
 //   map shows it, an L sofa as an L (`umriss`); a big footprint nobody named is „Unbekanntes Möbelstück“, neutral;
 //   what an admin placed (`von_hand`, the top view, draufsicht.js) stands where he put it;
-// - a device Homes linked to a thing of the photos (the thing's `geraet`, owner 2026-12-19): the thing's
-//   shape and place (a pendant over the table, at the ceiling; a TV on its wall), unless Homes placed the
-//   device exactly; the thing itself is not drawn twice.
+// - a device linked to a thing of the photos (the thing's `geraet`, owner 2026-12-19): the thing's
+//   shape and place (a pendant over the table, at the ceiling; a TV on its wall), unless an admin placed the
+//   device; the thing itself is not drawn twice.
+// Of Homes' answer every few seconds only the live state is taken (geraete.js liveVon), never a guess of its own.
 // The program tells what it does: '[rundgang]' lines `geraete` (with `verbunden`), `homes`, `schalten`, `geschaltet`,
 // `schaltfehler`, `foto`; window.rundgang.dinge for tests.
 
 import { formBauen, einzahl, farbeFuer } from './formen.js';
+import { norm, hoeheVon, formVon, formAusDing, geraeteGruppen, liveVon, farbeCss, kurz } from './geraete.js';
 
 const TAKT = 4000; // ms between two asks for the devices' state
 const ZEIT = 10000; // ms a tap waits for its answer
 const NAH = 3.2; // m: a label shows from here, one at a time: the one you look at (within BLICK)
 const BLICK = 0.3; // rad either side of where you look
-
-// kurz: a label's words, short: the name without its brackets (Homes' „Küchenzeile (unterschränke + …)“), at
-// most 24 letters; nothing undefined ever
-export function kurz(...teile) {
-  const t = teile.filter((x) => x != null && x !== '' && x !== 'undefined').map(String);
-  const name = (t[0] || '').replace(/\s*\([^)]*\)?/g, '').trim() || t[0] || '';
-  const k = name.length > 24 ? name.slice(0, 23) + '…' : name;
-  return [k, ...t.slice(1)].join(' · ');
-}
-const ARTEN_HOEHE = { licht: 1.75, schalter: 1.1, rollo: 1.5, fenster: 1.5, lautsprecher: 0.9, sauger: 0.05, heizung: 0.45 };
-
-// the shape a linked device takes from its thing's name: hanging from the ceiling (and how far), a strip,
-// a table lamp, a TV; null: its own
-export function formVon(m, d) {
-  const n = norm(m.name);
-  if (/pendel|haenge|kronleuchter/.test(n)) return { form: 'haenge', tief: 0.7 };
-  if (/decke|spot|strahler/.test(n)) return { form: 'haenge', tief: 0.15 };
-  if (/leiste/.test(n)) return { form: 'leiste' };
-  if (/tischlampe|tischleuchte/.test(n)) return { form: 'tisch' };
-  if (/fernseh|tv/.test(n) && d.art === 'lautsprecher') return { form: 'tv' };
-  return d.art === 'licht' ? { form: 'steh' } : null;
-}
-
-// formAusDing: the shape a device takes from the plan's thing that is it (einrichtung `geraet`, owner 2026-12-20): a
-// spot in the ceiling, a strip (a spot much longer than deep: under a cupboard, a bar of spots), a floor uplighter (a
-// standing lamp under 60 cm), a pendant, a TV; anything else (a plug's washing machine, a soundbar) is drawn as the
-// thing itself with a small light on it that says on or off
-export function formAusDing(m) {
-  if (m.form === 'spot') return m.b > 3 * m.t ? 'leiste' : 'spot';
-  if (m.form === 'sensor') return 'sensor';
-  if (m.form === 'stehlampe') return (m.hoehe_m || 1.6) < 0.6 ? 'fluter' : 'steh';
-  return { haenge: 'haenge', tv: 'tv', leiste: 'leiste', lautsprecher: 'lautsprecher' }[m.form] || 'anzeige';
-}
-
-// geraeteGruppen: the entities that are one physical device (owner 2026-12-21: HA lists the TV as media_player.tv,
-// tv_2, wohnzimmer_tv …): the same HA device (Homes' ha_geraet, its twins across integrations one), failing that the
-// same kind and name in the same room („Soundbar“ and „Soundbar 2“). Each group's first: the one a thing of the plan is
-// (it pulls the others with it), else one with a place, else the shortest id. Returns [[first, …the others]].
-export function geraeteGruppen(ds, istDing = () => false, hatPlatz = () => false) {
-  const vater = new Map(ds.map((d) => [d.id, d.id])), wurzel = (x) => (vater.get(x) === x ? x : wurzel(vater.get(x)));
-  const eins = (a, b) => vater.set(wurzel(a), wurzel(b));
-  // a player's name without its room's name („Wohnzimmer Tv“ in the wohnzimmer is its „TV“): HA names each entry of
-  // one player alike (TV, TV; Soundbar, Soundbar). Lights and switches only by HA's device: two „Spot“ are two spots
-  const name = (d) => {
-    if (d.art !== 'lautsprecher') return '';
-    const raum = norm(d.raum), n = norm(d.name);
-    return raum && n.startsWith(raum) && n.length > raum.length ? n.slice(raum.length) : n;
-  };
-  const nach = new Map();
-  for (const d of ds) {
-    for (const k of [d.ha_geraet ? 'g:' + d.ha_geraet : null, name(d) ? `n:${d.art}|${d.raum}|${name(d)}` : null]) {
-      if (!k) continue;
-      if (nach.has(k)) eins(d.id, nach.get(k)); else nach.set(k, d.id);
-    }
-  }
-  const gruppen = new Map();
-  for (const d of ds) { const w = wurzel(d.id); if (!gruppen.has(w)) gruppen.set(w, []); gruppen.get(w).push(d); }
-  const rang = (d) => (istDing(d) ? 0 : hatPlatz(d) ? 1 : 2);
-  return [...gruppen.values()].map((g) => g.sort((a, b) => rang(a) - rang(b) || a.id.length - b.id.length || a.id.localeCompare(b.id)));
-}
 
 // fensterWahl: which of a room's windows a blind with no place of its own covers (owner 2026-12-20: the
 // „Esszimmerjalousien“ on the dining side, the „Wohnzimmerjalousien“ on the living side): the one whose plan room shares
@@ -100,10 +43,6 @@ export function fensterWahl(name, ks, belegt = new Set()) {
     if (w > wert) { wert = w; best = i; }
   });
   return best;
-}
-
-export function norm(s) {
-  return String(s || '').toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
 }
 
 // Homes' room for a room of the plan: its `bereich` (HA's area id), else the same name, else a shared
@@ -132,21 +71,6 @@ export function auffaechern([cx, cy], n, umriss, innen, abst = 0.6) {
   }
   while (out.length < n) out.push([cx, cy]);
   return out;
-}
-
-// the plan picture's pixel → metres, from two points (the picture seen from above, its y down)
-export function rahmenVon(g) {
-  const p = g && g.px, m = g && g.m;
-  if (!p || !m || p.length !== 2 || m.length !== 2) return null;
-  const c = ([u, v]) => [u, -v];
-  const [a1, a2] = [c(p[0]), c(p[1])], [b1, b2] = m;
-  const da = [a2[0] - a1[0], a2[1] - a1[1]], db = [b2[0] - b1[0], b2[1] - b1[1]], l = da[0] ** 2 + da[1] ** 2;
-  if (l < 1) return null;
-  const k = [(db[0] * da[0] + db[1] * da[1]) / l, (db[1] * da[0] - db[0] * da[1]) / l]; // db / da
-  return (px) => {
-    const z = c(px), d = [z[0] - a1[0], z[1] - a1[1]];
-    return [b1[0] + k[0] * d[0] - k[1] * d[1], b1[1] + k[0] * d[1] + k[1] * d[0]];
-  };
 }
 
 export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, innen, mitte, abstand, sicht = () => true }) {
@@ -210,28 +134,21 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   }
   const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {},
     liste: [], geraeteListe: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, robertsKarte: {}, ausKarte: 0, wlan: {}, wlanGrund: {} };
-  // the layers, each remembered on this device: Robert's map under the plan (2D), his Wi-Fi (2D and the floors in 3D)
-  const ebenen = { karte: false, wlan: false, grundriss: false };
-  for (const k of Object.keys(ebenen)) { try { ebenen[k] = localStorage.getItem('rundgang.ebene.' + k) === '1'; } catch { /* no storage: off */ } }
+  // the layers, each remembered on this device: the devices' symbols (on until switched off), Robert's map under the
+  // plan, his Wi-Fi (the plans and the floors in 3D); their row is draufsicht.js'
+  const ebenen = { geraete: true, karte: false, wlan: false, grundriss: false };
+  for (const k of Object.keys(ebenen)) {
+    try { const v = localStorage.getItem('rundgang.ebene.' + k); if (v !== null) ebenen[k] = v === '1'; } catch { /* no storage: as it starts */ }
+  }
   const wlanGruppen = new Map(); // floor → its Wi-Fi tint on the floors (3D)
-  const wlanKnopf = document.getElementById('wlan3d'), wlanLegende = document.getElementById('wlan-legende');
   function ebene(name, an) {
     ebenen[name] = !!an;
     try { localStorage.setItem('rundgang.ebene.' + name, an ? '1' : '0'); } catch { /* not kept: on for now */ }
     wlanZeigen();
   }
   function wlanZeigen() {
-    const irgendwo = Object.values(stand.wlan).some(Boolean);
     for (const g of wlanGruppen.values()) g.visible = ebenen.wlan;
-    if (!wlanKnopf) return;
-    wlanKnopf.hidden = !irgendwo;
-    wlanKnopf.setAttribute('aria-pressed', String(ebenen.wlan));
-    const w = stand.wlan[ich.e.id];
-    wlanLegende.hidden = !(irgendwo && ebenen.wlan);
-    wlanLegende.querySelector('span').textContent = w ? `WLAN am ${new Date(w.gemessen).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}:` : 'Hier kein WLAN gemessen';
-    wlanLegende.querySelector('ul').hidden = !w;
   }
-  if (wlanKnopf) wlanKnopf.addEventListener('click', () => { ebene('wlan', !ebenen.wlan); erzaehle('ebene', { name: 'wlan', an: ebenen.wlan, ansicht: '3d', etage: ich.e.id }); });
   let wlanEtage = null;
   const getroffen = []; // meshes a tap can hit: device and photo frames
   let gruppen = new Map(), bekannt = '';
@@ -330,7 +247,6 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       const gruppe = new THREE.Group();
       e.gruppe.add(gruppe);
       gruppen.set(e.id, gruppe);
-      const rahmen = rahmenVon(e.roh.grundriss);
       stand.kartenGrund[e.id] = he.karte_grund || '';
       stand.robertsKarte[e.id] = he.roberts_karte || null; // the layer: the picture and its pixels → metres
       stand.wlan[e.id] = he.wlan && he.wlan.px_zu_m ? he.wlan : null; // Robert's Wi-Fi, in his map's pixels (platzer.go)
@@ -388,7 +304,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       const werte = new Set([...dinge.values()].flat().flatMap((t) => t.m.anzeige || []));
       // the entities of one physical device are one: its first stands for all (its place, its symbol); the others
       // switch with it from the list only, and say so
-      const einheiten = geraeteGruppen(he.geraete.filter((d) => !werte.has(d.id)), (d) => dinge.has(d.id), (d) => !!(d.platz || d.plan_px));
+      const einheiten = geraeteGruppen(he.geraete.filter((d) => !werte.has(d.id)), (d) => dinge.has(d.id), (d) => !!d.platz);
       const mit = new Map(), nebenbei = new Set();
       for (const [erst, ...andere] of einheiten) {
         if (!andere.length) continue;
@@ -398,7 +314,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       if (mit.size) erzaehle('geraete_gruppen', { etage: e.id, gruppen: [...mit].map(([id, ids]) => ({ id, mit: ids })) });
       const stellen = he.geraete.filter((d) => !werte.has(d.id) && !nebenbei.has(d.id)).map((d) => {
         const teile = dinge.get(d.id) || [], ding = teile[0], r = ding ? ding.r : zuRaum.get(d.raum);
-        let p = ding && ding.m.einrichtung ? [ding.m.x, ding.m.y] : d.platz ? [d.platz.x, d.platz.y] : d.plan_px && rahmen ? rahmen(d.plan_px) : null;
+        let p = ding && ding.m.einrichtung ? [ding.m.x, ding.m.y] : d.platz ? [d.platz.x, d.platz.y] : null;
         const eigene = !p && !ding && zusatz.get(d.id); // the plan draws its lights itself (a stair's step lights): they are it
         if (eigene && eigene.length) { p = [eigene[0].position.x, -eigene[0].position.z]; d.form = 'zusatz'; }
         const geschaetzt1 = !p;
@@ -630,7 +546,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   const BODENLUFT = 0.004;
   function geraetBauen(gruppe, e, r, d) {
     const boden = r ? r.boden : e.boden, g = new THREE.Group(), decke = (r ? r.decke : e.oben) - boden;
-    let h = ARTEN_HOEHE[d.art] ?? 1.0;
+    let h = hoeheVon(d.art, 1.0);
     let wand = null;
     if (['rollo', 'fenster', 'heizung'].includes(d.art) && !d.fenster && !d.form) { // at the nearest wall, facing into the room
       let best = Infinity;
@@ -800,7 +716,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   function zeigen(v, d) {
     v.d = { ...v.d, ...d };
     if (v.d.amPlan) v.d.geschaetzt = false; // it is where its thing of the plan is, not a guess
-    const an = v.d.an, farbe = v.d.farbe ? new THREE.Color(`rgb(${v.d.farbe.join(",")})`) /* the lamp's own colour as HA says it (sRGB) */ : ton.an;
+    const an = v.d.an, css = farbeCss(v.d), farbe = css ? new THREE.Color(css) : ton.an;
     const text = stand.laeuft.has(v.d.id) ? kurz(v.d.name, 'schaltet …') : kurz(v.d.name, v.d.zustand, v.d.geschaetzt ? 'Platz geschätzt' : null);
     for (const m of zusatz.get(v.d.id) || []) { m.material.emissive.copy(an ? farbe : new THREE.Color(0, 0, 0)); m.material.color.copy(an ? farbe : ton.aus); }
     for (const t of [v, ...(v.mehr || [])]) { // the device and every other thing that is it, all in its live colour
@@ -817,7 +733,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       if (t.jalousie) { // open: drawn up into its box; shut: down over the window
         const F = t.jalousie, zu = v.d.art === 'rollo' ? !an : false, hoch = zu ? F.hoehe : 0.1;
         t.panzer.scale.y = hoch; t.panzer.position.y = F.unten + F.hoehe - hoch / 2;
-      } else if (t.panzer) { const zu = v.d.art === 'rollo' ? !an : false; t.panzer.scale.y = zu ? 1 : 0.15; t.panzer.position.y = (ARTEN_HOEHE[v.d.art] ?? 1.5) + (zu ? 0 : 0.51); }
+      } else if (t.panzer) { const zu = v.d.art === 'rollo' ? !an : false; t.panzer.scale.y = zu ? 1 : 0.15; t.panzer.position.y = hoeheVon(v.d.art, 1.5) + (zu ? 0 : 0.51); }
       t.etikett.userData.text = text;
     }
   }
@@ -831,10 +747,10 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       if (stand.erreichbar !== true) erzaehle('homes', { erreichbar: true });
       stand.erreichbar = true;
       if (hinweisText.textContent === UNERREICHBAR) { weggetippt = ''; satz(''); }
-      const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.grundriss_bild, e.geraete.map((d) => [d.id, d.raum, d.plan_px, d.platz])]));
+      const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.grundriss_bild, e.geraete.map((d) => [d.id, d.raum, d.name, d.platz])]));
       stand.werte = new Map(j.etagen.flatMap((e) => e.geraete.map((d) => [d.id, d.zustand])));
       if (form !== bekannt) { bekannt = form; bauen(j); return; }
-      for (const e of j.etagen) for (const d of e.geraete) { const v = stand.geraete.get(d.id); if (v && !stand.laeuft.has(d.id)) zeigen(v, d); }
+      for (const e of j.etagen) for (const d of e.geraete) { const v = stand.geraete.get(d.id); if (v && !stand.laeuft.has(d.id)) zeigen(v, liveVon(d)); }
       stand.werte = new Map(j.etagen.flatMap((e) => e.geraete.map((d) => [d.id, d.zustand])));
     } catch (err) {
       if (stand.erreichbar !== false) erzaehle('homes', { erreichbar: false, grund: String(err) });
@@ -873,7 +789,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     ziel.removeAttribute('aria-busy');
     let ende;
     if (antwort.ok) {
-      zeigen(v, antwort.j.geraet || {});
+      zeigen(v, liveVon(antwort.j.geraet));
       erzaehle('geschaltet', { id, an: v.d.an });
       ende = { ok: true, satz: antwort.j.satz || `${v.d.name}: ${v.d.zustand}` };
       satz(ende.satz, 2500);

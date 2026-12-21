@@ -1,14 +1,16 @@
 package main
 
 // Robert's map laid on the house directly (owner 2026-12-19: the plan photo shows a double house, turned, hard to use;
-// „leg die Karte selbst aufs Haus“). A floor of haus.json may carry `roboterkarte`: the robot, the map's id as Homes
-// names it (homes internal/pages/rundgang.go, the floor's `roboterkarten`: its name in hex), the picture's size and
-// three tie points, the picture's pixel (y down, of the PNG; an SVG's embedded one) and the plan's metres. They make
-// one affine map, mirrored or not. roboterkarte.json beside haus.json (an admin's „Übernehmen“, ausrichten.go) stands
-// over the plan's own field, floor by floor. Where Homes serves that very map, it replaces the plan-photo chain for
-// flecken.go; a map of another id on the floor means the robot drew it anew: not used, and an admin reads so.
+// „leg die Karte selbst aufs Haus“). A floor of haus.json may carry `roboterkarte`: the robot, the map's id (its name
+// in hex, as the Rundgang keeps it, kartenablage.go), the picture's size and three tie points, the picture's pixel
+// (y down, of the PNG; an SVG's embedded one) and the plan's metres. They make one affine map, mirrored or not.
+// roboterkarte.json beside haus.json (an admin's „Übernehmen“, ausrichten.go) stands over the plan's own field, floor
+// by floor. Where the Rundgang keeps that very map on the floor, flecken.go reads it; a map of another id of the same
+// robot on the floor means the robot drew it anew: not used, and an admin reads so.
 
 import (
+	"github.com/mdopp/laib-apps/apps/rundgang/ablage"
+
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -37,8 +39,8 @@ type passpunkt struct {
 	M  pt `json:"m"`
 }
 
-// homesBild is one of a floor's `roboterkarten` in Homes' answer: a map put on the floor whose picture Homes keeps
-type homesBild struct {
+// etagenKarte is one of a floor's maps the Rundgang keeps a picture of (kartenablage.go auf)
+type etagenKarte struct {
 	Sauger string `json:"sauger"`
 	Karte  string `json:"karte"`
 	Name   string `json:"name"`
@@ -49,7 +51,7 @@ type homesBild struct {
 
 var (
 	errNeuGezeichnet = errors.New("Robert hat die Karte neu gezeichnet – sie muss neu ausgerichtet werden.")
-	errKarteFehlt    = errors.New("Homes hat die Karte dieses Geschosses gerade nicht")
+	errKarteFehlt    = errors.New("Der Rundgang hat die Karte dieses Geschosses gerade nicht")
 )
 
 const grundNeu, grundFehlt = "neu", "fehlt"
@@ -66,8 +68,8 @@ func (rk *roboterkarte) zuM() (affin, bool) {
 	return affinVon(von, nach)
 }
 
-// ist: Homes' map hb is the one rk was laid with (its id, or its name as the robot calls it)
-func (rk *roboterkarte) ist(hb homesBild) bool {
+// ist: the kept map hb is the one rk was laid with (its id, or its name as the robot calls it)
+func (rk *roboterkarte) ist(hb etagenKarte) bool {
 	return hb.Sauger == rk.Sauger && (hb.Karte == rk.Karte || hex.EncodeToString([]byte(hb.Name)) == rk.Karte || hb.Name == rk.Karte)
 }
 
@@ -135,4 +137,20 @@ func (p *platzer) karteBild(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "image/png")
 	w.Header().Set("Cache-Control", "private, max-age=3600")
 	w.Write(ks.k.png)
+}
+
+// roboterkarteSetzen keeps rk as floor etage's Robert's map in roboterkarte.json
+func (p *platzer) roboterkarteSetzen(etage string, rk *roboterkarte) error {
+	if p.ueber == "" {
+		return errors.New("kein roboterkarte.json")
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	alle, _, err := roboterkartenLesen(p.ueber)
+	if err != nil {
+		return err
+	}
+	alle[etage] = rk
+	b, _ := json.MarshalIndent(alle, "", " ")
+	return ablage.Ersetzen(p.ueber, b)
 }

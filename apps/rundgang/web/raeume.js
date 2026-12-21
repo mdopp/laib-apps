@@ -94,17 +94,17 @@ export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
 
   // ---- the photos ----
   function fotosZeigen() {
-    const eigene = new Set(hr.eigene_fotos || []), fotos = hr.fotos || [];
+    const fotos = hr.fotos || []; // the Rundgang's own, each may be deleted
     const satz = h('p', { class: 'satz', 'aria-live': 'polite', 'data-foto-satz': true });
     const liste = h('div', { class: 'fotos', 'data-fotos': true }, ...fotos.map((id) => {
       const bild = h('img', { src: `foto/${encodeURIComponent(hr.id)}/${encodeURIComponent(id)}?klein=1`, alt: 'Foto des Raums', loading: 'lazy' });
-      const weg = eigene.has(id) && h('button', { class: 'weg', 'aria-label': 'Foto löschen', 'data-foto-weg': id, text: '×', onclick: async () => {
+      const weg = h('button', { class: 'weg', 'aria-label': 'Foto löschen', 'data-foto-weg': id, text: '×', onclick: async () => {
         if (!confirm('Dieses Foto löschen?')) return;
         const { ok } = await fragen(weg, '…', satz, `foto/${encodeURIComponent(hr.id)}/${encodeURIComponent(id)}`, { method: 'DELETE' });
         erzaehle('foto_weg', { gut: ok, raum: hr.id });
         if (ok) await neuZeigen();
       } });
-      return h('figure', { 'data-foto': id, title: eigene.has(id) ? '' : 'noch in Homes' }, bild, weg);
+      return h('figure', { 'data-foto': id }, bild, weg);
     }));
     const datei = h('input', { type: 'file', accept: 'image/*', hidden: true, 'data-foto-datei': true });
     const knopf = h('label', { class: 'knopf', 'data-foto-hoch': true }, fotos.length ? 'Foto hinzufügen' : 'Erstes Foto machen', datei);

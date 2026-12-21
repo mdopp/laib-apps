@@ -36,7 +36,9 @@
       ]
     },
     {
-      "id": "erdgeschoss", "grundriss": {"px": [[100, 700], [700, 100]], "m": [[0, 0], [6, 6]]}, "hoehe_m": 2.6, "boden_m": 0.0,
+      "id": "erdgeschoss", "hoehe_m": 2.6, "boden_m": 0.0,
+      "roboterkarte": {"sauger": "vacuum.robert", "karte": "4547", "bild_px": [160, 150], "m_pro_px": 0.05, "gespiegelt": true,
+        "passpunkte": [{"px": [10, 20], "m": [0, 0]}, {"px": [30, 20], "m": [0, 1]}, {"px": [10, 40], "m": [1, 0]}]},
       "waende": [
         {"id": "links", "a": [0.1, 0], "b": [0.1, 7.2], "dicke_m": 0.2},
         {"id": "rechts", "a": [6.1, 0], "b": [6.1, 7.2], "dicke_m": 0.2},

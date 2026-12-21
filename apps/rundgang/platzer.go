@@ -18,18 +18,17 @@ import (
 // robot's map, an admin's places), and keeps the result (the newest change only). A pass with the household model
 // was measured on a real house and placed no better than the rules (2026-12-19); it is not here.
 //
-// Per room, in this order: what an admin placed (eigen.go), then what Robert's map shows where the floor's plan is
-// aligned on it (karte.go, flecken.go: a footprint takes the thing it fits, the rules' guess saying which is
-// nearer; a big one nobody named is „Unbekanntes Möbelstück“), then the rules for the rest (platz.go, regeln.go).
+// Per room, in this order: what an admin placed (eigen.go), then what Robert's map shows where it is laid on the floor
+// (roboterkarte.go, flecken.go: a footprint takes the thing it fits, the rules' guess saying which is nearer; a big one
+// nobody named is „Unbekanntes Möbelstück“), then the rules for the rest (platz.go, regeln.go).
 type platzer struct {
-	haus      string
-	ueber     string // roboterkarte.json: an admin's „Übernehmen“ over the plan's roboterkarte (ausrichten.go)
-	eigen     *eigene
-	karteHole func(etage, sauger, karte string) ([]byte, string, error) // a floor's map picture, kept here or Homes'; nil: none
-	ablage    *kartenAblage                                             // Robert's maps kept here (kartenablage.go); nil: Homes' only
-	mu        sync.Mutex
-	fertig    map[string]platzErgebnis // change → result
-	karten    map[string]kartenStand   // floor → its map, read, by its time
+	haus   string
+	ueber  string // roboterkarte.json: an admin's „Übernehmen“ over the plan's roboterkarte (ausrichten.go)
+	eigen  *eigene
+	ablage *kartenAblage // Robert's maps kept here (kartenablage.go); nil: none
+	mu     sync.Mutex
+	fertig map[string]platzErgebnis // change → result
+	karten map[string]kartenStand   // floor → its map, read, by its time
 }
 
 type platzErgebnis struct {
@@ -58,8 +57,7 @@ type homesRaum struct {
 
 // what a floor says when its furniture is not from Robert's map (the page shows it to admins)
 const (
-	grundAusrichten = "ausrichten" // Homes has no map under the floor's plan
-	grundPlan       = "plan"       // haus.json does not say where Homes' plan lies
+	grundAusrichten = "ausrichten" // no map is laid on the floor
 	grundLesen      = "lesen"      // the map did not read
 )
 
@@ -77,7 +75,7 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 	}
 	karten := map[string]*kartenStand{}
 	for _, eg := range paare(geschosse, a) {
-		karten[eg.g.ID] = p.karteVon(eg.em, eg.g)
+		karten[eg.g.ID] = p.karteVon(eg)
 	}
 	einrichtungErgaenzen(geschosse, a, func(id string) bool { return karten[id] != nil && karten[id].k != nil })
 	var alle []stelle
@@ -87,7 +85,7 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 	for _, eg := range paare(geschosse, a) {
 		ks := karten[eg.g.ID]
 		if ks == nil {
-			ks = &kartenStand{} // a floor einrichtungErgaenzen added: Homes has no map for it
+			ks = &kartenStand{} // a floor einrichtungErgaenzen added: no map read for it
 			karten[eg.g.ID] = ks
 		}
 		fmt.Fprintf(h, "%s karte %s %v\n", eg.g.ID, ks.stand, ks.err)
@@ -103,8 +101,7 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 		geraeteStellen(eg.em, eg.g.ID, eigen)
 		eg.em["karte_grund"] = ks.grund()
 		eg.em["roberts_karte"] = ks.ebene(eg.g.ID) // for everyone since 2026-12-21; an admin's only to lay it
-		p.ablage.wlanAuf(eg.em, p.ablage.kartenDerEtage(eg.em))
-		wlanSetzen(eg.em, ks)
+		wlanSetzen(eg.em, p.ablage.wlanVon(p.ablage.auf(eg.haID())), ks)
 	}
 	p.stellenAlle(fmt.Sprintf("%x", h.Sum(nil)), alle, karten, eigen)
 	for k, v := range extra {
@@ -161,6 +158,12 @@ type etagenPaar struct {
 	g  planGeschoss
 }
 
+// haID is HA's floor id, as Homes names the floor (Robert's maps are put on those)
+func (eg etagenPaar) haID() string {
+	id, _ := eg.em["id"].(string)
+	return id
+}
+
 // paare: Homes' floors, each with the plan's floor of its id or name
 func paare(geschosse []planGeschoss, a map[string]any) []etagenPaar {
 	etagen, _ := a["etagen"].([]any)
@@ -214,53 +217,23 @@ func (ks *kartenStand) grund() string {
 		return grundFehlt
 	case ks.err == nil:
 		return grundAusrichten
-	case ks.err == errKeinGrundriss:
-		return grundPlan
 	}
 	return grundLesen
 }
 
-// karteVon is floor g's map: laid by its roboterkarte where it has one, else through Homes' alignment of the plan
-// photo; read once per its time; none where Homes has none
-func (p *platzer) karteVon(em map[string]any, g planGeschoss) *kartenStand {
-	if p.karteHole == nil {
+// karteVon is floor eg's map, laid by its roboterkarte; none where it has none or the Rundgang keeps no maps
+func (p *platzer) karteVon(eg etagenPaar) *kartenStand {
+	if p.ablage == nil || eg.g.Roboter == nil {
 		return &kartenStand{}
 	}
-	if g.Roboter != nil {
-		return p.karteNachPlan(em, g)
-	}
-	var hk homesKarte
-	if b, _ := json.Marshal(em["karte"]); em["karte"] == nil || json.Unmarshal(b, &hk) != nil {
-		return &kartenStand{}
-	}
-	breite := 0.0
-	if gp, _ := em["grundriss_px"].([]any); len(gp) == 2 {
-		breite, _ = gp[0].(float64)
-	}
-	return p.gelesen(g.ID, "ausrichtung "+hk.Stand, func() (*karte, error) {
-		if g.Grundriss == nil {
-			return nil, errKeinGrundriss
-		}
-		bild, typ, err := p.karteHole(g.ID, "", "")
-		if err != nil {
-			return nil, fmt.Errorf("Homes gab die Karte nicht: %w", err)
-		}
-		k, err := karteLesen(bild, typ, hk, g.Grundriss, breite)
-		if k != nil {
-			k.stand = hk.Stand
-			if hk.Karte != "" { // Homes' own alignment names its map: the Wi-Fi of that map lies on it
-				k.namen = []string{hk.Karte, hex.EncodeToString([]byte(hk.Karte))}
-			}
-		}
-		return k, err
-	})
+	return p.karteNachPlan(eg.haID(), eg.g)
 }
 
-// karteNachPlan: the floor's map as its roboterkarte names it, when Homes serves that one (another id of the same
-// robot on the floor: drawn anew)
-func (p *platzer) karteNachPlan(em map[string]any, g planGeschoss) *kartenStand {
-	rk, hbs := g.Roboter, p.ablage.kartenDerEtage(em)
-	var hb *homesBild
+// karteNachPlan: the floor's map as its roboterkarte names it, when the Rundgang keeps that one on the floor (another
+// id of the same robot on the floor: drawn anew)
+func (p *platzer) karteNachPlan(haID string, g planGeschoss) *kartenStand {
+	rk, hbs := g.Roboter, p.ablage.auf(haID)
+	var hb *etagenKarte
 	andere := false
 	for i := range hbs {
 		if rk.ist(hbs[i]) {
@@ -276,9 +249,9 @@ func (p *platzer) karteNachPlan(em map[string]any, g planGeschoss) *kartenStand 
 	}
 	fit, _ := json.Marshal(rk)
 	return p.gelesen(g.ID, "passpunkte "+hb.Karte+" "+hb.Stand+" "+string(fit), func() (*karte, error) {
-		bild, typ, err := p.karteHole(g.ID, hb.Sauger, hb.Karte)
+		bild, typ, err := p.ablage.bild(hb.Sauger, hb.Karte)
 		if err != nil {
-			return nil, fmt.Errorf("Homes gab die Karte nicht: %w", err)
+			return nil, fmt.Errorf("%w: %w", errBildFehlt, err)
 		}
 		k, err := karteNachPasspunkten(bild, typ, rk)
 		if k != nil {
@@ -291,8 +264,11 @@ func (p *platzer) karteNachPlan(em map[string]any, g planGeschoss) *kartenStand 
 	})
 }
 
+// errBildFehlt: the kept picture did not read from its file (asked for again next time)
+var errBildFehlt = errors.New("das Bild der Karte fehlt")
+
 // gelesen: floor id's map read by lesen, once per schluessel (the picture's time and how it is laid); a picture
-// Homes did not give is asked for again next time
+// that did not read from its file is read again next time
 func (p *platzer) gelesen(id, schluessel string, lesen func() (*karte, error)) *kartenStand {
 	p.mu.Lock()
 	ks, da := p.karten[id]
@@ -302,7 +278,7 @@ func (p *platzer) gelesen(id, schluessel string, lesen func() (*karte, error)) *
 	}
 	ks = kartenStand{stand: schluessel}
 	ks.k, ks.err = lesen()
-	if ks.err != nil && strings.HasPrefix(ks.err.Error(), "Homes gab") {
+	if errors.Is(ks.err, errBildFehlt) {
 		return &ks
 	}
 	p.mu.Lock()

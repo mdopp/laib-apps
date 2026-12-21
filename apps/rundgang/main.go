@@ -29,7 +29,7 @@ import (
 
 const proxyHeader = "X-Rundgang-Proxy" // the header laib renders for the route's proxySecret
 
-//go:embed web/index.html web/rundgang.js web/dinge.js web/draufsicht.js web/formen.js web/export.js web/treppen.js web/dach.js web/plan.js web/raeume.js web/ebenen.js web/three.min.js web/gestaltung.css
+//go:embed web/index.html web/rundgang.js web/dinge.js web/draufsicht.js web/formen.js web/export.js web/treppen.js web/dach.js web/plan.js web/geraete.js web/raeume.js web/ebenen.js web/three.min.js web/gestaltung.css
 var web embed.FS
 
 // errKeinHaus: the plan is not there yet (the page says so in German)
@@ -139,7 +139,7 @@ func handler(secret, hausPfad string, hs homes) http.Handler {
 		}
 		eigen.platzSetzen(w, r)
 	}))
-	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "draufsicht.js": "text/javascript", "formen.js": "text/javascript", "export.js": "text/javascript", "treppen.js": "text/javascript", "dach.js": "text/javascript", "plan.js": "text/javascript", "raeume.js": "text/javascript", "ebenen.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
+	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "draufsicht.js": "text/javascript", "formen.js": "text/javascript", "export.js": "text/javascript", "treppen.js": "text/javascript", "dach.js": "text/javascript", "plan.js": "text/javascript", "geraete.js": "text/javascript", "raeume.js": "text/javascript", "ebenen.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
 		mux.HandleFunc("GET /"+name, nur(func(w http.ResponseWriter, r *http.Request) { datei(w, name, typ) }))
 	}
 	return mux
@@ -187,19 +187,17 @@ func main() {
 	if ueber == "" && pfad != "" {
 		ueber = filepath.Join(filepath.Dir(pfad), "roboterkarte.json")
 	}
-	hs.platz = &platzer{haus: pfad, ueber: ueber, eigen: &eigene{pfad: platzPfad}, karteHole: hs.karte}
-	if pfad != "" { // the house's pictures beside the plan, the recognition's results, Robert's maps; Homes' coming over once
+	hs.platz = &platzer{haus: pfad, ueber: ueber, eigen: &eigene{pfad: platzPfad}}
+	if pfad != "" { // the house's pictures beside the plan, the recognition's results, Robert's maps
 		hs.bild = &bilder{dir: bilderOrdner(pfad)}
 		hs.erk = &erkennung{p: erkennen.Open(filepath.Dir(pfad), ki.Neu(os.Getenv("MODEL_URL"), os.Getenv("MODEL_LEASE"), os.Getenv("MODEL_KEY"))),
-			hs: hs, takt: time.Minute, frisch: 10 * time.Second}
+			hs: hs, frisch: 10 * time.Second}
 		if hs.erk.p.KI == nil {
 			log.Printf("rundgang: no model proxy (MODEL_URL, MODEL_KEY): furniture is not recognised, what is kept is shown")
 		}
 		ab := &kartenAblage{b: hs.bild, hs: hs, p: hs.platz, haus: hs.erk.hausVonHomes, takt: time.Minute}
-		hs.platz.ablage, hs.platz.karteHole = ab, ab.karteHole(hs.karte)
+		hs.platz.ablage = ab
 		go ab.schleife()
-		go neueUebernahme(hs, hs.bild, time.Minute, ab).schleife()
-		go hs.erk.schleife()
 	}
 	log.Fatal(http.ListenAndServe(addr, handler(os.Getenv("PROXY_SECRET"), pfad, hs)))
 }

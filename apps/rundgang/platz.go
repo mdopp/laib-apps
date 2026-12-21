@@ -22,11 +22,10 @@ import (
 type pt = [2]float64
 
 type planGeschoss struct {
-	ID        string           `json:"id"`
-	Grundriss *grundrissPunkte `json:"grundriss"`
-	Roboter   *roboterkarte    `json:"roboterkarte"` // Robert's map laid on the floor (roboterkarte.go)
-	Hoehe     float64          `json:"hoehe_m"`
-	Waende    []struct {
+	ID      string        `json:"id"`
+	Roboter *roboterkarte `json:"roboterkarte"` // Robert's map laid on the floor (roboterkarte.go)
+	Hoehe   float64       `json:"hoehe_m"`
+	Waende  []struct {
 		ID    string  `json:"id"`
 		A     pt      `json:"a"`
 		B     pt      `json:"b"`

@@ -183,8 +183,8 @@ func TestZuordnungDemo(t *testing.T) {
 	}
 }
 
-// Ablauf A-38: ohne Karte (keine Ausrichtung) genau die Plätze von vorher; Homes' Antwort ohne `karte` sagt
-// „ausrichten“, eine Karte ohne grundriss im Plan „plan“, eine kaputte „lesen“
+// Ablauf A-38: ohne Karte genau die Plätze von vorher; ein Geschoss ohne gelegte Karte (keine roboterkarte, keine
+// behaltenen Karten) sagt „ausrichten“, was immer Homes noch an Ausrichtung schickt, eine kaputte Karte „lesen“
 func TestOhneKarteWieVorher(t *testing.T) {
 	g := demoGeschoss(t, "erdgeschoss")
 	gezeichnet, _ := auslesen("wohnzimmer", slices.Clone(demoWohnzimmer)) // what is drawn, as the service does it
@@ -196,33 +196,31 @@ func TestOhneKarteWieVorher(t *testing.T) {
 	if !bytes.Equal(a, b) {
 		t.Errorf("without a map the places changed:\n%s\n%s", a, b)
 	}
-	antwort := func(karte string) []byte {
-		return []byte(`{"etagen":[{"id":"erdgeschoss","grundriss_px":[800,800]` + karte + `,"geraete":[],"raeume":[{"id":"wohnzimmer","name":"Wohnzimmer","moebel":[{"name":"Ecksofa","art":"sofa","breite_m":2.4,"tiefe_m":1.8,"hoehe_m":0.85}]}]}]}`)
-	}
-	hk, _ := json.Marshal(demoAusrichtung)
-	svg := demoKarteMalen(t, false)
-	ohnePlan := filepath.Join(t.TempDir(), "haus.json")
-	roh, _ := os.ReadFile("demo/haus.json")
-	os.WriteFile(ohnePlan, bytes.Replace(roh, []byte(`"grundriss": {"px": [[100, 700], [700, 100]], "m": [[0, 0], [6, 6]]}, `), nil, 1), 0o644)
+	// Homes' old fields (an alignment of its plan photo) are there and never read
+	antwort := []byte(`{"etagen":[{"id":"erdgeschoss","grundriss_px":[800,800],"karte":{"typ":"image/svg+xml","s":1,"w":1.57,"x":0.94,"seite":0.94},"geraete":[],` +
+		`"raeume":[{"id":"wohnzimmer","name":"Wohnzimmer","moebel":[{"name":"Ecksofa","art":"sofa","breite_m":2.4,"tiefe_m":1.8,"hoehe_m":0.85}]}]}]}`)
+	kaputt := t.TempDir()
+	demoAblage(t, kaputt, "EG")
+	os.WriteFile(filepath.Join(kaputt, "karten", "vacuum.robert", "4547.svg"), []byte("<svg/>"), 0o644)
 	for _, c := range []struct {
-		name, haus, karte string
-		bild              []byte
-		grund             string
-		ausKarte          bool
+		name, haus string
+		ablage     *kartenAblage
+		grund      string
+		ausKarte   bool
 	}{
-		{"keine Ausrichtung", "demo/haus.json", "", svg, "ausrichten", false},
-		{"kein grundriss", ohnePlan, `,"karte":` + string(hk), svg, "plan", false},
-		{"kaputt", "demo/haus.json", `,"karte":` + string(hk), []byte("<svg/>"), "lesen", false},
-		{"Karte", "demo/haus.json", `,"karte":` + string(hk), svg, "", true},
+		{"keine roboterkarte", hausMitRoboterkarte(t, nil), demoAblage(t, t.TempDir(), "EG"), "ausrichten", false},
+		{"keine Karten", "demo/haus.json", nil, "ausrichten", false},
+		{"kaputt", "demo/haus.json", &kartenAblage{b: &bilder{dir: kaputt}}, "lesen", false},
+		{"Karte", "demo/haus.json", demoAblage(t, t.TempDir(), "EG"), "", true},
 	} {
-		p := &platzer{haus: c.haus, karteHole: func(string, string, string) ([]byte, string, error) { return c.bild, "image/svg+xml", nil }}
+		p := &platzer{haus: c.haus, ablage: c.ablage}
 		var out struct {
 			Etagen []struct {
 				KarteGrund string `json:"karte_grund"`
 				Raeume     []struct{ Moebel []moebel }
 			}
 		}
-		protokoll(t, func() { json.Unmarshal(p.setzen(antwort(c.karte), nil), &out) }) // the plan furnishes the cellar and the Bad: two floors added
+		protokoll(t, func() { json.Unmarshal(p.setzen(antwort, nil), &out) }) // the plan furnishes the cellar and the Bad: two floors added
 		if len(out.Etagen) != 3 || out.Etagen[0].KarteGrund != c.grund || out.Etagen[0].Raeume[0].Moebel[0].AusKarte != c.ausKarte {
 			t.Errorf("%s: %+v", c.name, out)
 		}

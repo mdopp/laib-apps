@@ -1,19 +1,23 @@
 // A made-up Homes for the browser tests: /intern/rundgang as the Rundgang's server asks it (homes
-// internal/pages/rundgang.go), for the demo house: devices, live, the furniture of the probe, one photo.
+// internal/pages/rundgang.go), for the demo house: devices, live, the furniture of the probe.
 // POST /fake/weg {"weg": true} makes it answer nothing but 503 (Homes away); /fake/stand resets it. It relays the
-// robots (sauger.json, the active map's picture); its old house model's door (hausmodell-alt) has nothing (410).
-// The Erdgeschoss' plan lies on a made-up Robert's map (karte-erdgeschoss.svg, written by the Go test
-// TestDemoKarteDatei): an L sofa, a cupboard, a coffee table, a block nobody named, a table's legs.
+// robots (sauger.json, the active map's picture, its Wi-Fi), which the Rundgang keeps (kartenablage.go): the
+// Erdgeschoss' plan lies on that made-up Robert's map (karte-erdgeschoss.svg, written by the Go test
+// TestDemoKarteDatei; demo/haus.json's tie points): an L sofa, a cupboard, a coffee table, a block nobody named, a
+// table's legs. Its answer still carries what an older Homes sent (a plan alignment, its own maps and Wi-Fi of a
+// floor, a device's plan_px and geschaetzt, a room's photo ids and furniture): the Rundgang reads none of it (its things
+// are its own erkennen.json, e2e/erkennen.json), and asks for no photo or map of Homes' (such a door here is 404).
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const KARTE = fs.readFileSync(path.join(__dirname, 'karte-erdgeschoss.svg'));
-// Homes' alignment of the Erdgeschoss' plan (800 × 800 px) on that map (160 × 150 px, turned a quarter)
-const AUSRICHTUNG = { typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z', s: 1.0, w: Math.PI / 2, x: 150 / 160, y: 0, seite: 150 / 160, karte: 'EG' };
-// Robert's Wi-Fi measured on that map (bumper-wlan, through Homes): rectangles in its viewBox, good on the left, weak on the right
+// what an older Homes sent of the Erdgeschoss: its alignment of its plan photo, its maps, never read
+const ALT = { grundriss_px: [800, 800], karte: { typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z', s: 1.0, w: 0, x: 0, y: 0, seite: 1, karte: 'EG' },
+  roboterkarten: [{ sauger: 'vacuum.robert', karte: '4547', name: 'EG', typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z', bild_px: [160, 150] }],
+  wlan: { karte: 'EG', gemessen: '2026-01-01T00:00:00Z', stufen: { schwach: [[0, 0, 160, 150]] } } };
+// Robert's Wi-Fi measured on that map (bumper-wlan, relayed by Homes in sauger.json): rectangles in its viewBox, good on
+// the left, weak on the right
 const WLAN = { karte: 'EG', gemessen: '2026-12-19T11:23:02Z', stufen: { gut: [[0, 0, 80, 150]], mittel: [[80, 0, 50, 150]], schwach: [[130, 0, 30, 150]] } };
-// the same map as one of the floor's maps Homes keeps (for the top view's „Vorschlag suchen“)
-const ROBOTERKARTE = { sauger: 'vacuum.robert', karte: '4547', name: 'EG', typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z', bild_px: [160, 150] };
 
 // the robots as Homes relays them from HA (sauger.json): Robert on that map, its Wi-Fi; a second robot upstairs whose
 // one map no name or area puts on a floor (for „Einrichten › Ebenen“); each serves the same picture as its active map
@@ -23,7 +27,6 @@ const SAUGER = { sauger: [
 ] };
 
 const port = Number(process.env.PORT || 18642), token = process.env.TOKEN || 'e2e-homes';
-const JPEG = Buffer.from('/9j/2wCEAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk8BDg4OExETJhUVJk81LTVPT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT//AABEIABgAIAMBIgACEQEDEQH/xAGiAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgsQAAIBAwMCBAMFBQQEAAABfQECAwAEEQUSITFBBhNRYQcicRQygZGhCCNCscEVUtHwJDNicoIJChYXGBkaJSYnKCkqNDU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6g4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2drh4uPk5ebn6Onq8fLz9PX29/j5+gEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoLEQACAQIEBAMEBwUEBAABAncAAQIDEQQFITEGEkFRB2FxEyIygQgUQpGhscEJIzNS8BVictEKFiQ04SXxFxgZGiYnKCkqNTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqCg4SFhoeIiYqSk5SVlpeYmZqio6Slpqeoqaqys7S1tre4ubrCw8TFxsfIycrS09TV1tfY2dri4+Tl5ufo6ery8/T19vf4+fr/2gAMAwEAAhEDEQA/ALipUipUipUqpWjmY05kSpUqpUipUipWbmd1OZGqVIqULUi1m2ePTbFVKkVKFqRazbO6m2f/2Q==', 'base64');
 
 function anfang() {
   return {
@@ -61,6 +64,7 @@ function anfang() {
   };
 }
 let geraete = anfang(), weg = false;
+// a device as Homes sends it; geschaetzt as an older Homes said it (without its plan_px), never read
 const zustand = (d) => ({ ...d, zustand: d.zustand ? d.zustand : d.art === 'rollo' ? (d.an ? 'offen' : 'zu') : d.art === 'lautsprecher' ? (d.an ? 'spielt' : 'Pause') : d.an ? 'an' : 'aus', geschaetzt: !d.plan_px });
 
 function haus() {
@@ -68,8 +72,8 @@ function haus() {
   const raum = (id, name, fotos, moebel) => ({ id, name, fotos, moebel });
   return { stand: new Date().toISOString(), etagen: [
     { id: 'keller', name: 'Keller', geraete: alle.filter((d) => d.raum === 'kellerflur'), raeume: [raum('kellerflur', 'Kellerflur', [], [])] },
-    { id: 'erdgeschoss', name: 'Erdgeschoss', grundriss_px: [800, 800], karte: AUSRICHTUNG, roboterkarten: [ROBOTERKARTE], wlan: WLAN, geraete: alle.filter((d) => ['wohnzimmer', 'kueche'].includes(d.raum)), raeume: [
-      raum('wohnzimmer', 'Wohnzimmer', ['20261219-120000-abcdef'], [
+    { id: 'erdgeschoss', name: 'Erdgeschoss', ...ALT, geraete: alle.filter((d) => ['wohnzimmer', 'kueche'].includes(d.raum)), raeume: [
+      raum('wohnzimmer', 'Wohnzimmer', ['20261218-213951-91af10'], [ // a photo only Homes had: not the Rundgang's
         { name: 'Ecksofa', art: 'sofa', breite_m: 2.4, tiefe_m: 1.8, hoehe_m: 0.85, wo: 'hinten an der Wand' },
         { name: 'Couchtisch', art: 'tisch', breite_m: 1.0, tiefe_m: 0.6, hoehe_m: 0.45, wo: 'vor dem Sofa' },
         { name: 'Heizkörper', art: 'ding', breite_m: 1.2, tiefe_m: 0.1, hoehe_m: 0.5, wo: 'unter dem Fenster' },
@@ -107,16 +111,12 @@ http.createServer((req, res) => {
     const p = req.url.split('?')[0];
     if (p === '/fake/weg') { weg = JSON.parse(body || '{}').weg; return antwort(res, 200, { weg }); }
     if (p === '/fake/stand') { geraete = anfang(); weg = false; return antwort(res, 200, {}); }
-    if (p === '/intern/rundgang/bilder-alt.json') return antwort(res, 410, { satz: 'Homes hat keine Grundrisse und Fotos mehr.' }); // nothing to bring over (uebernahme.go)
-    if (p === '/intern/rundgang/hausmodell-alt.json') return antwort(res, 410, { satz: 'Homes hat keine Karten und Plätze mehr.' }); // hausmodell.go
     if (weg) return antwort(res, 503, { satz: 'weg' });
     if (req.headers.authorization !== 'Bearer ' + token) return antwort(res, 401, { satz: 'Nur der Rundgang fragt hier, mit seinem Schlüssel.' });
     if (req.method === 'GET' && p === '/intern/rundgang.json') return antwort(res, 200, haus());
     if (req.method === 'GET' && p === '/intern/rundgang/sauger.json') return antwort(res, 200, SAUGER);
     const bild = p.match(/^\/intern\/rundgang\/sauger\/([a-z_.]+)\/bild$/), s = bild && SAUGER.sauger.find((x) => x.id === bild[1]);
     if (req.method === 'GET' && s) { res.writeHead(200, { 'Content-Type': 'image/svg+xml', 'X-Karte': encodeURIComponent(s.karte) }); return res.end(KARTE); }
-    if (req.method === 'GET' && p === '/intern/rundgang/karte/erdgeschoss') return antwort(res, 200, KARTE, 'image/svg+xml');
-    if (req.method === 'GET' && p.startsWith('/intern/rundgang/foto/wohnzimmer/20261219-120000-abcdef.jpg')) return antwort(res, 200, JPEG, 'image/jpeg');
     if (req.method === 'POST' && p === '/intern/rundgang/schalten') {
       const q = JSON.parse(body || '{}'), d = geraete[q.geraet];
       if (!q.person) return antwort(res, 403, { satz: 'Der Rundgang hat nicht gesagt, wer schaltet.' });
@@ -126,6 +126,7 @@ http.createServer((req, res) => {
       console.log(JSON.stringify({ geschaltet: d.id, an: d.an, person: q.person }));
       return setTimeout(() => antwort(res, 200, { satz: `${d.name}: ${zustand(d).zustand}`, geraet: zustand(d) }), 300);
     }
+    if (p !== '/favicon.ico') console.log(JSON.stringify({ unbekannt: req.method + ' ' + p })); // a door the Rundgang should not ask
     antwort(res, 404, { satz: 'gibt es nicht' });
   });
 }).listen(port, '127.0.0.1');
