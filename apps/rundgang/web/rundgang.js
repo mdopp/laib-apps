@@ -11,6 +11,7 @@ import * as THREE from './three.min.js';
 import { dingeStarten } from './dinge.js';
 import { draufsichtStarten } from './draufsicht.js';
 import { exportStarten } from './export.js';
+import { dachLesen, dachBauen, wandAnDach } from './dach.js';
 import { treppenLesen, gelaenderBauen, gelaenderIm, stehen, richtung, treppenZeichnen, treppenBeschreiben } from './treppen.js';
 
 const AUGE = 1.65; // eye height above the floor one stands on
@@ -177,7 +178,7 @@ function lesen(plan) {
         flaeche: flaeche(r.umriss),
       };
     });
-    const e = { id: g.id, name: etagenName(g), boden, oben, raeume, waende: [], treppen: [], roh: g };
+    const e = { id: g.id, name: etagenName(g), boden, oben, raeume, waende: [], treppen: [], roh: g, dach: dachLesen(g) };
     e.min = Math.min(boden, ...raeume.map((r) => r.boden));
     e.max = Math.max(oben, ...raeume.filter((r) => !r.offen && r.begehbar).map((r) => r.decke));
     return e;
@@ -498,6 +499,8 @@ function bauen(haus, f) {
     leer: new THREE.MeshLambertMaterial({ color: f.leer, side: THREE.DoubleSide }),
     boden: [0, 1, 2].map((i) => new THREE.MeshLambertMaterial({ color: f.boden(i), side: THREE.DoubleSide })),
     grund: new THREE.MeshLambertMaterial({ color: f.boden(0) }), // the ground: seen from above only
+    dach: new THREE.MeshLambertMaterial({ color: f.token.ink.clone().lerp(f.token.warn, 0.35) }), // the roof's tiles
+    dachfenster: new THREE.MeshBasicMaterial({ color: f.himmelMitte }), // a window in the slope: the sky in it, from inside and out
   };
   const kante = new THREE.LineBasicMaterial({ color: f.kante, transparent: true, opacity: 0.7 });
   // a wall's faces in the colour of the room each looks into (+z of the box looks to the side -n), a wall's own
@@ -556,6 +559,7 @@ function bauen(haus, f) {
   };
   const g = haus.grenzen, schilder = [];
   let handlaeufe = 0, schatten = 0, tuerfluegel = 0;
+  const dachZahl = { flaechen: 0, gaube: 0, fenster: 0, waende: 0 };
   const treppenZahl = { stufen: 0, setzstufen: 0, wangen: 0, handlaeufe: 0, pfosten: 0, podeste: 0, gelaender: 0, deckel: 0 };
   // the stairs' holes: a floor has none where a stair comes up into it, a ceiling none where one goes up from under it
   const loecherBoden = (e) => haus.treppen.filter((S) => S.U === e).map((S) => S.umriss);
@@ -617,7 +621,7 @@ function bauen(haus, f) {
     // the stairs that go up from here: drawn whole, not cut by the floors' heights; the stairwell's own floor here
     for (const S of haus.treppen.filter((T) => T.L === e)) {
       const z = treppenZeichnen({ THREE, S, gruppe, stoff: treppenStoffe(S) });
-      for (const k of Object.keys(z)) treppenZahl[k] += z[k];
+      for (const k of Object.keys(z)) treppenZahl[k] = (treppenZahl[k] || 0) + z[k];
       const vorRaum = e.raeume.find((r) => r.begehbar && r.farben && r.farben.boden && S.laeufe[0] && innen(S.laeufe[0].linie[0], r.umriss))
         || e.raeume.filter((r) => r.begehbar && r.farben && r.farben.boden).sort((a, b) => Math.hypot(...sub2(mitte(a.umriss), mitte(S.umriss))) - Math.hypot(...sub2(mitte(b.umriss), mitte(S.umriss))))[0];
       const bodenStoff = vorRaum ? stoff(vorRaum.farben.boden, vorRaum.farben.boden_art, 1, 1, true) : m.boden[0];
@@ -640,10 +644,19 @@ function bauen(haus, f) {
         const lang = st.s1 - st.s0, hoch = st.oben - st.unten;
         if (lang < 0.005 || hoch < 0.005) continue;
         const dick = st.glas ? 0.02 : w.d, s = (st.s0 + st.s1) / 2;
-        const box = new THREE.Mesh(new THREE.BoxGeometry(lang, hoch, dick), st.glas ? m.glas : wandStoffe(e, w, s, lang, hoch));
+        // under a roof a wall is split along its length, so its top can follow the slopes (dach.js)
+        const teile = e.dach ? Math.max(1, Math.ceil(lang / 0.2)) : 1;
+        const box = new THREE.Mesh(new THREE.BoxGeometry(lang, hoch, dick, teile), st.glas ? m.glas : wandStoffe(e, w, s, lang, hoch));
         const v = st.versatz || 0;
         box.position.set(w.a[0] + w.u[0] * s + w.n[0] * v, (st.unten + st.oben) / 2, -(w.a[1] + w.u[1] * s + w.n[1] * v));
         box.rotation.y = Math.atan2(w.u[1], w.u[0]);
+        if (e.dach) {
+          // a gable wall goes up to the roof, but only its top piece: a sill under a door stays a sill
+          const giebel = Math.abs(w.u[1]) > 0.9 && e.dach.flaechen.some((f) => [f.x0, f.x1].some((x) => Math.abs(w.a[0] - x) < 0.45)) &&
+            !w.stuecke.some((o) => o !== st && o.unten >= st.oben - 0.001 && o.s0 < st.s1 && o.s1 > st.s0);
+          if (!wandAnDach(THREE, box, e.dach, { giebel, unten: st.unten })) continue;
+          dachZahl.waende++;
+        }
         box.userData.gltf = { teil: 'wand', wand: w.id, glas: !!st.glas };
         zu.add(st.glas && !st.rahmen ? box : mitKante(box));
         if (!st.glas) akzente(zu, e, w, st);
@@ -651,9 +664,16 @@ function bauen(haus, f) {
       }
       for (const o of w.oeffnungen) if (o.fluegel) fluegel(zu, o);
     }
+    // the roof outside, over the floor that has one
+    if (e.dach) {
+      const fenster = (e.roh.fenster || []).filter((o) => o.pos).map((o) => ({ x: o.pos[0], y: o.pos[1], breite: o.breite_m ?? 0.8,
+        hoehe: o.hoehe_m ?? 1.2, mitte: e.boden + (o.bruestung_m ?? 0.9) + (o.hoehe_m ?? 1.2) / 2 }));
+      const z = dachBauen(THREE, { dach: e.dach, gruppe: ganz, oben: e.oben, raeume: e.raeume, treppen: haus.treppen.filter((S) => S.U === e).map((S) => S.umriss), fenster, stoff: m.dach, glas: m.dachfenster, schneideAlle });
+      for (const k of Object.keys(z)) dachZahl[k] += z[k];
+    }
   }
   for (const e of haus.etagen) beschneiden(THREE, e);
-  return { schilder, handlaeufe, schatten, tuerfluegel, treppen: treppenZahl };
+  return { schilder, handlaeufe, schatten, tuerfluegel, treppen: treppenZahl, dach: dachZahl };
 }
 
 const sub2 = (a, b) => [a[0] - b[0], a[1] - b[1]];
@@ -671,6 +691,12 @@ function treppenStoffe(S) {
     treppenStoffCache = {
       tritt: new THREE.MeshLambertMaterial({ color: holz }), holz: new THREE.MeshLambertMaterial({ color: holz.clone().offsetHSL(0, 0, -0.08) }),
       setz: new THREE.MeshLambertMaterial({ color: f.wand, side: THREE.DoubleSide }), wange: new THREE.MeshLambertMaterial({ color: f.wand.clone().offsetHSL(0, 0, -0.04), side: THREE.DoubleSide }),
+      // the fittings a plan may name (treppen.js ausstattung): dark wooden treads, black steel stringers, an oak cap and
+      // rail, a step light (its own copy each, lit by its device in dinge.js)
+      trittDunkel: new THREE.MeshLambertMaterial({ color: T.warn.clone().offsetHSL(0.02, -0.45, -0.12) }),
+      schwarz: new THREE.MeshLambertMaterial({ color: T.ink.clone(), side: THREE.DoubleSide }),
+      eiche: new THREE.MeshLambertMaterial({ color: holz.clone().offsetHSL(0, 0.05, 0.05) }),
+      licht: new THREE.MeshLambertMaterial({ color: T.panel.clone() }),
     };
   }
   if (!S.farbe) return treppenStoffCache;
@@ -682,15 +708,27 @@ function treppenStoffe(S) {
 // floor's (the lowest from below everything, the highest to above everything). A floor's floors end just under the
 // next one's, its walls and ceilings just over it. A half floor's own floor (a room off a landing, below its floor's band) and the
 // stairs are not cut. Each floor its own copies of its materials, for its planes.
+//
+// Ceilings are opaque (owner 2026-12-21: „Durch die Decken scheinen die Wände von oben durch.“): a floor's walls, stairs
+// and things start just over the floor below's ceiling (untenWand) and end just under the next floor's floor
+// (obenWand), so neither reaches into the other's ceiling or floor, where its few millimetres showed through as
+// lines; only the ceilings reach a little over the band, to close it.
 function beschneiden(THREE, e) {
-  const unten = new THREE.Plane(new THREE.Vector3(0, 1, 0), 1e6), oben = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
-  const obenBoden = new THREE.Plane(new THREE.Vector3(0, -1, 0), 1e6);
-  e.schnitt = { unten, oben, obenBoden };
+  const ebene = (y) => new THREE.Plane(new THREE.Vector3(0, y, 0), 1e6);
+  const unten = ebene(1), oben = ebene(-1), obenBoden = ebene(-1), untenWand = ebene(1), obenWand = ebene(-1);
+  e.schnitt = { unten, oben, obenBoden, untenWand, obenWand };
   const kopien = new Map();
   const weg = (o) => { for (let p = o; p && p !== e.gruppe; p = p.parent) if (p.userData.unbeschnitten) return true; return false; };
   e.gruppe.traverse((o) => {
     if (!o.material || Array.isArray(o.material) && !o.material.length || weg(o)) return;
     const teil = o.userData.gltf ? o.userData.gltf.teil : o.parent && o.parent.userData.gltf ? o.parent.userData.gltf.teil : null;
+    // a floor's edge lines 3 mm over it, a ceiling's 3 mm under it: lines are seen from both sides, and at the height
+    // where a ceiling meets the floor above they shone through it as thin lines (measured: durchscheinen, the real
+    // house, 2026-12-21)
+    if (o.isLineSegments && (teil === 'boden' || teil === 'decke') && !o.userData.gehoben) {
+      o.position.y += teil === 'boden' ? 0.003 : -0.003;
+      o.userData.gehoben = true;
+    }
     const stoffe = Array.isArray(o.material) ? o.material : [o.material];
     const neu = stoffe.map((mat) => {
       const key = `${mat.uuid}|${teil}`;
@@ -698,7 +736,7 @@ function beschneiden(THREE, e) {
         const k = mat.clone();
         if (o.isMesh && teil === 'boden') k.side = THREE.FrontSide; // a floor is seen from above
         if (o.isMesh && teil === 'decke') k.side = THREE.BackSide; // a ceiling from below
-        k.clippingPlanes = teil === 'boden' ? [unten, obenBoden] : [unten, oben];
+        k.clippingPlanes = teil === 'boden' ? [unten, obenBoden] : teil === 'decke' ? [unten, oben] : [untenWand, obenWand];
         kopien.set(key, k);
       }
       return kopien.get(key);
@@ -731,11 +769,60 @@ function tuerenPruefen(haus) {
             for (const t of strahl.intersectObjects(alles.map((x) => x.o), false)) {
               if (!sichtbar(t.object, t.point)) continue;
               const x = alles.find((q) => q.o === t.object), g = t.object.userData.gltf;
-              im.set(`${x.e.id}/${g.teil}/${g.wand || g.ziel || g.raum}`, true);
+              im.set(`${x.e.id}/${g.teil}/${g.wand || g.ziel || g.raum}`, [+t.point.x.toFixed(2), +(-t.point.z).toFixed(2), +t.point.y.toFixed(2)]);
             }
           }
         }
-        aus.push({ etage: e.id, wand: w.id, s: +((o.s0 + o.s1) / 2).toFixed(2), unten: +o.unten.toFixed(2), oben: +o.oben.toFixed(2), frei: !im.size, im_weg: [...im.keys()] });
+        aus.push({ etage: e.id, wand: w.id, s: +((o.s0 + o.s1) / 2).toFixed(2), unten: +o.unten.toFixed(2), oben: +o.oben.toFixed(2), frei: !im.size, im_weg: [...im.keys()], ...(im.size ? { bei: [...im.values()][0] } : {}) });
+      }
+    }
+  }
+  return aus;
+}
+
+// the ceilings, looked at from below (owner 2026-12-21: „Durch die Decken scheinen die Wände von oben durch.“): from
+// eye height on a grid in every closed room of every floor, a ray straight up and eight at 50° up, against everything
+// drawn (as cut to its band, glass and light seen through); what a ray meets first above the room must be its own
+// floor's (its ceiling, a wall, a thing) or a stair, never another floor's wall, floor or thing, except where a stair
+// goes up through the ceiling
+function deckenPruefen(haus) {
+  const strahl = new THREE.Raycaster(), alles = [];
+  for (const e of haus.etagen) {
+    e.gruppe.updateMatrixWorld(true);
+    e.gruppe.traverse((o) => { if (o.isMesh && o.visible !== false) alles.push(o); });
+  }
+  const etageVon = (o) => { for (let p = o; p; p = p.parent) { const e = haus.etagen.find((x) => x.gruppe === p); if (e) return e; } return null; };
+  const teilVon = (o) => { for (let p = o; p; p = p.parent) if (p.userData.gltf) return p.userData.gltf; return {}; };
+  const durch = (o, p) => { // glass, a light's cone or glow, a shadow: seen through; a part cut away here: not there
+    const ms = Array.isArray(o.material) ? o.material : [o.material];
+    return ms.every((m) => (m.transparent && m.opacity < 0.6) || (m.clippingPlanes || []).some((c) => c.distanceToPoint(p) < -0.0005));
+  };
+  const aus = { strahlen: 0, falsch: 0, raeume: 0, beispiele: [] };
+  for (const e of haus.etagen) {
+    const loecher = haus.treppen.filter((S) => S.L === e || S.U === e).map((S) => S.umriss);
+    for (const r of e.raeume.filter((x) => x.begehbar && !x.offen)) {
+      aus.raeume++;
+      // a room written in two floors (a garage at half height, in the cellar's and the ground floor's plan) is one room
+      const eigen = haus.etagen.filter((e2) => e2 === e || e2.raeume.some((r2) => Math.abs(r2.boden - r.boden) < 0.01 && innen(mitte(r.umriss), r2.umriss)));
+      const b = rahmen(r.umriss);
+      for (let x = b.x0 + 0.35; x < b.x1 - 0.3; x += 0.7) {
+        for (let y = b.y0 + 0.35; y < b.y1 - 0.3; y += 0.7) {
+          if (!innen([x, y], r.umriss) || abstandZumRand([x, y], r.umriss) < 0.3 || loecher.some((l) => innen([x, y], l))) continue;
+          const auge = new THREE.Vector3(x, r.boden + AUGE, -y);
+          for (let k = -1; k < 8; k++) {
+            const a = (k * Math.PI) / 4, hoch = k < 0 ? 1 : Math.sin((50 * Math.PI) / 180), weit = k < 0 ? 0 : Math.cos((50 * Math.PI) / 180);
+            strahl.set(auge, new THREE.Vector3(Math.sin(a) * weit, hoch, -Math.cos(a) * weit).normalize());
+            strahl.far = 8;
+            aus.strahlen++;
+            const t = strahl.intersectObjects(alles, false).find((h) => !durch(h.object, h.point));
+            if (!t) continue;
+            const e2 = etageVon(t.object), g = teilVon(t.object), q = [t.point.x, -t.point.z];
+            if (!e2 || eigen.includes(e2) || g.teil === 'treppe' || !e.raeume.some((x) => innen(q, x.umriss)) || loecher.some((l) => innen(q, l))) continue;
+            aus.falsch++;
+            if (aus.beispiele.length < 12) aus.beispiele.push({ etage: e.id, raum: r.name, x: +x.toFixed(2), y: +y.toFixed(2), richtung: k,
+              getroffen: `${e2.id}/${g.teil || '?'}/${g.wand || g.name || g.raum || ''}`, hoehe: +t.point.y.toFixed(3) });
+          }
+        }
       }
     }
   }
@@ -750,6 +837,8 @@ function baenderSetzen(haus) {
     e.schnitt.unten.constant = -(von - 0.004);
     e.schnitt.oben.constant = bis + 0.004;
     e.schnitt.obenBoden.constant = bis - 0.004;
+    e.schnitt.untenWand.constant = -(von + 0.002);
+    e.schnitt.obenWand.constant = bis - 0.002;
     e.band = [von, bis];
   });
 }
@@ -952,7 +1041,7 @@ async function los() {
   }
   const kamera = new THREE.PerspectiveCamera(72, 1, 0.05, 80);
   kamera.rotation.order = 'YXZ';
-  const { schilder, handlaeufe, schatten, tuerfluegel, treppen: treppenZahl } = bauen(haus, f);
+  const { schilder, handlaeufe, schatten, tuerfluegel, treppen: treppenZahl, dach: dachZahl } = bauen(haus, f);
   baenderSetzen(haus);
   const himmel = himmelKugel(f);
   szene.add(himmel);
@@ -976,8 +1065,11 @@ async function los() {
   // what is in the house: Homes' devices, furniture and photos (dinge.js)
   const dinge = dingeStarten({ THREE, haus, f, ich, kamera, welt, schild, erzaehle, innen, mitte, abstand: abstandZurStrecke,
     sicht: (q) => sichtFrei(ich.e, [ich.x, ich.y], q, ich.boden + AUGE) });
-  // an admin's top view: drag and turn the furniture (draufsicht.js)
-  draufsichtStarten({ haus, ich, dinge: window.rundgangDinge, erzaehle, innen });
+  // a stair's step lights are its device's too: lit with it, a tap switches it
+  for (const S of haus.treppen) if (S.ausstattung && S.ausstattung.licht && S.ausstattung.licht.geraet) window.rundgangDinge.lichter(S.ausstattung.licht.geraet, S.stufenlichter || []);
+  // the top view (2D) for everyone, with the devices live; an admin's mode in it drags and turns the furniture (draufsicht.js)
+  const zweiD = draufsichtStarten({ haus, ich, dinge: window.rundgangDinge, erzaehle, innen,
+    knoepfeZeigen: (id) => { for (const [eid, k] of knoepfe) k.setAttribute('aria-pressed', String(eid === id)); } });
   // an admin's „Als 3D-Datei speichern“: the same scene as a glTF file (export.js)
   exportStarten({ THREE, haus, erzaehle, raumName });
 
@@ -988,7 +1080,8 @@ async function los() {
     const k = document.createElement('button');
     k.textContent = e.name;
     k.dataset.etage = e.id;
-    k.addEventListener('click', () => wechsle(e.id, 'knopf'));
+    // in 3D: go there; in the top view: show that floor, you stay where you are
+    k.addEventListener('click', () => (zweiD.offen ? zweiD.etage(e.id) : wechsle(e.id, 'knopf')));
     knoepfe.set(e.id, k);
     etagenKnoepfe.appendChild(k);
   }
@@ -1273,6 +1366,42 @@ async function los() {
       return this.position;
     },
     wechsle: (id) => wechsle(id, 'knopf'),
+    // the ceilings from below, every floor (deckenPruefen); its line in the log too
+    decken() { const d = deckenPruefen(haus); erzaehle('decken', d); return d; },
+    // the picture from where you stand, once with every floor and once with only yours (and a room another floor also
+    // writes): the pixels that differ are another floor seen through (a ceiling that lets it through), or a stairwell
+    // the roof: what was built of it, and what one sees first from high above the plan point (x, y): its part and height
+    dach(x, y) {
+      const st = new THREE.Raycaster(new THREE.Vector3(x, 60, -y), new THREE.Vector3(0, -1, 0));
+      const alle = [];
+      for (const e of haus.etagen) e.gruppe.traverse((o) => { if (o.isMesh && o.visible && o.userData.gltf) alle.push(o); });
+      const t = st.intersectObjects(alle, false)[0];
+      const d = { gebaut: dachZahl, oben: t ? { teil: t.object.userData.gltf.teil, was: t.object.userData.gltf.was || null, z: +t.point.y.toFixed(3), wand: t.object.userData.gltf.wand || null, geo: t.object.geometry.type, glas: t.object.userData.gltf.glas } : null };
+      erzaehle('dach', { x, y, ...d });
+      return d;
+    },
+    // nur (for finding the cause): hide only what of the other floors it says yes to ((object, its part) → bool)
+    durchscheinen(nur = null) {
+      const lesen = () => { renderer.render(szene, kamera); const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight;
+        const px = new Uint8Array(w * h * 4); gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px); return { px, w, h }; };
+      const alle = lesen(), r = raumBei(ich.e, [ich.x, ich.y]);
+      const zwilling = (e2) => e2 === ich.e || (r && e2.raeume.some((r2) => Math.abs(r2.boden - r.boden) < 0.01 && innen(mitte(r.umriss), r2.umriss)));
+      const versteckt = [];
+      for (const e2 of haus.etagen.filter((x) => !zwilling(x) && x.gruppe.visible)) {
+        if (!nur) { versteckt.push(e2.gruppe); continue; }
+        e2.gruppe.traverse((o) => { const t = o.userData.gltf || (o.parent && o.parent.userData.gltf) || {}; if (o !== e2.gruppe && o.visible && nur(o, t.teil)) versteckt.push(o); });
+      }
+      for (const o of versteckt) o.visible = false;
+      const allein = lesen();
+      for (const o of versteckt) o.visible = true;
+      let n = 0;
+      for (let i = 0; i < alle.px.length; i += 4) {
+        if (Math.abs(alle.px[i] - allein.px[i]) + Math.abs(alle.px[i + 1] - allein.px[i + 1]) + Math.abs(alle.px[i + 2] - allein.px[i + 2]) > 30) n++;
+      }
+      const d = { etage: ich.e.id, x: +ich.x.toFixed(2), y: +ich.y.toFixed(2), blick: Math.round(ich.blick), neigung: +ich.neigung.toFixed(2), pixel: n, anteil: +(n / (alle.w * alle.h)).toFixed(5) };
+      erzaehle('durchscheinen', d);
+      return d;
+    },
   };
   etageSetzen(erd, 'start');
   stellen(erd, [ich.x, ich.y], erd.boden);
@@ -1285,7 +1414,7 @@ async function los() {
     farben: alleRaeume.filter((r) => r.farben).length, aussen: alleRaeume.filter((r) => r.aussen).length,
     glaswaende: alleWaende.filter((w) => w.glas).length, schiebetueren: alleWaende.reduce((n, w) => n + w.oeffnungen.filter((o) => o.schiebe).length, 0),
     gelaender: alleWaende.reduce((n, w) => n + w.stuecke.filter((st) => st.rahmen && !w.glas).length, 0),
-    handlauf: handlaeufe, schatten, tuerfluegel, himmel: 'verlauf',
+    handlauf: handlaeufe, schatten, tuerfluegel, himmel: 'verlauf', dach: dachZahl,
     // the stairs: where their flights come from (the plan, or derived from the outline), what was drawn of them
     treppen: haus.treppen.map((S) => ({ von: S.L.id, nach: S.U.id, quelle: S.quelle, laeufe: S.laeufe.length, podeste: S.podeste.length,
       stufen: S.laeufe.reduce((n, lf) => n + lf.n, 0), gelaender: S.gelaender.length })), treppenteile: treppenZahl });

@@ -2,6 +2,7 @@ package main
 
 import (
 	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -100,9 +101,8 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 		}
 		geraeteStellen(eg.em, eg.g.ID, eigen)
 		eg.em["karte_grund"] = ks.grund()
-		if extra["darf_stellen"] == true {
-			eg.em["roberts_karte"] = ks.ebene(eg.g.ID)
-		}
+		eg.em["roberts_karte"] = ks.ebene(eg.g.ID) // for everyone since 2026-12-21; an admin's only to lay it
+		wlanSetzen(eg.em, ks)
 	}
 	p.stellenAlle(fmt.Sprintf("%x", h.Sum(nil)), alle, karten, eigen)
 	for k, v := range extra {
@@ -246,6 +246,9 @@ func (p *platzer) karteVon(em map[string]any, g planGeschoss) *kartenStand {
 		k, err := karteLesen(bild, typ, hk, g.Grundriss, breite)
 		if k != nil {
 			k.stand = hk.Stand
+			if hk.Karte != "" { // Homes' own alignment names its map: the Wi-Fi of that map lies on it
+				k.namen = []string{hk.Karte, hex.EncodeToString([]byte(hk.Karte))}
+			}
 		}
 		return k, err
 	})
@@ -281,7 +284,7 @@ func (p *platzer) karteNachPlan(em map[string]any, g planGeschoss) *kartenStand 
 		}
 		k, err := karteNachPasspunkten(bild, typ, rk)
 		if k != nil {
-			k.stand = hb.Stand
+			k.stand, k.namen = hb.Stand, []string{hb.Karte, hb.Name, hex.EncodeToString([]byte(hb.Name))}
 			t, d := bewerten(k, g)
 			zeile(map[string]any{"ereignis": "karte", "etage": g.ID, "quelle": k.quelle, "karte": hb.Karte, "stand": hb.Stand,
 				"treffer": rund(t), "abdeckung": rund(d), "m_pro_px": rund(k.pixelM)})

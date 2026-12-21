@@ -66,7 +66,7 @@ func TestEinrichtungGenau(t *testing.T) {
 		}
 	}
 	bad := raeume["1_og/bad"]
-	if len(soll) != 16 || len(bad) != len(soll) {
+	if len(soll) != 18 || len(bad) != len(soll) {
 		t.Fatalf("the Bad: %d things drawn, %d written", len(bad), len(soll))
 	}
 	for i, m := range bad {
@@ -109,8 +109,8 @@ func TestEinrichtungGenau(t *testing.T) {
 		}
 	}
 	b := zeilen["1_og/bad"]
-	if b == nil || b["dinge"] != 16.0 || !strings.Contains(sprint(b["verbunden"]), "light.bad") || !strings.Contains(sprint(b["nicht_verbunden"]), "media_player.bad") ||
-		b["homes_dinge_nicht_gezeichnet"] != 2.0 || b["quelle"] != "ausgedacht, für die Tests" || zeilen["keller/vorrat"] == nil || len(zeilen) != 2 {
+	if b == nil || b["dinge"] != 18.0 || !strings.Contains(sprint(b["verbunden"]), "light.bad") || !strings.Contains(sprint(b["nicht_verbunden"]), "media_player.bad") ||
+		b["homes_dinge_nicht_gezeichnet"] != 2.0 || b["quelle"] != "ausgedacht, für die Tests" || zeilen["keller/vorrat"] == nil || zeilen["1_og/atelier"] == nil || len(zeilen) != 3 {
 		t.Errorf("one einrichtung line per room: %v", zeilen)
 	}
 }
@@ -141,7 +141,7 @@ func TestEinrichtungAdmin(t *testing.T) {
 func TestEinrichtungNeueEtage(t *testing.T) {
 	ohneKeller := strings.Replace(einrichtungAntwort, `{"id":"keller","name":"Keller","geraete":[],"raeume":[{"id":"kellerflur","name":"Kellerflur","moebel":[]}]},`, "", 1)
 	raeume, _ := einrichtungSetzen(t, ohneKeller, nil)
-	if len(raeume["keller/vorrat"]) != 3 || len(raeume["1_og/bad"]) != 16 {
+	if len(raeume["keller/vorrat"]) != 3 || len(raeume["1_og/bad"]) != 18 {
 		t.Errorf("the cellar added: %v", raeume)
 	}
 }

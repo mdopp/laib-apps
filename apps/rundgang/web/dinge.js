@@ -140,6 +140,10 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     teppichRand: mix(T.muted, T.bg, 0.55), spiegel: mix(T.bg, T.ink, 0.12), leinwand: mix(T.accent, T.bg, 0.55), kork: mix(T.warn, T.bg, 0.45),
     bildschirm: mix(T.ink, T.bg, 0.05), schirm: mix(T.panel, T.warn, 0.1), buch1: mix(T.accent, T.bg, 0.3), buch2: mix(T.ok, T.ink, 0.2),
     buch3: mix(T.muted, T.ink, 0.2), ding: mix(T.muted, T.bg, 0.6),
+    // a stove's logs and glass, an oven's dark glass and display, a basin's ceramic, a shower's floor, a mirror's light
+    scheit: mix(T.warn, T.ink, 0.45), glas: mix(T.bg, T.ok, 0.15), ofenglas: mix(T.ink, T.bg, 0.02), ofenfenster: mix(T.ink, T.muted, 0.25),
+    anzeige: T.accent.clone(), keramik: T.panel.clone(), becken: mix(T.panel, T.muted, 0.12), duschboden: mix(T.muted, T.bg, 0.4),
+    leuchte: T.panel.clone(), griff: mix(T.muted, T.bg, 0.55),
   };
   const rollenStoffe = new Map(), kanteStoff = new THREE.LineBasicMaterial({ color: mix(T.muted, T.ink, 0.3), transparent: true, opacity: 0.35 });
   function rolleStoff(rolle, leicht, eigen, selbst = null) { // selbst: [colour, lighter by] of the thing's own (einrichtung)
@@ -147,9 +151,12 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     if (!rollenStoffe.has(key)) {
       const farbe = selbst ? new THREE.Color(selbst[0]).offsetHSL(0, 0, selbst[1])
         : rolle === 'schrank' ? (eigen ? new THREE.Color(eigen) : ROLLEN.lack) : ROLLEN[rolle] || ROLLEN.ding;
-      const m = new THREE.MeshLambertMaterial({ color: farbe, transparent: leicht, opacity: leicht ? 0.45 : 1, depthWrite: !leicht,
+      const glas = rolle === 'glas', durch = leicht || glas;
+      const m = new THREE.MeshLambertMaterial({ color: farbe, transparent: durch, opacity: glas ? 0.25 : leicht ? 0.45 : 1, depthWrite: !durch,
         side: rolle === 'schirm' ? THREE.DoubleSide : THREE.FrontSide, flatShading: rolle === 'blatt' || rolle === 'blatt2' });
-      if (rolle === 'glut') m.emissive = farbe.clone().multiplyScalar(0.6);
+      if (rolle === 'glut' || rolle === 'anzeige') m.emissive = farbe.clone().multiplyScalar(0.6);
+      if (rolle === 'leuchte') m.emissive = farbe.clone().multiplyScalar(0.8);
+      if (rolle === 'ofenglas') { m.emissive = farbe.clone().multiplyScalar(0.1); m.side = THREE.FrontSide; }
       if (rolle === 'spiegel' || rolle === 'bildschirm') m.emissive = farbe.clone().multiplyScalar(0.15);
       rollenStoffe.set(key, m);
     }
@@ -175,7 +182,30 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     return p;
   }
   const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {},
-    liste: [], geraeteListe: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, robertsKarte: {}, ausKarte: 0 };
+    liste: [], geraeteListe: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, robertsKarte: {}, ausKarte: 0, wlan: {}, wlanGrund: {} };
+  // the layers, each remembered on this device: Robert's map under the plan (2D), his Wi-Fi (2D and the floors in 3D)
+  const ebenen = { karte: false, wlan: false };
+  for (const k of Object.keys(ebenen)) { try { ebenen[k] = localStorage.getItem('rundgang.ebene.' + k) === '1'; } catch { /* no storage: off */ } }
+  const wlanGruppen = new Map(); // floor → its Wi-Fi tint on the floors (3D)
+  const wlanKnopf = document.getElementById('wlan3d'), wlanLegende = document.getElementById('wlan-legende');
+  function ebene(name, an) {
+    ebenen[name] = !!an;
+    try { localStorage.setItem('rundgang.ebene.' + name, an ? '1' : '0'); } catch { /* not kept: on for now */ }
+    wlanZeigen();
+  }
+  function wlanZeigen() {
+    const irgendwo = Object.values(stand.wlan).some(Boolean);
+    for (const g of wlanGruppen.values()) g.visible = ebenen.wlan;
+    if (!wlanKnopf) return;
+    wlanKnopf.hidden = !irgendwo;
+    wlanKnopf.setAttribute('aria-pressed', String(ebenen.wlan));
+    const w = stand.wlan[ich.e.id];
+    wlanLegende.hidden = !(irgendwo && ebenen.wlan);
+    wlanLegende.querySelector('span').textContent = w ? `WLAN am ${new Date(w.gemessen).toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' })}:` : 'Hier kein WLAN gemessen';
+    wlanLegende.querySelector('ul').hidden = !w;
+  }
+  if (wlanKnopf) wlanKnopf.addEventListener('click', () => { ebene('wlan', !ebenen.wlan); erzaehle('ebene', { name: 'wlan', an: ebenen.wlan, ansicht: '3d', etage: ich.e.id }); });
+  let wlanEtage = null;
   const getroffen = []; // meshes a tap can hit: device and photo frames
   let gruppen = new Map(), bekannt = '';
 
@@ -218,19 +248,25 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   // a floor's windows and sliding glass doors, each from inside its room: where it is (on the wall's inner face), the
   // room, which way the room is, its width, sill and height
   function fensterVon(e) {
+    // the windows, and the doors a blind can hang over: a sliding door, a glass door (`glas: true` or „Glas“ in its
+    // hinweis), or one that names its blind (owner 2026-12-21: the big blinds hang over the glass doors to the garden)
+    const glastuer = (t) => t.art === 'schiebetuer' || t.glas === true || !!t.jalousie || /glas/i.test(t.hinweis || '');
     const roh = [...(e.roh.fenster || []).map((f) => ({ f, unten: f.bruestung_m ?? 0.9, hoehe: f.hoehe_m ?? 1.2 })),
-      ...(e.roh.tueren || []).filter((t) => t.art === 'schiebetuer').map((t) => ({ f: t, unten: 0, hoehe: t.hoehe_m ?? 2.1 }))];
+      ...(e.roh.tueren || []).filter(glastuer).map((t) => ({ f: t, unten: 0, hoehe: t.hoehe_m ?? 2.1, tuer: true }))];
     const out = [];
-    for (const { f, unten, hoehe } of roh) {
+    for (const { f, unten, hoehe, tuer } of roh) {
       const w = e.waende.find((x) => x.id === f.an_wand);
       if (!w || !f.pos) continue;
-      for (const k of [1, -1]) {
+      // the room inside it: of its two sides the one that is not in the open (a glass wall to a roof terrace)
+      const seiten = [1, -1].map((k) => {
         const n = [w.n[0] * k, w.n[1] * k], q = [f.pos[0] + n[0] * (w.d / 2 + 0.3), f.pos[1] + n[1] * (w.d / 2 + 0.3)];
-        const i = e.raeume.findIndex((x) => x.begehbar && innen(q, x.umriss));
-        if (i < 0) continue;
+        return { k, i: e.raeume.findIndex((x) => x.begehbar && innen(q, x.umriss)) };
+      }).filter((x) => x.i >= 0).sort((a, b) => e.raeume[a.i].aussen - e.raeume[b.i].aussen);
+      for (const { k, i } of seiten) {
+        const n = [w.n[0] * k, w.n[1] * k];
         const breite = f.breite_m || 1;
         out.push({ r: e.raeume[i], roh: e.roh.raeume[i] || {}, raum: e.raeume[i].name, x: f.pos[0] + n[0] * (w.d / 2 + 0.05), y: f.pos[1] + n[1] * (w.d / 2 + 0.05),
-          n, u: w.u, breite, unten, hoehe, flaeche: breite * hoehe });
+          n, u: w.u, breite, unten, hoehe, flaeche: breite * hoehe, tuer: !!tuer, jalousie: f.jalousie || null });
         break;
       }
     }
@@ -251,6 +287,9 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     stand.darfStellen = !!antwort.darf_stellen;
     stand.kartenGrund = {};
     stand.robertsKarte = {};
+    stand.wlan = {};
+    stand.wlanGrund = {};
+    wlanGruppen.clear();
     let geschaetzt = 0, verbunden = 0;
     const regeln = {};
     for (const e of haus.etagen) {
@@ -261,7 +300,10 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       gruppen.set(e.id, gruppe);
       const rahmen = rahmenVon(e.roh.grundriss);
       stand.kartenGrund[e.id] = he.karte_grund || '';
-      stand.robertsKarte[e.id] = he.roberts_karte || null; // an admin's layer: the picture and its pixels → metres
+      stand.robertsKarte[e.id] = he.roberts_karte || null; // the layer: the picture and its pixels → metres
+      stand.wlan[e.id] = he.wlan && he.wlan.px_zu_m ? he.wlan : null; // Robert's Wi-Fi, in his map's pixels (platzer.go)
+      stand.wlanGrund[e.id] = he.wlan_grund || '';
+      if (stand.wlan[e.id]) wlanTint(gruppe, e, stand.wlan[e.id]);
       const vergeben = new Set(), zuRaum = new Map(), dinge = new Map(); // a device's id → the thing it is, placed
       const da = new Set(he.geraete.map((d) => d.id));
       e.raeume.forEach((r, i) => {
@@ -276,9 +318,11 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
         for (const m0 of hr.moebel || []) namen.set(m0.name, (namen.get(m0.name) || 0) + 1);
         for (const m0 of hr.moebel || []) {
           if (typeof m0.x !== 'number') continue;
-          const r = e.raeume.find((q) => q.begehbar && innen([m0.x, m0.y], q.umriss));
+          // its plan room; a thing of the room that hangs outside it (a picture high over the stair, owner 2026-12-21:
+          // „Bild Treppenhaus“) belongs to its room all the same
+          const r = e.raeume.find((q) => q.begehbar && innen([m0.x, m0.y], q.umriss)) || (m0.einrichtung && naechsterRaum(e, hr, [m0.x, m0.y]));
           if (!r) continue;
-          const m = { ...m0, b: m0.breite_m, t: m0.tiefe_m, w: m0.w || 0, ab: m0.ab_m || 0, bereich: hr.id };
+          const m = vorDieFront({ ...m0, b: m0.breite_m, t: m0.tiefe_m, w: m0.w || 0, ab: m0.ab_m || 0, bereich: hr.id }, hr.moebel);
           // the top view's things: one placed once may be dragged (chairs around a table, two pendants: not)
           stand.liste.push({ etage: e.id, raum: hr.id, raumName: hr.name || hr.id, name: m.name, art: m.art, form: m.form || null, x: m.x, y: m.y, w: m.w, b: m.b, t: m.t, umriss: m.umriss || null,
             mitGeraet: m.geraet || null, vonHand: !!m.von_hand, ausKarte: !!m.aus_karte, einrichtung: !!m.einrichtung, ziehbar: namen.get(m.name) === 1 && m.art !== 'unbekannt' });
@@ -302,6 +346,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       const stellen = he.geraete.filter((d) => !werte.has(d.id)).map((d) => {
         const teile = dinge.get(d.id) || [], ding = teile[0], r = ding ? ding.r : zuRaum.get(d.raum);
         let p = ding && ding.m.einrichtung ? [ding.m.x, ding.m.y] : d.platz ? [d.platz.x, d.platz.y] : d.plan_px && rahmen ? rahmen(d.plan_px) : null;
+        const eigene = !p && !ding && zusatz.get(d.id); // the plan draws its lights itself (a stair's step lights): they are it
+        if (eigene && eigene.length) { p = [eigene[0].position.x, -eigene[0].position.z]; d.form = 'zusatz'; }
         const geschaetzt1 = !p;
         if (!p && ding) p = [ding.m.x, ding.m.y];
         if (ding) {
@@ -311,10 +357,22 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
         }
         return { d, r, p, geschaetzt1, ohnePlatz: !p, teile };
       });
-      // a blind with no place: over a window of its room (or a sliding glass door), drawn as its slats there
+      // a blind the plan links to its openings (a window's or a door's `jalousie`: its entity id): over each of them,
+      // before any other place; one blind may cover several (the living room's glazing and its terrace door)
       const oeffnungen = fensterVon(e), belegt = new Set();
+      for (const s of stellen.filter((x) => x.d.art === 'rollo')) {
+        const ks = oeffnungen.filter((k) => k.jalousie === s.d.id);
+        if (!ks.length) continue;
+        s.d.fenster = ks[0];
+        s.p = [ks[0].x, ks[0].y];
+        s.r = ks[0].r;
+        s.mehrFenster = ks.slice(1);
+        s.geschaetzt1 = s.ohnePlatz = false;
+        erzaehle('jalousie', { geraet: s.d.id, oeffnungen: ks.length, tueren: ks.filter((k) => k.tuer).length });
+      }
+      // a blind with no place: over a window of its room (or a glass door) no other blind names, drawn as its slats there
       for (const s of stellen.filter((x) => !x.p && x.d.art === 'rollo' && !x.d.tor)) {
-        const ks = oeffnungen.filter((k) => k.roh.bereich === s.d.raum || k.r === s.r), i = fensterWahl(s.d.name, ks, belegt);
+        const ks = oeffnungen.filter((k) => !k.jalousie && (k.roh.bereich === s.d.raum || k.r === s.r)), i = fensterWahl(s.d.name, ks, belegt);
         if (i < 0) continue;
         belegt.add(i);
         s.d.fenster = ks[i];
@@ -326,10 +384,11 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
         const hier = stellen.filter((s) => !s.p && s.r === r), ps = auffaechern(mitte(r.umriss), hier.length, r.umriss, innen);
         hier.forEach((s, i) => { s.p = ps[i]; });
       }
-      for (const { d, r, p, geschaetzt1, ohnePlatz, teile } of stellen) {
+      for (const { d, r, p, geschaetzt1, ohnePlatz, teile, mehrFenster } of stellen) {
         if (!p) { stand.ohneRaum++; continue; }
         geschaetzt += geschaetzt1;
         geraetBauen(gruppe, e, r, { ...d, x: p[0], y: p[1], geschaetzt: geschaetzt1 });
+        for (const k of mehrFenster || []) geraetBauen(gruppe, e, k.r, { ...d, fenster: k, x: k.x, y: k.y, geschaetzt: false, glied: true });
         // the other things that are this device (two more spots on the dimmer): each lit, each a tap
         for (const t of teile.slice(1)) geraetBauen(gruppe, e, t.r, { ...d, ...alsDing(d, t.m), x: t.m.x, y: t.m.y, geschaetzt: false, glied: true });
         // a thing drawn as itself (a washing machine on a plug): its own shape, a tap on it switches
@@ -340,12 +399,80 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
         const g = stand.geraete.get(d.id).d; // a blind sits on its wall
         stand.geraeteListe.push({ etage: e.id, raum: d.raum, raumName: namen.get(d.raum) || (r && r.name) || d.raum, id: d.id, name: d.name,
           art: d.art, form: d.form || null, moebel: d.moebel || null, x: g.x, y: g.y, ohnePlatz, vonHand: !!d.platz && !(teile[0] && teile[0].m.einrichtung),
-          amDing: !!(teile[0] && teile[0].m.einrichtung), fenster: !!d.fenster });
+          amDing: !!(teile[0] && teile[0].m.einrichtung) || d.form === 'zusatz', fenster: !!d.fenster });
       }
     }
-    erzaehle('geraete', { geraete: stand.geraete.size, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum, verbunden, regeln,
+    wlanZeigen();
+    erzaehle('geraete', { geraete: stand.geraete.size, wlan: Object.keys(stand.wlan).filter((k) => stand.wlan[k]), wlanGrund: stand.wlanGrund, moebel: stand.moebel, fotos: stand.fotos, geschaetzt, ohneRaum: stand.ohneRaum, verbunden, regeln,
       ausKarte: stand.ausKarte, vonHand: stand.liste.filter((m) => m.vonHand).length, darfStellen: stand.darfStellen });
     if (stand.ohneRaum && stand.darfStellen) satz(`${stand.ohneRaum} Geräte haben im Plan keinen Raum.`, 5000);
+  }
+
+  // Robert's Wi-Fi on a floor's floors in 3D (owner 2026-12-21: „Wäre cool, wenn man Roberts WLAN-Abdeckung auch beim
+  // Haus begehen sieht.“): a soft tint, green good, yellow middling, red weak, nothing where he did not measure; one
+  // picture of his map's pixels, laid on each walkable room's floor through the same pixels → metres as his map
+  function wlanTint(gruppe, e, w) {
+    const a = w.px_zu_m, det = a[0] * a[4] - a[1] * a[3];
+    if (!det || !w.w || !w.h) return;
+    const c = document.createElement('canvas'), x = c.getContext('2d'), k = 4; // 4 canvas px per map pixel
+    c.width = w.w * k; c.height = w.h * k;
+
+    for (const stufe of ['gut', 'mittel', 'schwach']) {
+      x.fillStyle = '#' + tok('--wlan-' + stufe).getHexString();
+      for (const [u, v, b, h] of w.stufen[stufe] || []) x.fillRect(u * k, v * k, b * k, h * k);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    const stoff = new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: 0.3, depthWrite: false });
+    const g = new THREE.Group();
+    g.userData.ohneExport = true;
+    for (const r of e.raeume.filter((q) => q.begehbar)) {
+      const geo = new THREE.ShapeGeometry(new THREE.Shape(r.umriss.map(([px, py]) => new THREE.Vector2(px, py))));
+      const pos = geo.attributes.position, uv = geo.attributes.uv;
+      for (let i = 0; i < pos.count; i++) { // metres → his pixels → the picture's 0…1 (its y up)
+        const mx = pos.getX(i) - a[2], my = pos.getY(i) - a[5];
+        const u = (a[4] * mx - a[1] * my) / det, v = (-a[3] * mx + a[0] * my) / det;
+        uv.setXY(i, u / w.w, 1 - v / w.h);
+      }
+      geo.rotateX(-Math.PI / 2);
+      const m = new THREE.Mesh(geo, stoff);
+      m.position.y = r.boden + 0.008;
+      m.renderOrder = 2;
+      m.userData.ohneExport = true;
+      g.add(m);
+    }
+    g.visible = ebenen.wlan;
+    wlanGruppen.set(e.id, g);
+    gruppe.add(g);
+  }
+
+  // a built-in front (an oven, a thin `geraet` in a tall cabinet) whose point lies inside another thing of the room (owner
+  // 2026-12-21: „In der Küche fehlt der Backofen“, written at the cabinet's middle): moved along its front to that
+  // thing's face, so it is seen on it and not hidden in its box
+  function vorDieFront(m, alle) {
+    if (m.form !== 'geraet' || !(m.t <= 0.08)) return m;
+    const d = [-Math.sin(m.w), Math.cos(m.w)];
+    for (const o of alle) {
+      if (o === m || o.form === 'geraet' || typeof o.x !== 'number' || o.umriss || !(o.hoehe_m > (m.ab_m || 0))) continue;
+      const u = [Math.cos(o.w || 0), Math.sin(o.w || 0)], v = [-u[1], u[0]], q = [m.x - o.x, m.y - o.y];
+      const p = [q[0] * u[0] + q[1] * u[1], q[0] * v[0] + q[1] * v[1]], r = [d[0] * u[0] + d[1] * u[1], d[0] * v[0] + d[1] * v[1]];
+      const halb = [o.breite_m / 2, o.tiefe_m / 2];
+      if (Math.abs(p[0]) > halb[0] || Math.abs(p[1]) > halb[1]) continue;
+      const s = Math.min(...[0, 1].filter((k) => Math.abs(r[k]) > 1e-6).map((k) => (Math.sign(r[k]) * halb[k] - p[k]) / r[k]));
+      const weg = s + m.t / 2 + 0.003;
+      erzaehle('vor_die_front', { ding: m.name, in: o.name, m: +weg.toFixed(3) });
+      return { ...m, x: m.x + d[0] * weg, y: m.y + d[1] * weg };
+    }
+    return m;
+  }
+
+  // the plan room nearest p among those of Homes' room hr, within 3 m: a thing the plan lists for that room may hang
+  // over the stairwell beside it (the stair's outline is not the room's)
+  function naechsterRaum(e, hr, p) {
+    const kand = e.raeume.filter((q, i) => q.begehbar && raumVon(e.roh.raeume[i] || {}, [hr], new Set()));
+    const d = (q) => Math.min(...q.umriss.map((a, i) => abstand(p, a, q.umriss[(i + 1) % q.umriss.length])));
+    const best = kand.sort((a, b) => d(a) - d(b))[0];
+    return best && d(best) < 3 ? best : null;
   }
 
   // a footprint of Robert's map nobody named („Unbekanntes Möbelstück“), or its outline of a thing the shapes do not
@@ -396,7 +523,9 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     if (m.art === 'unbekannt' || (m.umriss && m.umriss.length > 2 && form !== 'sofa')) return robertsUmriss(gruppe, r, m, h) || new THREE.Group();
     const selbst = (rolle) => (m.farbe && farbeFuer(form, rolle) != null ? [m.farbe, farbeFuer(form, rolle)] : null);
     const { g, sitz, oben } = formBauen(THREE, { form, name: m.name, b: Math.max(0.05, m.b), t: Math.max(0.02, m.t), h }, (rolle) => rolleStoff(rolle, leicht, eigen, selbst(rolle)),
-      { decke: r.decke - boden, lSeite, ab: m.ab, kante: kanteStoff, wandAb: Math.max(0.05, Math.min(1, wandAb([m.x, m.y]) - m.t / 2)) });
+      { decke: r.decke - boden, lSeite, ab: m.ab, kante: kanteStoff, wandAb: Math.max(0.05, Math.min(1, wandAb([m.x, m.y]) - m.t / 2)),
+        // a stove's side window: on the side with more room (its shape's +X is the plan's -u)
+        seite: wandAb([m.x - u[0] * (m.b / 2 + 0.3), m.y - u[1] * (m.b / 2 + 0.3)]) >= wandAb([m.x + u[0] * (m.b / 2 + 0.3), m.y + u[1] * (m.b / 2 + 0.3)]) ? 1 : -1 });
     if (m.ab < 0.05 && !['teppich', 'bild', 'spiegel', 'haenge', 'heizung', 'spot'].includes(form)) g.add(bodenSchatten(m.b, m.t));
     g.position.set(m.x, boden + 0.002, -m.y);
     g.rotation.y = dreh;
@@ -443,6 +572,9 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
 
   // a device as a recognisable thing: a lamp glows in its colour when on, a blind is open or shut,
   // a speaker shows that it plays
+  // a device's foot a few millimetres over its floor: on the floor itself it showed through the ceiling below (owner
+  // 2026-12-21: „Durch die Decken scheinen die Wände von oben durch.“)
+  const BODENLUFT = 0.004;
   function geraetBauen(gruppe, e, r, d) {
     const boden = r ? r.boden : e.boden, g = new THREE.Group(), decke = (r ? r.decke : e.oben) - boden;
     let h = ARTEN_HOEHE[d.art] ?? 1.0;
@@ -457,7 +589,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
         g.rotation.y = Math.atan2(wand.u[1], wand.u[0]);
       }
     }
-    g.position.set(d.x, boden, -d.y);
+    g.position.set(d.x, boden + (['spot', 'haenge', 'leiste'].includes(d.form) ? 0 : BODENLUFT), -d.y);
     if (d.form === 'tv' || d.form === 'leiste') g.rotation.y = d.w;
     const teil = (geo, farbe, y) => { const m = new THREE.Mesh(geo, material(farbe, d.geschaetzt)); m.position.y = y; g.add(m); return m; };
     const v = { g, d };
@@ -482,14 +614,18 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       v.panzer = teil(new THREE.BoxGeometry(F.breite + 0.04, 1, 0.025), ton.moebel, F.unten + F.hoehe / 2);
       v.jalousie = F;
       h = F.unten + F.hoehe + 0.1;
-    } else if (d.form === 'spot') { // flush in the ceiling: its rim, its lens, a soft cone below when on
-      const rr = Math.max(0.03, (d.breite || 0.09) / 2);
-      h = decke - 0.008;
-      teil(new THREE.CylinderGeometry(rr + 0.012, rr + 0.012, 0.004, 20), ton.moebel, decke - 0.003);
-      v.kugel = teil(new THREE.CylinderGeometry(rr, rr, 0.006, 20), ton.aus, h);
+    } else if (d.form === 'spot') { // flush in the ceiling (owner 2026-12-21: right above you it was a huge grey disc): a
+      // thin ring round a small lens in the ceiling's own plane, a soft cone below when on, seen from outside it only
+      const rr = Math.min(0.04, Math.max(0.025, (d.breite || 0.09) / 2 - 0.01));
+      h = decke - 0.003;
+      const ring = teil(new THREE.TorusGeometry(rr + 0.004, 0.004, 6, 24), ton.dunkel, h); // three.min.js has no RingGeometry
+      ring.rotation.x = Math.PI / 2;
+      v.kugel = teil(new THREE.CylinderGeometry(rr, rr, 0.002, 20), ton.aus, h - 0.001);
+      v.flach = true;
       const lang = Math.min(1.8, decke - 0.4);
       v.kegel = licht(new THREE.CylinderGeometry(0.03, 0.45, lang, 24, 1, true), h - lang / 2);
-      glimmen(h - 0.06, 0.5);
+      v.kegel.material.side = THREE.FrontSide; // from inside the cone (standing right under it) nothing
+      glimmen(h - 0.03, 0.22);
     } else if (d.form === 'fluter') { // a small can on the floor washing the wall behind it in its light
       const hh = Math.max(0.12, Math.min(0.6, d.hoch || 0.35));
       teil(new THREE.CylinderGeometry(0.07, 0.09, hh, 16), ton.dunkel, hh / 2);
@@ -500,9 +636,11 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       if (wand) {
         const s0 = (d.x - wand.a[0]) * wand.u[0] + (d.y - wand.a[1]) * wand.u[1], k = Math.sign((d.x - wand.a[0]) * wand.n[0] + (d.y - wand.a[1]) * wand.n[1]) || 1;
         const px = wand.a[0] + wand.u[0] * s0 + wand.n[0] * k * (wand.d / 2 + 0.01), py = wand.a[1] + wand.u[1] * s0 + wand.n[1] * k * (wand.d / 2 + 0.01);
+        // the wash in the lamp's own colour, laid over the wall (not added to it: on a light wall added light is lost,
+        // owner 2026-12-21: „Bambi“ barely lit the wall)
         const H = Math.min(2.4, decke - 0.05);
-        v.wash = licht(new THREE.PlaneGeometry(1.0, H), H / 2 + 0.02);
-        v.wash.material.map = waschTex();
+        v.wash = licht(new THREE.PlaneGeometry(1.4, H), H / 2 + 0.02);
+        Object.assign(v.wash.material, { map: waschTex(), blending: new THREE.MeshBasicMaterial().blending, side: THREE.FrontSide }); // normal (three.min.js names no NormalBlending)
         v.wash.position.x = px - d.x; v.wash.position.z = -(py - d.y);
         v.wash.rotation.y = Math.atan2(wand.n[0] * k, -wand.n[1] * k);
       }
@@ -542,6 +680,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       }
       teil(new THREE.BoxGeometry(Math.min(d.breite || 1.2, 2.2), 0.7, 0.05), ton.dunkel, h);
       v.kugel = teil(new THREE.BoxGeometry(Math.min(d.breite || 1.2, 2.2) - 0.06, 0.64, 0.052), ton.aus, h);
+    } else if (d.form === 'zusatz') { // its lights are the plan's own (lichter): nothing more to draw
+      h = 1;
     } else if (d.art === 'licht') {
       teil(new THREE.CylinderGeometry(0.02, 0.02, h - 0.15, 8), ton.dunkel, (h - 0.15) / 2);
       teil(new THREE.CylinderGeometry(0.14, 0.22, 0.04, 16), ton.dunkel, 0.02);
@@ -588,22 +728,31 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     return (waschBild = new THREE.CanvasTexture(c));
   }
 
+  // a lamp's colour as it washes a wall: as saturated as at least a warm white bulb looks, never paler (a white wall)
+  function kraeftig(c) {
+    const hsl = {};
+    c.getHSL(hsl);
+    return new THREE.Color().setHSL(hsl.h, Math.max(hsl.s, 0.75), Math.min(hsl.l, 0.6));
+  }
+
   // the state on the thing itself: glowing, open, playing; the label with its words
   function zeigen(v, d) {
     v.d = { ...v.d, ...d };
     if (v.d.amPlan) v.d.geschaetzt = false; // it is where its thing of the plan is, not a guess
     const an = v.d.an, farbe = v.d.farbe ? new THREE.Color(`rgb(${v.d.farbe.join(",")})`) /* the lamp's own colour as HA says it (sRGB) */ : ton.an;
     const text = stand.laeuft.has(v.d.id) ? kurz(v.d.name, 'schaltet …') : kurz(v.d.name, v.d.zustand, v.d.geschaetzt ? 'Platz geschätzt' : null);
+    for (const m of zusatz.get(v.d.id) || []) { m.material.emissive.copy(an ? farbe : new THREE.Color(0, 0, 0)); m.material.color.copy(an ? farbe : ton.aus); }
     for (const t of [v, ...(v.mehr || [])]) { // the device and every other thing that is it, all in its live colour
       if (t.kugel) {
-        t.kugel.material.color.copy(an ? farbe : v.d.aus ? new THREE.Color(v.d.aus) : ton.aus);
+        // a spot's lens off is the ceiling's white with a hint of grey, never a grey disc
+        t.kugel.material.color.copy(an ? farbe : t.flach ? f.decke.clone().lerp(ton.aus, 0.25) : v.d.aus ? new THREE.Color(v.d.aus) : ton.aus);
         t.kugel.material.emissive.copy(an ? farbe : new THREE.Color(0, 0, 0));
       }
       if (t.schein) {
         t.schein.material.opacity = an ? 0.55 : 0;
         t.schein.material.color.copy(farbe);
       }
-      for (const [teil, stark] of [[t.kegel, 0.05], [t.wash, 0.7]]) if (teil) { teil.material.opacity = an ? stark : 0; teil.material.color.copy(farbe); }
+      for (const [teil, stark] of [[t.kegel, 0.05], [t.wash, 0.85]]) if (teil) { teil.material.opacity = an ? stark : 0; teil.material.color.copy(teil === t.wash ? kraeftig(farbe) : farbe); }
       if (t.jalousie) { // open: drawn up into its box; shut: down over the window
         const F = t.jalousie, zu = v.d.art === 'rollo' ? !an : false, hoch = zu ? F.hoehe : 0.1;
         t.panzer.scale.y = hoch; t.panzer.position.y = F.unten + F.hoehe - hoch / 2;
@@ -635,13 +784,13 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
 
   async function schalten(id) {
     const v = stand.geraete.get(id);
-    if (!v || stand.laeuft.has(id)) return;
+    if (!v || stand.laeuft.has(id)) return null;
     if (!v.d.schaltbar) { // a sensor: what it sees and what it measures (its anzeige, as far as Homes sends them)
       const werte = (v.d.anzeige || []).map((x) => stand.werte && stand.werte.get(x)).filter(Boolean);
       const was = [v.d.zustand, ...werte].filter(Boolean).join(' · ');
       satz(v.d.form === 'sensor' ? `${v.d.name}: ${was}` : `${v.d.name}: ${v.d.zustand} – das lässt sich im Rundgang nicht schalten.`, 5000);
       erzaehle('sensor', { id, satz: hinweisText.textContent });
-      return;
+      return { ok: false, satz: hinweisText.textContent };
     }
     stand.laeuft.add(id);
     zeigen(v, {});
@@ -661,16 +810,29 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     clearTimeout(uhr);
     stand.laeuft.delete(id);
     ziel.removeAttribute('aria-busy');
+    let ende;
     if (antwort.ok) {
       zeigen(v, antwort.j.geraet || {});
       erzaehle('geschaltet', { id, an: v.d.an });
-      satz(antwort.j.satz || `${v.d.name}: ${v.d.zustand}`, 2500);
+      ende = { ok: true, satz: antwort.j.satz || `${v.d.name}: ${v.d.zustand}` };
+      satz(ende.satz, 2500);
     } else {
       zeigen(v, {});
       erzaehle('schaltfehler', { id, satz: antwort.satz });
+      ende = { ok: false, satz: antwort.satz };
       satz(antwort.satz, 6000);
     }
     zielen(true);
+    return ende;
+  }
+
+  // lights the plan draws itself (a stair's step lights, treppen.js), each the device id: lit with it, a tap switches it
+  const zusatz = new Map(), zusatzTreffer = [];
+  function lichter(id, meshes) {
+    zusatz.set(id, meshes);
+    for (const m of meshes) { m.userData.geraet = id; zusatzTreffer.push(m); }
+    const v = stand.geraete.get(id);
+    if (v) zeigen(v, {});
   }
 
   // ---- looking and tapping ----
@@ -680,7 +842,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     strahl.setFromCamera(ndc, kamera);
     strahl.far = 6;
     // only the floor you are on: every floor is drawn (in its band), but you reach into your own
-    const sichtbar = getroffen.filter((o) => { let p = o, hier = false; while (p) { if (p.visible === false) return false; if (p === ich.e.gruppe) hier = true; p = p.parent; } return hier; });
+    const sichtbar = [...getroffen, ...zusatzTreffer].filter((o) => { let p = o, hier = false; while (p) { if (p.visible === false) return false; if (p === ich.e.gruppe) hier = true; p = p.parent; } return hier; });
     const t = strahl.intersectObjects(sichtbar, false)[0];
     // the ray passes walls (it is cast against the devices and frames only): one behind a wall is not hit
     return t && sicht([t.point.x, -t.point.z]) ? t.object : null;
@@ -747,6 +909,19 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     get darfStellen() { return stand.darfStellen; },
     get kartenGrund() { return stand.kartenGrund; },
     get robertsKarte() { return stand.robertsKarte; },
+    lichter,
+    // the plan's own lights of a device (a stair's step lights): how many, and whether they glow
+    zusatzLichter(id) { return (zusatz.get(id) || []).map((m) => ({ an: m.material.emissive.getHex() !== 0 })); },
+    // Robert's Wi-Fi per floor ({gemessen, stufen, px_zu_m, w, h} in his map's pixels) and why a floor has none
+    get wlan() { return stand.wlan; },
+    get wlanGrund() { return stand.wlanGrund; },
+    get wlanIrgendwo() { return Object.values(stand.wlan).some(Boolean); },
+    // the layers as this device keeps them, and switching one
+    get ebenen() { return { ...ebenen }; },
+    ebene,
+    get wlanSichtbar() { return [...wlanGruppen].filter(([, g]) => g.visible).map(([id]) => id); },
+    // a device's live state for the top view: on, its colour, its words, whether a tap switches it
+    zustand(id) { const v = stand.geraete.get(id); return v && { an: v.d.an, farbe: v.d.farbe, zustand: v.d.zustand, schaltbar: !!v.d.schaltbar, laeuft: stand.laeuft.has(id) }; },
     holen: neuHolen,
     get gezielt() { return gezielt; },
     // the labels to be seen now (one at most), and their words
@@ -800,6 +975,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   const blick = new THREE.Vector3();
   let gezeigt = null;
   return function schritt() {
+    if (wlanEtage !== ich.e) { wlanEtage = ich.e; wlanZeigen(); } // the legend says this floor's
     const puls = 0.3 + 0.25 * Math.sin(performance.now() / 160); // a sensor that sees something pulses
     for (const v of stand.geraete.values()) if (v.puls && v.schein) v.schein.material.opacity = v.d.an ? puls : 0;
     kamera.getWorldDirection(blick);

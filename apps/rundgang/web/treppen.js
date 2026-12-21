@@ -210,7 +210,7 @@ function ableiten(t, L, U, frei) {
 }
 
 function treppe(t, L, U, frei, etage) {
-  const S = { umriss: t.umriss, L, U, unten: L.boden, oben: U.boden, farbe: t.farbe || null, hinweis: t.hinweis || '' };
+  const S = { umriss: t.umriss, L, U, unten: L.boden, oben: U.boden, farbe: t.farbe || null, hinweis: t.hinweis || '', ausstattung: ausstattungLesen(t.ausstattung) };
   let { laeufe, podeste } = t;
   S.quelle = Array.isArray(laeufe) && laeufe.length ? 'plan' : 'umriss';
   if (S.quelle === 'umriss') ({ laeufe, podeste } = ableiten(t, L, U, frei));
@@ -225,6 +225,24 @@ function treppe(t, L, U, frei, etage) {
   });
   S.mitte = (S.unten + S.oben) / 2;
   return S;
+}
+
+// a stair's fittings as the plan describes them (`ausstattung`, optional; owner's photo 2026-12-21):
+// handlauf "wand_links" | "wand_rechts": a round wooden rail on that wall, no railing on that side;
+// stufen: words, "offen" → open treads without risers, "schwarz" → black stringers, "Holz" → dark wooden treads;
+// stufenlicht {anzahl, wand: "links" | "rechts", geraet}: small square lights in that side of the first flight, lit by
+//   the device (a tap on one switches it); an open side there is a half-height wall with an oak cap, not a railing;
+// podest: "gelaender" keeps a railing round the landing, else (any ausstattung) its open edges are half-height walls
+//   with an oak cap
+function ausstattungLesen(a) {
+  if (!a || typeof a !== 'object') return null;
+  const w = String(a.stufen || ''), l = a.stufenlicht && typeof a.stufenlicht === 'object' ? a.stufenlicht : null;
+  return {
+    wand: a.handlauf === 'wand_links' ? -1 : a.handlauf === 'wand_rechts' ? 1 : 0, // the side (sg) of the wall rail
+    offen: /offen/i.test(w), schwarz: /schwarz/i.test(w), holz: /holz/i.test(w),
+    licht: l ? { anzahl: Math.max(1, Math.min(12, Math.round(l.anzahl || 3))), seite: l.wand === 'links' ? -1 : 1, geraet: l.geraet || null } : null,
+    podestWand: a.podest !== 'gelaender',
+  };
 }
 
 // every stair of the plan once (a stair is written in each floor it joins), its lower floor L and upper floor U
@@ -367,27 +385,38 @@ export function treppenZeichnen({ THREE, S, gruppe, stoff }) {
     geo.computeVertexNormals();
     return new THREE.Mesh(geo, m);
   };
-  const stab = (p, zp, q, zq, dicke, m) => { // a bar between two points (plan metres, heights)
+  const stab = (p, zp, q, zq, dicke, m, rund = false) => { // a bar between two points (plan metres, heights)
     const a = new THREE.Vector3(p[0], zp, -p[1]), b = new THREE.Vector3(q[0], zq, -q[1]), l = a.distanceTo(b);
-    const k = new THREE.Mesh(new THREE.BoxGeometry(dicke, l, dicke), m);
+    const k = new THREE.Mesh(rund ? new THREE.CylinderGeometry(dicke / 2, dicke / 2, l, 12) : new THREE.BoxGeometry(dicke, l, dicke), m);
     k.position.copy(a).add(b).multiplyScalar(0.5);
     k.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize());
     return k;
   };
-  for (const lf of S.laeufe) {
+  const A = S.ausstattung;
+  const tritt = A && A.holz ? stoff.trittDunkel : stoff.tritt, wange = A && A.schwarz ? stoff.schwarz : stoff.wange;
+  // a half-height wall with an oak cap between p and q (its foot and top at each end)
+  const halbwand = (p, q, up, uq, op, oq) => {
+    gruppe.add(tag(flach(p, q, up, op, uq, oq, stoff.setz), 'halbwand'));
+    gruppe.add(tag(stab(p, op + 0.015, q, oq + 0.015, 0.05, stoff.eiche), 'abdeckung'));
+    zahl.halbwaende = (zahl.halbwaende || 0) + 1;
+  };
+  S.stufenlichter = [];
+  S.laeufe.forEach((lf, li) => {
     for (const st of stufenStuecke(lf)) {
       const h = stufenHoehe(lf, st.k);
-      gruppe.add(tag(platte(st.umriss, h, 0.045, stoff.tritt), 'stufe'));
+      gruppe.add(tag(platte(st.umriss, h, 0.045, tritt), 'stufe'));
       zahl.stufen++;
-      if (st.vorne) { gruppe.add(tag(flach(st.vorne[0], st.vorne[1], h - lf.steig, h - 0.045, h - lf.steig, h - 0.045, stoff.setz), 'setzstufe')); zahl.setzstufen++; }
+      if (st.vorne && !(A && A.offen)) { gruppe.add(tag(flach(st.vorne[0], st.vorne[1], h - lf.steig, h - 0.045, h - lf.steig, h - 0.045, stoff.setz), 'setzstufe')); zahl.setzstufen++; }
     }
     // the top riser, up onto the landing or the floor above
     for (const st of stufenStuecke(lf)) {
+      if (A && A.offen) break;
       if (st.k !== lf.n - 2 || !st.hinten) continue;
       gruppe.add(tag(flach(st.hinten[0], st.hinten[1], lf.h1 - lf.steig, lf.h1, lf.h1 - lf.steig, lf.h1, stoff.setz), 'setzstufe'));
       zahl.setzstufen++;
     }
     for (const sd of lf.seiten) {
+      const lichtSeite = A && A.licht && li === 0 && sd.sg === A.licht.seite;
       for (const t of sd.teile) {
         if (t.pfosten) {
           gruppe.add(tag(stab(t.p, kantenHoehe(lf, t.s0) - 0.3, t.p, kantenHoehe(lf, t.s1) + HANDLAUF + 0.08, 0.08, stoff.holz), 'pfosten'));
@@ -395,18 +424,40 @@ export function treppenZeichnen({ THREE, S, gruppe, stoff }) {
           continue;
         }
         const ha = kantenHoehe(lf, t.sa), hb = kantenHoehe(lf, t.sb);
-        gruppe.add(tag(flach(t.a, t.b, ha - 0.3, ha + 0.06, hb - 0.3, hb + 0.06, stoff.wange), 'wange')); // the stringer
+        gruppe.add(tag(flach(t.a, t.b, ha - 0.3, ha + 0.06, hb - 0.3, hb + 0.06, wange), 'wange')); // the stringer
         zahl.wangen++;
+        if (A && sd.sg === A.wand) { // the round wooden rail on the wall, 6 cm off it
+          const o = mul(rechts(einheit(sub(t.b, t.a))), -sd.sg * 0.06);
+          gruppe.add(tag(stab(add(t.a, o), ha + HANDLAUF, add(t.b, o), hb + HANDLAUF, 0.045, stoff.eiche, true), 'wandhandlauf'));
+          zahl.handlaeufe++;
+          continue;
+        }
         if (!t.offen) continue;
+        if (lichtSeite) { halbwand(t.a, t.b, ha - 0.3, hb - 0.3, ha + HANDLAUF, hb + HANDLAUF); continue; }
         gruppe.add(tag(stab(t.a, ha + HANDLAUF, t.b, hb + HANDLAUF, 0.05, stoff.holz), 'handlauf'));
         gruppe.add(tag(stab(t.a, ha, t.a, ha + HANDLAUF, 0.025, stoff.holz), 'stab'));
         zahl.handlaeufe++;
       }
+      if (!lichtSeite) continue;
+      // the step lights: small squares in that side, evenly along the flight, 25 cm over the treads
+      const teile = sd.teile.filter((t) => !t.pfosten);
+      for (let i = 0; i < A.licht.anzahl; i++) {
+        const sl = (lf.L * (i + 0.5)) / A.licht.anzahl, t = teile.find((x) => sl >= x.sa && sl <= x.sb) || teile[teile.length - 1];
+        if (!t) break;
+        const f = (sl - t.sa) / Math.max(1e-6, t.sb - t.sa), d = einheit(sub(t.b, t.a)), p = add(add(t.a, mul(sub(t.b, t.a), f)), mul(rechts(d), -sd.sg * 0.012));
+        const m = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 0.02), stoff.licht.clone());
+        m.position.set(p[0], kantenHoehe(lf, sl) + 0.25, -p[1]);
+        m.rotation.y = Math.atan2(d[1], d[0]);
+        gruppe.add(tag(m, 'stufenlicht'));
+        S.stufenlichter.push(m);
+      }
+      zahl.stufenlichter = S.stufenlichter.length;
     }
-  }
-  for (const pd of S.podeste) { gruppe.add(tag(platte(pd.umriss, pd.hoehe, 0.2, stoff.tritt), 'podest')); zahl.podeste++; }
+  });
+  for (const pd of S.podeste) { gruppe.add(tag(platte(pd.umriss, pd.hoehe, 0.2, tritt), 'podest')); zahl.podeste++; }
   for (const g of S.gelaender) {
     if (g.lf || g.pfosten) continue;
+    if (A && A.podestWand && !g.loch) { halbwand(g.a, g.b, g.unten - 0.2, g.unten - 0.2, g.oben, g.oben); continue; }
     gruppe.add(tag(stab(g.a, g.oben, g.b, g.oben, 0.05, stoff.holz), 'gelaender'));
     gruppe.add(tag(stab(g.a, g.unten, g.a, g.oben, 0.03, stoff.holz), 'stab'));
     gruppe.add(tag(stab(g.b, g.unten, g.b, g.oben, 0.03, stoff.holz), 'stab'));
@@ -422,5 +473,6 @@ export function treppenBeschreiben(haus) {
     laeufe: S.laeufe.map((lf) => ({ linie: lf.linie, breite: lf.w, stufen: lf.n, h0: lf.h0, h1: lf.h1, steig: +lf.steig.toFixed(4), auftritt: +lf.tl.toFixed(4) })),
     podeste: S.podeste.map((p) => ({ umriss: p.umriss, hoehe: p.hoehe, zu: p.zu ? p.zu.id : null, raum: p.zuRaum })),
     gelaender: S.gelaender.length,
+    ausstattung: S.ausstattung, stufenlichter: (S.stufenlichter || []).length,
   }));
 }

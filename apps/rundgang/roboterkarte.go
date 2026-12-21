@@ -120,13 +120,11 @@ func (ks *kartenStand) ebene(id string) map[string]any {
 	return map[string]any{"bild": "karte/" + id + ".png?s=" + strings.NewReplacer(":", "", "-", "").Replace(ks.stand), "w": ks.k.w, "h": ks.k.h, "px_zu_m": zuM, "quelle": ks.k.quelle}
 }
 
-// karteBild: GET /karte/<floor>.png, the picture under the floor's furniture, for an admin's layer
+// karteBild: GET /karte/<floor>.png, the picture under the floor's plan, the top view's layer „Roberts Karte“ (for
+// everyone since 2026-12-21, owner: „wenn wir Karten übereinander legen, sieht man das nur beim Editieren statt immer“;
+// the household sees the same map in Homes' Hauskarte)
 func (p *platzer) karteBild(w http.ResponseWriter, r *http.Request) {
 	id, ok := strings.CutSuffix(r.PathValue("datei"), ".png")
-	if !istAdmin(r) {
-		satzAntwort(w, http.StatusForbidden, "Roberts Karte sehen nur Admins.")
-		return
-	}
 	p.mu.Lock()
 	ks, da := p.karten[id]
 	p.mu.Unlock()

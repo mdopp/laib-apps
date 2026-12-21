@@ -54,4 +54,11 @@
 #   einrichtung.go keeps the plan's own geraet over Homes' link); spots, uplighters, strips, sensors and blinds at their
 #   windows are page script, not counted (owner 2026-12-20: „auf den Fotos siehst du doch auch Lampen und Spots“;
 #   Rundgang growth approved by the owner, need + 1)
-9204 apps
+# 9,270: Robert's Wi-Fi and the map layer for everyone, about 66 lines (wlan.go: Homes' measurement of a floor put into
+#   the picture's pixels only where the floor lies on that very map, else the reason; karte.go keeps the map's names,
+#   also the one Homes' own alignment names (homes#533);
+#   platzer.go and roboterkarte.go give the layer „Roberts Karte“ to the whole family); the top view for everyone, its
+#   zoom, the roof, the stair's fittings and the new shapes are page script, not counted (owner 2026-12-21: „Wäre cool,
+#   wenn man Roberts WLAN-Abdeckung auch beim Haus begehen sieht“, „wenn wir Karten übereinander legen, sieht man das nur
+#   beim Editieren statt immer“; Rundgang growth approved by the owner, need + 1)
+9270 apps

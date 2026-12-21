@@ -8,7 +8,9 @@ const fs = require('fs');
 const path = require('path');
 const KARTE = fs.readFileSync(path.join(__dirname, 'karte-erdgeschoss.svg'));
 // Homes' alignment of the Erdgeschoss' plan (800 × 800 px) on that map (160 × 150 px, turned a quarter)
-const AUSRICHTUNG = { typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z', s: 1.0, w: Math.PI / 2, x: 150 / 160, y: 0, seite: 150 / 160 };
+const AUSRICHTUNG = { typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z', s: 1.0, w: Math.PI / 2, x: 150 / 160, y: 0, seite: 150 / 160, karte: 'EG' };
+// Robert's Wi-Fi measured on that map (bumper-wlan, through Homes): rectangles in its viewBox, good on the left, weak on the right
+const WLAN = { karte: 'EG', gemessen: '2026-12-19T11:23:02Z', stufen: { gut: [[0, 0, 80, 150]], mittel: [[80, 0, 50, 150]], schwach: [[130, 0, 30, 150]] } };
 // the same map as one of the floor's maps Homes keeps (for the top view's „Vorschlag suchen“)
 const ROBOTERKARTE = { sauger: 'vacuum.robert', karte: '4547', name: 'EG', typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z', bild_px: [160, 150] };
 
@@ -39,6 +41,9 @@ function anfang() {
     // a motion sensor the plan names; its temperature, as a Homes that sends readings would (a sensor's `anzeige`)
     'binary_sensor.bad_bewegung': { id: 'binary_sensor.bad_bewegung', name: 'Bewegungsmelder Bad', art: 'fenster', raum: 'bad', an: true, schaltbar: false, zustand: 'Bewegung' },
     'sensor.bad_temperatur': { id: 'sensor.bad_temperatur', name: 'Temperatur Bad', art: 'sensor', raum: 'bad', an: false, schaltbar: false, zustand: '18,5 °C' },
+    // the stair's step lights (demo/haus.json treppen ausstattung) and one blind over the two glass doors upstairs (`jalousie`)
+    'light.treppe': { id: 'light.treppe', name: 'Treppenlicht', art: 'licht', raum: 'wohnzimmer', an: false, farbe: [255, 200, 140], schaltbar: true },
+    'cover.balkon': { id: 'cover.balkon', name: 'Balkonjalousie', art: 'rollo', raum: 'bad', an: false, schaltbar: true },
     'cover.tor': { id: 'cover.tor', name: 'Kellertor', art: 'rollo', raum: 'kellerflur', an: false, schaltbar: true, geschaetzt: true },
   };
 }
@@ -50,7 +55,7 @@ function haus() {
   const raum = (id, name, fotos, moebel) => ({ id, name, fotos, moebel });
   return { stand: new Date().toISOString(), etagen: [
     { id: 'keller', name: 'Keller', geraete: alle.filter((d) => d.raum === 'kellerflur'), raeume: [raum('kellerflur', 'Kellerflur', [], [])] },
-    { id: 'erdgeschoss', name: 'Erdgeschoss', grundriss_px: [800, 800], karte: AUSRICHTUNG, roboterkarten: [ROBOTERKARTE], geraete: alle.filter((d) => ['wohnzimmer', 'kueche'].includes(d.raum)), raeume: [
+    { id: 'erdgeschoss', name: 'Erdgeschoss', grundriss_px: [800, 800], karte: AUSRICHTUNG, roboterkarten: [ROBOTERKARTE], wlan: WLAN, geraete: alle.filter((d) => ['wohnzimmer', 'kueche'].includes(d.raum)), raeume: [
       raum('wohnzimmer', 'Wohnzimmer', ['20261219-120000-abcdef'], [
         { name: 'Ecksofa', art: 'sofa', breite_m: 2.4, tiefe_m: 1.8, hoehe_m: 0.85, wo: 'hinten an der Wand' },
         { name: 'Couchtisch', art: 'tisch', breite_m: 1.0, tiefe_m: 0.6, hoehe_m: 0.45, wo: 'vor dem Sofa' },

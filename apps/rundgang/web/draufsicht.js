@@ -1,17 +1,26 @@
-// The top view for admins (owner 2026-12-19: „Admins verschieben Möbel“): „Möbel stellen“ opens the floor seen
-// from above, the small map made large, with the furniture where the server placed it. Tap a thing to choose it,
-// drag it to move it, turn it at its round handle or with two fingers. Letting go saves at once („Speichert …“,
-// then „Gespeichert“ or Homes'/the server's sentence why not); „Zurücksetzen“ gives the thing back to Robert's map
-// and the rules; „Fertig“ closes. Only an admin sees the button (the server says `darf_stellen`, from the box's
-// login) and only an admin's save is kept (eigen.go). A thing that stands several times (chairs around a table)
-// or that nobody named (`Unbekanntes Möbelstück`) is not dragged: its tap says why.
+// The top view (2D), for everyone (owner 2026-12-21: „Man sollte zwischen 3D und Draufsicht (2D) mit den Geräten drauf
+// einfach hin und her schalten können.“): the button „2D“ at the bottom shows the floor from above with its furniture
+// and its devices live (a lamp glows in its colour, a blind says open or shut, a player that plays is ringed); a tap on
+// a device switches it with the same rules as in 3D (dinge.schalten: „schaltet …“ at once, then its state or Homes'
+// sentence). The floors' buttons show another floor without moving you; your place and heading are the arrow, and
+// „3D“ puts you back where you were. Pinch and two fingers pan (a mouse: its wheel, and dragging on empty space), „Ganzes
+// Geschoss“ shows all of it again (owner 2026-12-21: „Möbel stellen: hier muss man zoomen können, sonst ist das zu
+// klein.“); symbols and labels keep their size on the screen, so zooming in names more. Layers, each remembered on the
+// device: „Roberts Karte“ under the plan (owner 2026-12-21: „wenn wir Karten übereinander legen, sieht man das nur beim
+// Editieren statt immer“) and „WLAN“, the robot's Wi-Fi measurement (gut, mittel, schwach; nothing where it did not
+// measure) with its date, laid with the same map (dinge.js draws it on the floors in 3D too).
 //
+// „Möbel stellen“ is an admin's mode of it (owner 2026-12-19: „Admins verschieben Möbel“): tap a thing to choose it,
+// drag it to move it (also zoomed in), turn it at its round handle or with a second finger. Letting go saves at once
+// („Speichert …“, then „Gespeichert“ or the server's sentence why not); „Zurücksetzen“ gives the thing back to Robert's
+// map and the rules; „Fertig“ ends the mode, back where it was started (the 3D view from its button at the top, else
+// the 2D view). Only an admin sees the button (the server says `darf_stellen`, from the box's login) and only an admin's
+// save is kept (eigen.go). A thing that stands several times (chairs around a table) or that nobody named
+// (`Unbekanntes Möbelstück`) is not dragged: its tap says why.
 //
-// „Roberts Karte“ (an admin's layer, owner 2026-12-19) draws the robot's map under the plan, as the server lays it
-// (haus.json's tie points or Homes' plan photo, roberts_karte {bild, px_zu_m}), so the fit can be seen. With the
-// layer on, „Vorschlag suchen“ asks the server to lay it by itself (GET ausrichten/<floor>, a few seconds: „Sucht …“
-// on the button), draws the proposal instead and says how much of Robert's floor lies in the rooms, now and then;
-// „Übernehmen“ keeps it (POST ausrichten/<floor>), „Verwerfen“ goes back to the map as it lies.
+// With the layer „Roberts Karte“ on, an admin's „Vorschlag suchen“ asks the server to lay the map by itself (GET
+// ausrichten/<floor>, a few seconds: „Sucht …“ on the button), draws the proposal instead and says how much of Robert's
+// floor lies in the rooms, now and then; „Übernehmen“ keeps it (POST ausrichten/<floor>), „Verwerfen“ goes back.
 //
 // „Geräte“ (owner 2026-12-20: „man findet nicht immer die Geräte, die man sucht. TV? Lampen überlagern sich“): every
 // device of the floor is a round symbol by its kind (lamp, TV/speaker, blind, switch, sensor …), never on top of
@@ -21,10 +30,10 @@
 // Platz“: it stands fanned out round its room's middle (dinge.js auffaechern) until someone puts it. Labels: the
 // chosen thing's always, the others' only where they fit, cut with „…“ inside their piece, never over another.
 //
-// It tells what it does: '[rundgang]' lines `draufsicht` {offen}, `stellen` {ding, x, y, w}, `gespeichert`,
-// `speicherfehler` {satz}, `zurueckgesetzt`, `geraete` {offen}, `suche` {wort, treffer}, `gefunden` {ding, geraet},
-// `ebene` {an, karte}, `vorschlag` {treffer, abdeckung, jetzt} or
-// {satz}, `uebernommen` {satz, gut}; window.rundgangDraufsicht for tests.
+// It tells what it does: '[rundgang]' lines `draufsicht` {offen, bearbeiten, etage}, `zoom` {z}, `ebene` {name, an},
+// `tippen` {geraet}, `stellen` {ding, x, y, w}, `gespeichert`, `speicherfehler` {satz}, `zurueckgesetzt`, `geraete`
+// {offen}, `suche` {wort, treffer}, `gefunden` {ding, geraet}, `vorschlag` {treffer, abdeckung, jetzt} or {satz},
+// `uebernommen` {satz, gut}; window.rundgangDraufsicht for tests.
 
 const ZEIT = 10000; // ms a save waits for its answer
 const SUCHZEIT = 45000; // ms the search for a proposal may take
@@ -107,43 +116,64 @@ export function symbolArt(d) {
   return { licht: 'licht', rollo: 'rollo', schalter: 'schalter', heizung: 'heizung', sauger: 'sauger' }[d.art] || 'sensor';
 }
 
-export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
-  const knopf = document.getElementById('stellen'), feld = document.getElementById('draufsicht');
+export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZeigen = () => {} }) {
+  const knopf = document.getElementById('stellen'), feld = document.getElementById('draufsicht'), ansicht = document.getElementById('ansicht');
   const leinwand = feld.querySelector('canvas'), cx = leinwand.getContext('2d');
   const status = feld.querySelector('[role=status]'), titel = feld.querySelector('h2'), hinweis = feld.querySelector('[data-hinweis]');
   const zurueck = feld.querySelector('[data-zurueck]'), fertig = feld.querySelector('[data-fertig]');
-  const ebeneKnopf = feld.querySelector('[data-ebene]'), suchen = feld.querySelector('[data-suchen]');
-  const uebernehmen = feld.querySelector('[data-uebernehmen]'), verwerfen = feld.querySelector('[data-verwerfen]');
+  const ebeneKnopf = feld.querySelector('[data-ebene]'), wlanKnopf = feld.querySelector('[data-wlan]'), legende = feld.querySelector('[data-legende]');
+  const ganzKnopf = feld.querySelector('[data-ganz]'), bearbeitenKnopf = feld.querySelector('[data-bearbeiten]');
+  const suchen = feld.querySelector('[data-suchen]'), uebernehmen = feld.querySelector('[data-uebernehmen]'), verwerfen = feld.querySelector('[data-verwerfen]');
   const geraeteKnopf = feld.querySelector('[data-geraete]'), geraeteFeld = feld.querySelector('[data-geraete-feld]');
   const sucheEl = feld.querySelector('[data-suche]'), listeEl = feld.querySelector('[data-geraete-liste]');
   let geraeteAn = false, symbole = [], etiketten = []; // the list open; the symbols and labels as last drawn (screen px)
-  let ebene = false, vorschlag = null; // the layer on; the server's proposal {px_zu_m, vorschlag, karte_bild, …}
+  let vorschlag = null; // the server's proposal {px_zu_m, vorschlag, karte_bild, …}
   const bilder = new Map(); // address → a loaded picture
   const ui = getComputedStyle(document.documentElement), tok = (n) => ui.getPropertyValue(n).trim();
-  let gewaehlt = null, lokal = new Map(), speichert = false, offen = false;
+  let gewaehlt = null, lokal = new Map(), speichert = false, offen = false, bearbeiten = false, vonDrei = false;
+  let E = ich.e; // the floor shown: the floor's buttons change it, never where you stand
+  const sicht = { z: 1, tx: 0, ty: 0 }; // zoom and pan over the whole floor (canvas px)
   const zeiger = new Map(); // pointerId → {x, y}
-  let zug = null; // {art: 'ziehen'|'drehen'|'zwei', …}
+  let zug = null; // {art: 'ziehen'|'drehen'|'zwei'|'schieben'|'kneifen', …}
 
   const schluessel = (m) => m.k || `${m.etage}/${m.raum}/${m.name}`;
-  const liste = () => dinge.liste.filter((m) => m.etage === ich.e.id).map((m) => ({ ...m, ...(lokal.get(schluessel(m)) || {}) }));
+  const liste = () => dinge.liste.filter((m) => m.etage === E.id).map((m) => ({ ...m, ...(lokal.get(schluessel(m)) || {}) }));
   // the floor's devices, each as a thing of the top view (key g:<id>, dragged like one, saved under its id)
-  const geraete = () => (dinge.geraeteListe || []).filter((d) => d.etage === ich.e.id)
+  const geraete = () => (dinge.geraeteListe || []).filter((d) => d.etage === E.id)
     .map((d) => ({ ...d, geraet: true, ding: d.id, ziehbar: !d.amDing, k: 'g:' + d.id, w: 0, ...(lokal.get('g:' + d.id) || {}) }));
   const sage = (text, art = '') => { status.textContent = text; status.dataset.art = art; };
 
-  // ---- the picture: metres ↔ the canvas ----
+  // ---- the picture: metres ↔ the canvas, the floor fitted, then zoomed and panned ----
   let mass = null;
   function rahmen() {
     const r = leinwand.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
     leinwand.width = Math.round(r.width * dpr); leinwand.height = Math.round(r.height * dpr);
-    const pts = [...ich.e.raeume.flatMap((x) => x.umriss), ...ich.e.waende.flatMap((w) => [w.a, w.b])];
+    const pts = [...E.raeume.flatMap((x) => x.umriss), ...E.waende.flatMap((w) => [w.a, w.b])];
     const x0 = Math.min(...pts.map((p) => p[0])), x1 = Math.max(...pts.map((p) => p[0]));
     const y0 = Math.min(...pts.map((p) => p[1])), y1 = Math.max(...pts.map((p) => p[1]));
-    const rand = 16 * dpr, s = Math.min((leinwand.width - 2 * rand) / (x1 - x0), (leinwand.height - 2 * rand) / (y1 - y0));
-    const ox = (leinwand.width - (x1 - x0) * s) / 2, oy = (leinwand.height - (y1 - y0) * s) / 2;
-    mass = { s, dpr, rect: r, x0, y0, ox, oy,
-      px: ([x, y]) => [ox + (x - x0) * s, leinwand.height - oy - (y - y0) * s],
-      m: (sx, sy) => [x0 + ((sx - r.left) * dpr - ox) / s, y0 + (leinwand.height - oy - (sy - r.top) * dpr) / s] };
+    const rand = 16 * dpr, s0 = Math.min((leinwand.width - 2 * rand) / (x1 - x0), (leinwand.height - 2 * rand) / (y1 - y0));
+    const ox = (leinwand.width - (x1 - x0) * s0) / 2, oy = (leinwand.height - (y1 - y0) * s0) / 2;
+    // X = s x + bx, Y = -s y + by (canvas px): fitted (s0, ox, oy), then sicht's zoom z and pan (tx, ty)
+    const s = s0 * sicht.z, bx = (ox - x0 * s0) * sicht.z + sicht.tx, by = (leinwand.height - oy + y0 * s0) * sicht.z + sicht.ty;
+    mass = { s, s0, dpr, rect: r, bx, by,
+      px: ([x, y]) => [s * x + bx, -s * y + by],
+      m: (sx, sy) => [((sx - r.left) * dpr - bx) / s, (by - (sy - r.top) * dpr) / s] };
+  }
+  // zoom by f round the canvas point q (px), within 1 … 10 times the whole floor
+  function zoomen(f, q) {
+    const z = Math.max(1, Math.min(10, sicht.z * f)), k = z / sicht.z;
+    // a canvas point P = z·B + t stays under q: t' = q − (q − t)·k
+    sicht.tx = q[0] - (q[0] - sicht.tx) * k;
+    sicht.ty = q[1] - (q[1] - sicht.ty) * k;
+    sicht.z = z;
+    if (z === 1) { sicht.tx = sicht.ty = 0; }
+    ganzKnopf.hidden = z === 1;
+  }
+  function ganz() {
+    Object.assign(sicht, { z: 1, tx: 0, ty: 0 });
+    ganzKnopf.hidden = true;
+    erzaehle('zoom', { z: 1, etage: E.id });
+    zeichnen();
   }
   const ecken = (m) => {
     if (m.umriss && !lokal.has(schluessel(m))) return m.umriss;
@@ -155,6 +185,9 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
     return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => [m.x + (a * u[0] * m.b) / 2 + (b * n[0] * m.t) / 2, m.y + (a * u[1] * m.b) / 2 + (b * n[1] * m.t) / 2]);
   };
   const griff = (m) => [m.x + Math.cos(m.w) * (m.b / 2 + GRIFF), m.y + Math.sin(m.w) * (m.b / 2 + GRIFF)];
+  // a device's live state (dinge.js): on, its colour, its words; a lamp's colour as css
+  const live = (id) => (dinge.zustand && dinge.zustand(id)) || {};
+  const farbeCss = (z) => (z.farbe ? `rgb(${z.farbe.join(',')})` : tok('--warn'));
 
   function zeichnen() {
     if (!offen) return;
@@ -162,14 +195,15 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
     const { px, s, dpr } = mass;
     const pfad = (poly) => { cx.beginPath(); poly.forEach((p, i) => (i ? cx.lineTo(...px(p)) : cx.moveTo(...px(p)))); cx.closePath(); };
     cx.clearRect(0, 0, leinwand.width, leinwand.height);
-    const unter = ebene && roberts();
+    const unter = dinge.ebenen.karte && roberts();
     if (unter) karteMalen(unter);
     cx.globalAlpha = unter ? 0.45 : 1; // the plan over Robert's map, so both are seen
-    for (const r of ich.e.raeume) { pfad(r.umriss); cx.fillStyle = r.begehbar ? tok('--line') : tok('--edge'); cx.fill(); }
+    for (const r of E.raeume) { pfad(r.umriss); cx.fillStyle = r.begehbar ? tok('--line') : tok('--edge'); cx.fill(); }
     cx.globalAlpha = 1;
-    for (const t of ich.e.treppen) { pfad(t.umriss); cx.fillStyle = tok('--warn-soft'); cx.fill(); }
+    if (dinge.ebenen.wlan) wlanMalen();
+    for (const t of E.treppen) { pfad(t.umriss); cx.fillStyle = tok('--warn-soft'); cx.fill(); }
     cx.strokeStyle = tok('--muted');
-    for (const w of ich.e.waende) {
+    for (const w of E.waende) {
       for (const st of w.stuecke) {
         if (!st.fest || st.glas) continue;
         cx.lineWidth = Math.max(1.5 * dpr, w.d * s);
@@ -181,27 +215,30 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
     }
     const ms = liste().sort((a, b) => b.b * b.t - a.b * a.t); // the small ones on top
     for (const m of ms) {
-      const sel = gewaehlt && schluessel(m) === gewaehlt;
+      const sel = gewaehlt && schluessel(m) === gewaehlt, z = m.mitGeraet ? live(m.mitGeraet) : {};
       if (m.form === 'sensor') { // a sensor: a dot
         const [x, y] = px([m.x, m.y]);
-        cx.beginPath(); cx.arc(x, y, 4 * dpr, 0, 2 * Math.PI); cx.fillStyle = sel ? tok('--accent') : tok('--muted'); cx.fill();
+        cx.beginPath(); cx.arc(x, y, 4 * dpr, 0, 2 * Math.PI); cx.fillStyle = sel ? tok('--accent') : z.an ? tok('--warn') : tok('--muted'); cx.fill();
         continue;
       }
-      if (m.form === 'spot' && m.b <= 3 * m.t) { // a spot in the ceiling: a small ring, not a box
-        const [x, y] = px([m.x, m.y]);
-        cx.beginPath(); cx.arc(x, y, Math.max(4 * dpr, (m.b / 2) * s), 0, 2 * Math.PI);
+      if (m.form === 'spot' && m.b <= 3 * m.t) { // a spot in the ceiling: a small ring, glowing when its lamp is on
+        const [x, y] = px([m.x, m.y]), r = Math.max(4 * dpr, (m.b / 2) * s);
+        if (z.an) glimmen(x, y, r * 2.4, farbeCss(z));
+        cx.beginPath(); cx.arc(x, y, r, 0, 2 * Math.PI);
+        if (z.an) { cx.fillStyle = farbeCss(z); cx.fill(); }
         cx.lineWidth = (sel ? 3 : 1.5) * dpr; cx.strokeStyle = sel ? tok('--accent') : tok('--muted'); cx.stroke();
         continue;
       }
+      if (z.an && m.mitGeraet) { const [x, y] = px([m.x, m.y]); glimmen(x, y, Math.max(18 * dpr, (Math.max(m.b, m.t) / 2) * s * 1.6), farbeCss(z)); }
       pfad(ecken(m));
-      cx.fillStyle = sel ? tok('--accent-soft') : m.ziehbar ? tok('--panel') : tok('--line');
+      cx.fillStyle = sel ? tok('--accent-soft') : m.ziehbar && bearbeiten ? tok('--panel') : tok('--line');
       cx.fill();
       cx.lineWidth = (sel ? 3 : 1) * dpr;
-      cx.setLineDash(m.ziehbar ? [] : [4 * dpr, 3 * dpr]);
-      cx.strokeStyle = sel ? tok('--accent') : m.vonHand ? tok('--warn') : tok('--muted');
+      cx.setLineDash(m.ziehbar || !bearbeiten ? [] : [4 * dpr, 3 * dpr]);
+      cx.strokeStyle = sel ? tok('--accent') : m.vonHand && bearbeiten ? tok('--warn') : tok('--muted');
       cx.stroke();
       cx.setLineDash([]);
-      if (sel && m.ziehbar) {
+      if (sel && m.ziehbar && bearbeiten) {
         const [gx, gy] = px(griff(m)), [x, y] = px([m.x, m.y]);
         cx.strokeStyle = tok('--accent'); cx.lineWidth = 2 * dpr;
         cx.beginPath(); cx.moveTo(x, y); cx.lineTo(gx, gy); cx.stroke();
@@ -218,36 +255,68 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
         cx.beginPath(); cx.moveTo(...echt); cx.lineTo(x, y); cx.stroke();
         cx.beginPath(); cx.arc(echt[0], echt[1], 2 * dpr, 0, 2 * Math.PI); cx.fillStyle = tok('--muted'); cx.fill();
       }
-      symbolMalen(d, x, y, R, d.k === gewaehlt);
+      symbolMalen(d, x, y, R, d.k === gewaehlt, live(d.id));
     }
     etikettenMalen(ms);
+    ichMalen();
   }
 
-  // a device's symbol: a round badge, the kind drawn inside (a bulb, a screen, a speaker, a blind's slats …)
-  function symbolMalen(d, x, y, R, sel) {
-    const { dpr } = mass, ink = sel ? tok('--accent-ink') : tok('--ink'), u = R / 13;
+  // a lamp's light round it in its colour, fading out
+  function glimmen(x, y, r, farbe) {
+    const g = cx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, farbe);
+    g.addColorStop(1, 'transparent');
+    cx.globalAlpha = 0.55;
+    cx.fillStyle = g;
+    cx.beginPath(); cx.arc(x, y, r, 0, 2 * Math.PI); cx.fill();
+    cx.globalAlpha = 1;
+  }
+
+  // where you stand and look: the arrow, on your floor only
+  function ichMalen() {
+    if (ich.e !== E) return;
+    const [x, y] = mass.px([ich.x, ich.y]), a = (ich.blick * Math.PI) / 180, d = mass.dpr;
+    cx.fillStyle = tok('--accent'); cx.strokeStyle = tok('--panel'); cx.lineWidth = 2 * d;
+    cx.beginPath();
+    cx.moveTo(x + Math.sin(a) * 16 * d, y - Math.cos(a) * 16 * d);
+    cx.lineTo(x + Math.sin(a + 2.5) * 10 * d, y - Math.cos(a + 2.5) * 10 * d);
+    cx.lineTo(x + Math.sin(a - 2.5) * 10 * d, y - Math.cos(a - 2.5) * 10 * d);
+    cx.closePath();
+    cx.stroke(); cx.fill();
+  }
+
+  // a device's symbol: a round badge, the kind drawn inside (a bulb, a screen, a speaker, a blind's slats …); live: a
+  // lamp that is on glows and is filled in its colour, a blind shut has its slats down, a player that plays is ringed
+  function symbolMalen(d, x, y, R, sel, z = {}) {
+    const { dpr } = mass, art = symbolArt(d), licht = art === 'licht' && z.an;
+    if (licht) glimmen(x, y, R * 2.6, farbeCss(z));
     if (sel) { cx.beginPath(); cx.arc(x, y, R + 5 * dpr, 0, 2 * Math.PI); cx.fillStyle = tok('--accent-soft'); cx.fill(); }
     cx.beginPath(); cx.arc(x, y, R, 0, 2 * Math.PI);
-    cx.fillStyle = sel ? tok('--accent') : tok('--panel'); cx.fill();
+    cx.fillStyle = sel ? tok('--accent') : licht ? farbeCss(z) : tok('--panel'); cx.fill();
     cx.setLineDash(d.ohnePlatz && !sel ? [3 * dpr, 2 * dpr] : []);
-    cx.lineWidth = 1.5 * dpr; cx.strokeStyle = sel ? tok('--accent') : d.vonHand ? tok('--warn') : tok('--muted'); cx.stroke();
+    const spielt = (art === 'tv' || art === 'lautsprecher') && z.an;
+    cx.lineWidth = (spielt ? 3 : 1.5) * dpr; cx.strokeStyle = sel ? tok('--accent') : spielt ? tok('--ok') : d.vonHand && bearbeiten ? tok('--warn') : tok('--muted'); cx.stroke();
     cx.setLineDash([]);
+    const ink = sel ? tok('--accent-ink') : tok('--ink'), u = R / 13;
     cx.strokeStyle = cx.fillStyle = ink; cx.lineWidth = 1.6 * u;
     const linie = (...p) => { cx.beginPath(); cx.moveTo(x + p[0] * u, y + p[1] * u); for (let i = 2; i < p.length; i += 2) cx.lineTo(x + p[i] * u, y + p[i + 1] * u); cx.stroke(); };
     const kreis = (a, b, r, voll) => { cx.beginPath(); cx.arc(x + a * u, y + b * u, r * u, 0, 2 * Math.PI); voll ? cx.fill() : cx.stroke(); };
-    const art = symbolArt(d);
     if (art === 'licht') { kreis(0, -2, 5, false); linie(-2.5, 4, 2.5, 4); linie(-2, 6.5, 2, 6.5); }
     else if (art === 'tv') { cx.strokeRect(x - 7 * u, y - 5 * u, 14 * u, 9 * u); linie(-3, 7, 3, 7); }
     else if (art === 'lautsprecher') { cx.strokeRect(x - 5 * u, y - 7 * u, 10 * u, 14 * u); kreis(0, 2, 2.5, false); kreis(0, -4, 1, true); }
-    else if (art === 'rollo') { cx.strokeRect(x - 6 * u, y - 6 * u, 12 * u, 12 * u); linie(-6, -2, 6, -2); linie(-6, 2, 6, 2); }
-    else if (art === 'schalter') { cx.strokeRect(x - 4 * u, y - 7 * u, 8 * u, 14 * u); kreis(0, -3, 2, true); }
+    else if (art === 'rollo') { // open: its slats up in the box; shut: down over the window
+      cx.strokeRect(x - 6 * u, y - 6 * u, 12 * u, 12 * u);
+      for (const yy of z.an === false ? [-2, 1, 4] : [-4]) linie(-6, yy, 6, yy);
+    }
+    else if (art === 'schalter') { cx.strokeRect(x - 4 * u, y - 7 * u, 8 * u, 14 * u); kreis(0, z.an ? -3 : 3, 2, true); }
     else if (art === 'heizung') { for (const a of [-5, -1.7, 1.7, 5]) linie(a, -6, a, 6); }
     else if (art === 'sauger') { kreis(0, 0, 6, false); kreis(0, -2, 1.5, true); }
     else { kreis(0, 0, 2, true); cx.beginPath(); cx.arc(x, y, 6 * u, -0.8, 0.8); cx.stroke(); }
   }
 
   // the labels: the chosen thing's always (on a pill), then the furniture's inside its piece and the devices' under
-  // their symbol, each only where it overlaps neither another label nor a symbol; cut with „…“ to fit
+  // their symbol, each only where it overlaps neither another label nor a symbol; cut with „…“ to fit. Their size is
+  // the screen's, whatever the zoom: zoomed in, more of them fit
   function etikettenMalen(ms) {
     const { px, dpr } = mass, h = 13 * dpr, frei = [];
     cx.font = `${12 * dpr}px ${tok('--font') || 'sans-serif'}`;
@@ -297,38 +366,70 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
     cx.textBaseline = 'alphabetic';
   }
 
-  // ---- Robert's map under the plan ----
+  // ---- the layers: Robert's map under the plan, his Wi-Fi over it ----
   // the layer's picture and pixels → metres: the proposal's while there is one, else the map as the server lays it
   function roberts() {
-    const k = vorschlag ? { bild: vorschlag.karte_bild, px_zu_m: vorschlag.px_zu_m } : (dinge.robertsKarte || {})[ich.e.id];
+    const k = vorschlag ? { bild: vorschlag.karte_bild, px_zu_m: vorschlag.px_zu_m } : (dinge.robertsKarte || {})[E.id];
     if (!k || !k.bild) return null;
     let b = bilder.get(k.bild);
     if (!b) { b = new Image(); b.onload = zeichnen; b.src = k.bild; bilder.set(k.bild, b); }
     return b.complete && b.naturalWidth ? { b, a: k.px_zu_m } : null;
   }
+  // the canvas transform for a picture's pixels (u, v) → metres by a: X = s(a0 u + a1 v + a2) + bx, Y = -s(a3 u + a4 v + a5) + by
+  const aufBild = (a) => { const { s, bx, by } = mass; cx.setTransform(s * a[0], -s * a[3], s * a[1], -s * a[4], s * a[2] + bx, -s * a[5] + by); };
   function karteMalen({ b, a }) {
-    // canvas = m → screen (px) after pixels → metres (a): x' = s(a0 u + a1 v + a2 - x0) + ox, y' = H - oy - s(a3 u + a4 v + a5 - y0)
-    const { s, x0, y0, ox, oy } = mass, H = leinwand.height;
     cx.save();
     cx.imageSmoothingEnabled = false;
-    cx.setTransform(s * a[0], -s * a[3], s * a[1], -s * a[4], s * (a[2] - x0) + ox, H - oy - s * (a[5] - y0));
+    aufBild(a);
     cx.drawImage(b, 0, 0);
     cx.restore();
   }
-  function ebeneZeigen() {
-    ebeneKnopf.setAttribute('aria-pressed', String(ebene));
-    suchen.hidden = !ebene;
-    uebernehmen.hidden = verwerfen.hidden = !(ebene && vorschlag);
+
+  function wlanMalen() {
+    const w = (dinge.wlan || {})[E.id];
+    if (!w) return;
+    cx.save();
+    aufBild(w.px_zu_m);
+    cx.globalAlpha = 0.5;
+    for (const stufe of ['gut', 'mittel', 'schwach']) {
+      cx.fillStyle = tok('--wlan-' + stufe) || tok('--muted');
+      for (const [x, y, b, h] of w.stufen[stufe] || []) cx.fillRect(x, y, b, h);
+    }
+    cx.restore();
+  }
+  function ebenenZeigen() {
+    const k = (dinge.robertsKarte || {})[E.id], w = (dinge.wlan || {})[E.id];
+    ebeneKnopf.hidden = !k && !(bearbeiten && dinge.darfStellen); // an admin may lay a map that is not there yet
+    ebeneKnopf.setAttribute('aria-pressed', String(dinge.ebenen.karte));
+    wlanKnopf.hidden = !dinge.wlanIrgendwo;
+    wlanKnopf.setAttribute('aria-pressed', String(dinge.ebenen.wlan));
+    legende.hidden = !dinge.ebenen.wlan || !dinge.wlanIrgendwo;
+    legende.querySelector('span').textContent = w ? `WLAN, von Robert gemessen am ${datum(w.gemessen)}:` : wlanFehlt(E.id);
+    legende.querySelector('ul').hidden = !w;
+    suchen.hidden = !(bearbeiten && dinge.ebenen.karte);
+    uebernehmen.hidden = verwerfen.hidden = !(bearbeiten && dinge.ebenen.karte && vorschlag);
     zeichnen();
   }
+  const datum = (t) => { const d = new Date(t); return isNaN(d) ? 'unbekannt' : d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+  function wlanFehlt(id) {
+    const g = (dinge.wlanGrund || {})[id];
+    return g === 'andere_karte' ? 'Roberts letzte WLAN-Messung ist von einer anderen Karte – auf diesem Geschoss gibt es keine.'
+      : 'Auf diesem Geschoss hat Robert kein WLAN gemessen.';
+  }
   ebeneKnopf.addEventListener('click', () => {
-    ebene = !ebene;
-    if (!ebene) vorschlag = null;
-    const da = !!(dinge.robertsKarte || {})[ich.e.id];
-    erzaehle('ebene', { an: ebene, karte: da, etage: ich.e.id });
-    if (ebene && !da) sage('Auf diesem Geschoss liegt Roberts Karte noch nicht – „Vorschlag suchen“ legt sie hin.');
-    ebeneZeigen();
+    dinge.ebene('karte', !dinge.ebenen.karte);
+    if (!dinge.ebenen.karte) vorschlag = null;
+    const da = !!(dinge.robertsKarte || {})[E.id];
+    erzaehle('ebene', { name: 'karte', an: dinge.ebenen.karte, karte: da, etage: E.id });
+    if (dinge.ebenen.karte && !da) sage('Auf diesem Geschoss liegt Roberts Karte noch nicht – „Vorschlag suchen“ legt sie hin.');
+    ebenenZeigen();
   });
+  wlanKnopf.addEventListener('click', () => {
+    dinge.ebene('wlan', !dinge.ebenen.wlan);
+    erzaehle('ebene', { name: 'wlan', an: dinge.ebenen.wlan, da: !!(dinge.wlan || {})[E.id], etage: E.id });
+    ebenenZeigen();
+  });
+  ganzKnopf.addEventListener('click', ganz);
   const prozent = (x) => `${Math.round(x * 100)} %`;
   async function fragen(knopf, laeuft, zeit, url, init) { // a button's request: „… läuft“ on it, an honest end
     knopf.disabled = true; knopf.setAttribute('aria-busy', 'true');
@@ -350,70 +451,113 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
   }
   suchen.addEventListener('click', async () => {
     sage('Sucht, wie Roberts Karte am besten auf das Geschoss passt …', 'laeuft');
-    const { ok, j } = await fragen(suchen, 'Sucht …', SUCHZEIT, `ausrichten/${encodeURIComponent(ich.e.id)}`, {});
+    const { ok, j } = await fragen(suchen, 'Sucht …', SUCHZEIT, `ausrichten/${encodeURIComponent(E.id)}`, {});
     if (!ok) { sage(j.satz, 'fehler'); erzaehle('vorschlag', { satz: j.satz }); return; }
     vorschlag = j;
     const v = j.vorschlag, jetzt = j.jetzt ? ` (so wie sie jetzt liegt: ${prozent(j.jetzt.treffer)})` : '';
     sage(`Vorschlag: ${prozent(v.treffer)} von Roberts Boden liegen in den Räumen${jetzt}, ${prozent(v.abdeckung)} der Räume hat er befahren. Passt es, tippe „Übernehmen“.`, 'fertig');
     erzaehle('vorschlag', { treffer: v.treffer, abdeckung: v.abdeckung, jetzt: j.jetzt ? j.jetzt.treffer : null, ms: j.ms });
-    ebeneZeigen();
+    ebenenZeigen();
   });
-  verwerfen.addEventListener('click', () => { vorschlag = null; sage('Verworfen: Roberts Karte liegt wie vorher.'); ebeneZeigen(); });
+  verwerfen.addEventListener('click', () => { vorschlag = null; sage('Verworfen: Roberts Karte liegt wie vorher.'); ebenenZeigen(); });
   uebernehmen.addEventListener('click', async () => {
     if (!vorschlag) return;
     sage('Übernimmt …', 'laeuft');
-    const { ok, j } = await fragen(uebernehmen, 'Übernimmt …', ZEIT, `ausrichten/${encodeURIComponent(ich.e.id)}`,
+    const { ok, j } = await fragen(uebernehmen, 'Übernimmt …', ZEIT, `ausrichten/${encodeURIComponent(E.id)}`,
       { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ vorschlag: vorschlag.vorschlag }) });
     erzaehle('uebernommen', { gut: ok, satz: j.satz });
     if (ok) { vorschlag = null; await dinge.holen(); } // the server lays the map anew: the furniture follows
     sage(j.satz || 'Übernommen.', ok ? 'fertig' : 'fehler');
-    ebeneZeigen();
+    ebenenZeigen();
   });
 
-  // ---- choosing, dragging, turning ----
+  // ---- choosing, dragging, turning; panning and zooming; a tap switches ----
   const alles = () => [...liste(), ...geraete()];
   const symbolBei = (sx, sy) => { // a device's symbol under the finger (a little bigger than drawn: a thumb)
     const x = (sx - mass.rect.left) * mass.dpr, y = (sy - mass.rect.top) * mass.dpr;
     const s = symbole.filter((q) => Math.hypot(q.x - x, q.y - y) < (SYMBOL + 4) * mass.dpr).sort((a, b) => Math.hypot(a.x - x, a.y - y) - Math.hypot(b.x - x, b.y - y))[0];
     const d = s && geraete().find((x) => x.k === s.d.k);
-    const ding = d && d.amDing && liste().find((m) => m.name === d.moebel && m.mitGeraet === d.id && m.ziehbar);
+    const ding = bearbeiten && d && d.amDing && liste().find((m) => m.name === d.moebel && m.mitGeraet === d.id && m.ziehbar);
     return ding || d || null;
   };
-  const getroffen = (p) => liste().filter((m) => innen(p, ecken(m))).sort((a, b) => a.b * a.t - b.b * b.t)[0] || null;
+  // the thing under a point: the smallest; a small one (a spot, a sensor) also a little beside it, for a thumb
+  const getroffen = (p) => liste().filter((m) => innen(p, ecken(m)) || Math.hypot(p[0] - m.x, p[1] - m.y) < Math.max(m.b, m.t) / 2 + (14 * mass.dpr) / mass.s && Math.max(m.b, m.t) < 0.3)
+    .sort((a, b) => a.b * a.t - b.b * b.t)[0] || null;
   const amGriff = (sx, sy) => {
-    const m = gewaehlt && liste().find((x) => schluessel(x) === gewaehlt);
+    const m = bearbeiten && gewaehlt && liste().find((x) => schluessel(x) === gewaehlt);
     if (!m || !m.ziehbar) return null;
     const [gx, gy] = mass.px(griff(m)), r = mass.rect;
     return Math.hypot((sx - r.left) * mass.dpr - gx, (sy - r.top) * mass.dpr - gy) < 24 * mass.dpr ? m : null;
   };
   function waehle(m) {
     gewaehlt = m ? schluessel(m) : null;
-    zurueck.hidden = !(m && m.vonHand);
-    if (!m) sage('Tippe ein Möbel oder Gerät an – „Geräte“ sucht eines.');
+    zurueck.hidden = !(bearbeiten && m && m.vonHand);
+    if (!m) sage(bearbeiten ? 'Tippe ein Möbel oder Gerät an – „Geräte“ sucht eines.' : 'Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.');
     else if (m.geraet && m.amDing) sage(`${m.name} (${m.raumName}) ist im Plan „${m.moebel}“ – es steht, wo das steht.`);
     else if (m.geraet) sage(`${m.name} (${m.raumName})${m.ohnePlatz ? ', noch ohne Platz' : m.fenster ? ', am Fenster' : ''}: ziehen zum Verschieben.`);
     else if (!m.ziehbar) sage(m.art === 'unbekannt' ? 'Das ist, wo Robert nicht hinkommt – niemand hat es benannt; es lässt sich nicht verschieben.' : `${m.name} steht mehrmals da und lässt sich hier nicht einzeln verschieben.`);
     else sage(`${m.name}: ziehen zum Verschieben, am runden Griff drehen.`);
     zeichnen();
   }
+  // a tap outside the mode: a device switches (or says what it sees), a thing says its name
+  async function tippen(sx, sy) {
+    const d = symbolBei(sx, sy), m = !d && getroffen(mass.m(sx, sy)), id = d ? d.id : m && m.mitGeraet;
+    if (!id) { gewaehlt = m ? schluessel(m) : null; sage(m ? `${m.name} (${m.raumName})` : 'Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.'); zeichnen(); return; }
+    gewaehlt = d ? d.k : schluessel(m);
+    erzaehle('tippen', { geraet: id, etage: E.id });
+    const name = (d || m).name;
+    if (!live(id).schaltbar) { sage(await dinge.schalten(id).then((a) => (a && a.satz) || name)); zeichnen(); return; }
+    sage(`${name}: schaltet …`, 'laeuft');
+    zeichnen();
+    const a = await dinge.schalten(id);
+    sage(a ? a.satz : `${name}: ${live(id).zustand || ''}`, a && !a.ok ? 'fehler' : 'fertig');
+    zeichnen();
+  }
   const winkel = () => { const [a, b] = [...zeiger.values()]; return Math.atan2(-(b.y - a.y), b.x - a.x); };
+  const abstandZwei = () => { const [a, b] = [...zeiger.values()]; return Math.hypot(b.x - a.x, b.y - a.y); };
+  const mitteZwei = () => { const [a, b] = [...zeiger.values()]; return [((a.x + b.x) / 2 - mass.rect.left) * mass.dpr, ((a.y + b.y) / 2 - mass.rect.top) * mass.dpr]; };
   leinwand.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     leinwand.setPointerCapture(e.pointerId);
     zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (speichert) return;
-    const m = gewaehlt && alles().find((x) => schluessel(x) === gewaehlt);
-    if (zeiger.size === 2 && m && m.ziehbar) { zug = { art: 'zwei', m, w0: m.w, a0: winkel() }; return; }
+    if (zeiger.size === 2) { // a second finger: turns the thing being dragged, else pinches the picture
+      if (zug && zug.art === 'ziehen' && zug.m.ziehbar && bearbeiten) { zug = { art: 'zwei', m: zug.m, w0: zug.m.w, a0: winkel(), weg: zug.weg }; return; }
+      zug = { art: 'kneifen', d0: abstandZwei(), m0: mitteZwei() };
+      return;
+    }
+    if (zeiger.size > 2) return;
+    const start = { x: e.clientX, y: e.clientY };
+    if (!bearbeiten) { zug = { art: 'schieben', start, x: e.clientX, y: e.clientY, weg: 0 }; return; }
     const g = amGriff(e.clientX, e.clientY);
     if (g) { zug = { art: 'drehen', m: g }; return; }
     const t = symbolBei(e.clientX, e.clientY) || getroffen(mass.m(e.clientX, e.clientY));
     if (!t || (gewaehlt && schluessel(t) !== gewaehlt) || !gewaehlt) waehle(t);
     if (t && t.ziehbar) { const [x, y] = mass.m(e.clientX, e.clientY); zug = { art: 'ziehen', m: t, dx: t.x - x, dy: t.y - y, weg: 0 }; }
+    else zug = { art: 'schieben', start, x: e.clientX, y: e.clientY, weg: 0, still: true }; // empty space: pans
   });
   leinwand.addEventListener('pointermove', (e) => {
     if (!zeiger.has(e.pointerId)) return;
     zeiger.set(e.pointerId, { x: e.clientX, y: e.clientY });
     if (!zug) return;
+    if (zug.art === 'schieben') {
+      sicht.tx += (e.clientX - zug.x) * mass.dpr; sicht.ty += (e.clientY - zug.y) * mass.dpr;
+      zug.weg += Math.hypot(e.clientX - zug.x, e.clientY - zug.y);
+      zug.x = e.clientX; zug.y = e.clientY;
+      if (sicht.z === 1 && zug.weg > 0) ganzKnopf.hidden = false; // panned: „Ganzes Geschoss“ brings it back
+      zeichnen();
+      return;
+    }
+    if (zug.art === 'kneifen') {
+      if (zeiger.size < 2) return;
+      const d = abstandZwei(), m = mitteZwei();
+      zoomen(d / Math.max(1, zug.d0), m);
+      sicht.tx += m[0] - zug.m0[0]; sicht.ty += m[1] - zug.m0[1];
+      zug.d0 = d; zug.m0 = m;
+      if (sicht.z > 1 || sicht.tx || sicht.ty) ganzKnopf.hidden = false;
+      zeichnen();
+      return;
+    }
     const k = schluessel(zug.m), alt = lokal.get(k) || { x: zug.m.x, y: zug.m.y, w: zug.m.w };
     if (zug.art === 'ziehen') {
       const [x, y] = mass.m(e.clientX, e.clientY);
@@ -434,10 +578,24 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
     if (zeiger.size || !zug) return;
     const z = zug;
     zug = null;
+    if (z.art === 'kneifen') { erzaehle('zoom', { z: +sicht.z.toFixed(2), etage: E.id }); return; }
+    if (z.art === 'schieben') {
+      if (z.weg < 8 && !z.still) tippen(z.start.x, z.start.y);
+      else if (z.weg >= 8) erzaehle('zoom', { z: +sicht.z.toFixed(2), verschoben: true, etage: E.id });
+      return;
+    }
     if (z.weg > 0.01 && lokal.has(schluessel(z.m))) speichern(z.m, lokal.get(schluessel(z.m)));
   };
   leinwand.addEventListener('pointerup', los);
   leinwand.addEventListener('pointercancel', los);
+  leinwand.addEventListener('wheel', (e) => { // a mouse's wheel zooms round the pointer
+    e.preventDefault();
+    if (!mass) return;
+    zoomen(Math.pow(1.0015, -e.deltaY), [(e.clientX - mass.rect.left) * mass.dpr, (e.clientY - mass.rect.top) * mass.dpr]);
+    zeichnen();
+    clearTimeout(leinwand.zoomUhr);
+    leinwand.zoomUhr = setTimeout(() => erzaehle('zoom', { z: +sicht.z.toFixed(2), etage: E.id }), 300);
+  }, { passive: false });
 
   // ---- saving ----
   async function senden(m, koerper, laeuft, ok) {
@@ -520,7 +678,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
     geraeteFeld.hidden = !auf;
     geraeteKnopf.setAttribute('aria-pressed', String(auf));
     if (auf) listeZeigen();
-    erzaehle('geraete', { offen: auf, etage: ich.e.id });
+    erzaehle('geraete', { offen: auf, etage: E.id });
     zeichnen();
   }
   geraeteKnopf.addEventListener('click', () => geraeteOeffnen(!geraeteAn));
@@ -531,34 +689,77 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
     suchUhr = setTimeout(() => erzaehle('suche', { wort: sucheEl.value.trim(), treffer: n }), 400);
   });
 
-  // ---- open and close ----
-  function oeffnen(auf) {
-    offen = auf;
-    feld.hidden = !auf;
-    knopf.setAttribute('aria-pressed', String(auf));
-    erzaehle('draufsicht', { offen: auf, etage: ich.e.id });
-    vorschlag = null;
-    if (geraeteAn) geraeteOeffnen(false);
-    ebeneZeigen();
-    if (!auf) return;
-    titel.textContent = `Möbel stellen · ${ich.e.name}`;
-    const hier = dinge.liste.filter((m) => m.etage === ich.e.id); // a floor the plan furnishes needs no map
-    const g = hier.length && hier.every((m) => m.einrichtung) ? '' : dinge.kartenGrund[ich.e.id];
+  // ---- open and close, the mode, the floor ----
+  function kopfZeigen() {
+    titel.textContent = `${bearbeiten ? 'Möbel stellen' : 'Draufsicht'} · ${E.name}`;
+    const hier = dinge.liste.filter((m) => m.etage === E.id); // a floor the plan furnishes needs no map
+    const g = !bearbeiten || (hier.length && hier.every((m) => m.einrichtung)) ? '' : dinge.kartenGrund[E.id];
     hinweis.textContent = HINWEIS[g] || '';
     hinweis.hidden = !HINWEIS[g];
-    waehle(null);
+    feld.dataset.bearbeiten = String(bearbeiten);
+    bearbeitenKnopf.hidden = bearbeiten || !dinge.darfStellen;
+    ansicht.textContent = offen ? '3D' : '2D';
+    ansicht.setAttribute('aria-label', offen ? 'Zurück in die 3D-Ansicht' : 'Draufsicht (2D) mit den Geräten');
   }
-  knopf.addEventListener('click', () => oeffnen(!offen));
-  fertig.addEventListener('click', () => { if (!speichert) oeffnen(false); });
+  function modus(an) {
+    bearbeiten = an && dinge.darfStellen;
+    vorschlag = null;
+    if (geraeteAn) geraeteOeffnen(false);
+    knopf.setAttribute('aria-pressed', String(bearbeiten));
+    erzaehle('draufsicht', { offen, bearbeiten, etage: E.id });
+    kopfZeigen();
+    waehle(null);
+    ebenenZeigen();
+  }
+  function oeffnen(auf, mitBearbeiten = false) {
+    if (auf && !offen) { E = ich.e; Object.assign(sicht, { z: 1, tx: 0, ty: 0 }); ganzKnopf.hidden = true; }
+    offen = auf;
+    feld.hidden = !auf;
+    document.body.dataset.ansicht = auf ? '2d' : '3d';
+    if (!auf) { bearbeiten = false; knopf.setAttribute('aria-pressed', 'false'); }
+    knoepfeZeigen(auf ? E.id : ich.e.id); // the floors' buttons: the floor shown; back in 3D, yours
+    if (!auf) { erzaehle('draufsicht', { offen: false, bearbeiten: false, etage: ich.e.id }); kopfZeigen(); vorschlag = null; if (geraeteAn) geraeteOeffnen(false); return; }
+    modus(mitBearbeiten);
+  }
+  // a floor's button while the top view is open: that floor, you stay where you are
+  function etage(id) {
+    const e = haus.etage(id);
+    if (!e || !offen) return;
+    E = e;
+    Object.assign(sicht, { z: 1, tx: 0, ty: 0 });
+    ganzKnopf.hidden = true;
+    lokal = new Map();
+    knoepfeZeigen(E.id);
+    erzaehle('draufsicht', { offen, bearbeiten, etage: E.id });
+    kopfZeigen();
+    waehle(null);
+    ebenenZeigen();
+  }
+  ansicht.addEventListener('click', () => { if (!speichert) { vonDrei = false; oeffnen(!offen); } });
+  // „Möbel stellen“ at the top of the 3D view: the top view in the mode; „Fertig“ goes back there
+  knopf.addEventListener('click', () => {
+    if (speichert) return;
+    if (!offen) { vonDrei = true; oeffnen(true, true); } else modus(!bearbeiten);
+  });
+  bearbeitenKnopf.addEventListener('click', () => { vonDrei = false; modus(true); });
+  fertig.addEventListener('click', () => {
+    if (speichert) return;
+    if (vonDrei) { vonDrei = false; oeffnen(false); } else modus(false);
+  });
   window.addEventListener('resize', zeichnen);
-  setInterval(() => { // the button follows what the server says; an open view follows the newest places
+  setInterval(() => { // the button follows what the server says; an open view follows the newest places and states
     knopf.hidden = !dinge.darfStellen;
-    if (offen && !dinge.darfStellen) oeffnen(false);
+    if (offen && bearbeiten && !dinge.darfStellen) modus(false);
+    if (offen) { bearbeitenKnopf.hidden = bearbeiten || !dinge.darfStellen; ebeneKnopf.hidden = !(dinge.robertsKarte || {})[E.id] && !(bearbeiten && dinge.darfStellen); wlanKnopf.hidden = !dinge.wlanIrgendwo; }
     if (offen && !zug && !speichert) zeichnen();
   }, 500);
+  kopfZeigen();
 
   window.rundgangDraufsicht = {
     get offen() { return offen; },
+    get bearbeiten() { return bearbeiten; },
+    get etage() { return E.id; },
+    get zoom() { return { ...sicht }; },
     get liste() { return liste(); },
     get geraete() { return geraete(); },
     // the devices' symbols and the labels as drawn, in css px of the canvas (a test: none overlaps another)
@@ -571,13 +772,15 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
     },
     get gewaehlt() { return gewaehlt; },
     get status() { return status.textContent; },
-    get ebene() { return ebene; },
+    get ebene() { return dinge.ebenen.karte; },
     get vorschlag() { return vorschlag; },
     // the canvas' colour where the floor's metre point p is drawn (for a test: Robert's map under the plan or not)
     farbeBei(p) {
       const [x, y] = mass.px(p), d = cx.getImageData(Math.round(x), Math.round(y), 1, 1).data;
       return [d[0], d[1], d[2]];
     },
+    // where a metre point is on the screen (css px), and how many screen px a metre is now
+    aufSchirm(p) { const [x, y] = mass.px(p); return { x: mass.rect.left + x / mass.dpr, y: mass.rect.top + y / mass.dpr, mPx: mass.s / mass.dpr }; },
     // where a thing (a point on it, by its middle) and its handle are on the screen (for a test's finger)
     bildschirm(name) {
       const m = liste().find((x) => x.name === name);
@@ -596,5 +799,5 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen }) {
       return { mitte: an(fassen), griff: an(griff(m)), mPx: mass.s / mass.dpr };
     },
   };
-  return { zeichnen };
+  return { zeichnen, etage, get offen() { return offen; } };
 }

@@ -51,9 +51,26 @@
   #foto[hidden], #hinweis[hidden], #ziel[hidden], #schild[hidden] { display: none; }
   #foto img { width: 100%; max-height: 78vh; object-fit: contain; border-radius: var(--radius-s); }
   #stellen { margin-left: auto; margin-right: 124px; }
+  #wlan3d[hidden], .legende[hidden], .legende ul[hidden] { display: none; }
+  /* Robert's Wi-Fi: a traffic light, data colours (the household's design has no yellow) */
+  :root { --wlan-gut: var(--ok); --wlan-mittel: #eab308; --wlan-schwach: var(--bad); }
+  /* the bottom bar stays over the top view: 3D ⇄ 2D and the floors, for everyone */
+  #unten { z-index: 6; }
+  #ansicht { font-weight: 600; min-width: 52px; }
+  body[data-ansicht="2d"] #stick, body[data-ansicht="2d"] #ziel { display: none; }
+  .legende { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--text-s); }
+  .legende ul { display: flex; gap: var(--space-3); list-style: none; margin: 0; padding: 0; }
+  .legende li { display: flex; align-items: center; gap: var(--space-1); }
+  .legende li::before { content: ""; width: 12px; height: 12px; border-radius: 3px; opacity: .7; }
+  .legende .gut::before { background: var(--wlan-gut); } .legende .mittel::before { background: var(--wlan-mittel); } .legende .schwach::before { background: var(--wlan-schwach); }
+  #wlan-legende { position: fixed; left: var(--space-2); bottom: calc(var(--space-3) + 64px + 120px); background: var(--panel); border: 1px solid var(--edge);
+    border-radius: var(--radius-s); padding: var(--space-1) var(--space-2); opacity: .94; pointer-events: none; }
   #stellen[hidden], #draufsicht[hidden], [data-hinweis][hidden], #draufsicht .knoepfe button[hidden] { display: none; }
   #draufsicht { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; gap: var(--space-2);
-    padding: var(--space-2); z-index: 5; }
+    padding: var(--space-2) var(--space-2) calc(var(--space-3) + 52px); z-index: 5; }
+  #draufsicht .zeile { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
+  #draufsicht .zeile h2 { margin-right: auto; }
+  #draufsicht[data-bearbeiten="false"] [data-nur-bearbeiten] { display: none; }
   #draufsicht h2 { margin: 0; font-size: var(--text-m); }
   #draufsicht canvas { flex: 1; min-height: 0; width: 100%; touch-action: none; background: var(--panel); border: 1px solid var(--edge);
     border-radius: var(--radius-s); }
@@ -81,8 +98,9 @@
 </head>
 <body>
 <div id="welt"></div>
-<div id="oben" class="leiste"><span id="ort">Lädt das Haus …</span><button id="stellen" hidden aria-pressed="false">Möbel stellen</button></div>
-<div id="unten" class="leiste"><span id="etagen" style="display:contents"></span></div>
+<div id="oben" class="leiste"><span id="ort">Lädt das Haus …</span><button id="wlan3d" hidden aria-pressed="false">WLAN</button><button id="stellen" hidden aria-pressed="false">Möbel stellen</button></div>
+<div id="unten" class="leiste"><button id="ansicht" aria-label="Draufsicht (2D) mit den Geräten">2D</button><span id="etagen" style="display:contents"></span></div>
+<div id="wlan-legende" class="legende" hidden><span></span><ul><li class="gut">gut</li><li class="mittel">mittel</li><li class="schwach">schwach</li></ul></div>
 <canvas id="karte" width="224" height="300" aria-label="Grundriss mit deinem Standort"></canvas>
 <div id="hilfe">Kreis unten links: gehen · sonst ziehen: umsehen<br>Tastatur: W A S D oder Pfeile</div>
 <div id="stick" role="application" aria-label="Gehen: den Knopf in die Richtung ziehen"><i></i></div>
@@ -91,14 +109,16 @@
 <div id="schild" aria-hidden="true"></div>
 <div id="foto" hidden role="dialog" aria-label="Foto des Raums"><img alt=""><p></p>
   <span><button data-weiter>Nächstes Foto</button> <button data-zu>Schließen</button></span></div>
-<div id="draufsicht" hidden role="dialog" aria-label="Möbel stellen, von oben">
-  <h2>Möbel stellen</h2>
+<div id="draufsicht" hidden role="dialog" aria-label="Das Geschoss von oben, mit den Geräten" data-bearbeiten="false">
+  <div class="zeile"><h2>Draufsicht</h2><button data-bearbeiten hidden>Möbel stellen</button></div>
   <p data-hinweis hidden></p>
-  <canvas aria-label="Das Geschoss von oben mit den Möbeln"></canvas>
+  <canvas aria-label="Das Geschoss von oben mit den Möbeln und Geräten; ein Gerät antippen schaltet es"></canvas>
   <p role="status" aria-live="polite"></p>
+  <div data-legende class="legende" hidden><span></span><ul><li class="gut">gut</li><li class="mittel">mittel</li><li class="schwach">schwach</li></ul></div>
+  <div class="knoepfe"><button data-ganz hidden>Ganzes Geschoss</button><button data-ebene aria-pressed="false" hidden>Roberts Karte</button><button data-wlan aria-pressed="false" hidden>WLAN</button></div>
   <div data-geraete-feld hidden><input data-suche type="search" autocomplete="off" placeholder="Suchen: Name, Raum, Lampe, TV, Ofen …" aria-label="Gerät oder Möbel suchen"><div data-geraete-liste></div></div>
-  <div class="knoepfe"><button data-geraete aria-pressed="false">Geräte</button><button data-ebene aria-pressed="false">Roberts Karte</button><button data-suchen hidden>Vorschlag suchen</button><button data-uebernehmen hidden>Übernehmen</button><button data-verwerfen hidden>Verwerfen</button></div>
-  <div class="knoepfe"><button data-glb>Als 3D-Datei speichern</button><button data-zurueck hidden>Zurücksetzen</button><button data-fertig>Fertig</button></div>
+  <div class="knoepfe" data-nur-bearbeiten><button data-geraete aria-pressed="false">Geräte</button><button data-suchen hidden>Vorschlag suchen</button><button data-uebernehmen hidden>Übernehmen</button><button data-verwerfen hidden>Verwerfen</button></div>
+  <div class="knoepfe" data-nur-bearbeiten><button data-glb>Als 3D-Datei speichern</button><button data-zurueck hidden>Zurücksetzen</button><button data-fertig>Fertig</button></div>
 </div>
 <div id="fehler"><p></p></div>
 <script type="module" src="rundgang.js"></script>

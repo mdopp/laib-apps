@@ -410,7 +410,7 @@ async function geladen(page) {
 test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in their rooms', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
-  expect(g).toMatchObject({ geraete: 19, fotos: 1, ohneRaum: 0 });
+  expect(g).toMatchObject({ geraete: 21, fotos: 1, ohneRaum: 0 });
   expect(g.moebel).toBeGreaterThanOrEqual(4);
   // placed on Homes' plan, the plan picture laid on the house by haus.json's two points: exact
   const lampe = await geraet(page, 'light.stehlampe');
@@ -508,7 +508,7 @@ test('ablauf:A-31 looking at a lamp and tapping switches it; it glows; an error 
 test('ablauf:A-33 a lamp Homes linked to the photos hangs over the table it names; a TV on its wall', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
-  expect(g).toMatchObject({ geraete: 19, verbunden: 9 }); // the Bad's lamp hangs where the plan furnishes it
+  expect(g).toMatchObject({ geraete: 21, verbunden: 9 }); // the Bad's lamp hangs where the plan furnishes it
   const orte = await page.evaluate(() => window.rundgangDinge.orte);
   expect(orte['Esstisch']).toBeTruthy();
   expect(orte['Hängeleuchte über dem Esstisch']).toBeUndefined(); // not a block of its own as well
@@ -836,7 +836,7 @@ test('ablauf:A-43 a family member has no top view, so no 3D file', async ({ page
 });
 
 // ---- Robert's map under the plan, and laying it by itself (roboterkarte.go, ausrichten.go) ----
-test('ablauf:A-44 ablauf:A-45 an admin sees Robert\'s map under the plan, asks for a proposal and may drop it; a family member has no layer', async ({ page }, info) => {
+test('ablauf:A-44 ablauf:A-45 an admin sees Robert\'s map under the plan, asks for a proposal and may drop it; a family member has the layer, not the proposal', async ({ page }, info) => {
   await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
   await page.reload();
   await geladen(page);
@@ -879,14 +879,16 @@ test('ablauf:A-44 ablauf:A-45 an admin sees Robert\'s map under the plan, asks f
   await expect(suchen).toBeHidden();
   await expect.poll(farbe).toEqual(ohne);
   await page.locator('#draufsicht [data-fertig]').click();
-  // a family member: no top view, no layer, no picture
+  // a family member (owner 2026-12-21: the layer always, not only while editing): the layer and its picture, no proposal
   await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'anna' });
   await page.reload();
   await geladen(page);
   await page.waitForTimeout(700);
-  expect(await page.evaluate(() => window.rundgangDinge.robertsKarte.erdgeschoss)).toBeNull();
+  expect(await page.evaluate(() => window.rundgangDinge.robertsKarte.erdgeschoss)).toMatchObject({ w: expect.any(Number), h: expect.any(Number) });
   const r = await page.evaluate(async () => (await fetch('karte/erdgeschoss.png')).status);
-  expect(r).toBe(403);
+  expect(r).toBe(200);
+  const a = await page.evaluate(async () => (await fetch('ausrichten/erdgeschoss')).status);
+  expect(a).toBe(403);
   fehler = fehler.filter((f) => !/Failed to load resource: .* 403/.test(f));
 });
 
@@ -941,8 +943,8 @@ test('ablauf:A-51 an admin finds the TV and a lamp in the list, taps one, it is 
   const sicht = () => page.evaluate(() => ({ symbole: window.rundgangDraufsicht.symbole, etiketten: window.rundgangDraufsicht.etiketten, geraete: window.rundgangDraufsicht.geraete }));
   let s = await sicht();
   // every device of the Erdgeschoss has its symbol (the four without a place in the Wohnzimmer too), none on another
-  expect(s.symbole.map((x) => x.id).sort()).toEqual(['cover.kuechenjalousie', 'cover.wohnzimmer', 'light.kueche', 'light.leselampe', 'light.regal', 'light.stehlampe', 'light.wandlicht',
-    'media_player.radio', 'media_player.soundbar', 'media_player.tv']);
+  expect(s.symbole.map((x) => x.id).sort()).toEqual(['cover.kuechenjalousie', 'cover.wohnzimmer', 'light.kueche', 'light.leselampe', 'light.regal', 'light.stehlampe', 'light.treppe',
+    'light.wandlicht', 'media_player.radio', 'media_player.soundbar', 'media_player.tv']);
   for (const [i, a] of s.symbole.entries()) for (const b of s.symbole.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.id} ${b.id}`).toBeGreaterThanOrEqual(2 * a.r);
   // the labels: some, none over another, none over a symbol but its own
   expect(s.etiketten.length).toBeGreaterThanOrEqual(5);
@@ -954,14 +956,14 @@ test('ablauf:A-51 an admin finds the TV and a lamp in the list, taps one, it is 
   // the list: by room, „noch ohne Platz“ said
   await page.locator('#draufsicht [data-geraete]').click();
   await expect(page.locator('#draufsicht [data-geraete-feld]')).toBeVisible();
-  await expect(page.locator('#draufsicht [data-geraete-liste] p')).toHaveText('10 Geräte, 5 noch ohne Platz');
+  await expect(page.locator('#draufsicht [data-geraete-liste] p')).toHaveText('11 Geräte, 5 noch ohne Platz'); // the stair's lights are at the stair
   await expect(page.locator('#draufsicht [data-geraete-liste] h3')).toHaveText(['Küche', 'Wohnzimmer']);
   // „TV“: the players, the TV first; no lamp
   await page.locator('#draufsicht [data-suche]').fill('TV');
   const namen = () => page.locator('#draufsicht [data-geraete-liste] button').evaluateAll((bs) => bs.map((b) => b.firstChild.textContent));
   await expect.poll(namen).toEqual(['Fernseher', 'Radio', 'Soundbar']);
   await page.locator('#draufsicht [data-suche]').fill('Lampe');
-  await expect.poll(namen).toEqual(['Küchenlicht', 'Leselampe', 'Regalleuchte', 'Stehlampe', 'Wohnzimmerlicht']);
+  await expect.poll(namen).toEqual(['Küchenlicht', 'Leselampe', 'Regalleuchte', 'Stehlampe', 'Treppenlicht', 'Wohnzimmerlicht']);
   // „Ofen“: the stove, a thing of the photos
   await page.locator('#draufsicht [data-suche]').fill('Ofen');
   await expect.poll(namen).toEqual(['Kaminofen']);
@@ -1002,27 +1004,29 @@ test('ablauf:A-51 an admin finds the TV and a lamp in the list, taps one, it is 
   await expect.poll(async () => (await sicht()).geraete.find((d) => d.id === 'media_player.soundbar').ohnePlatz).toBe(true);
 });
 
-test('ablauf:A-52 the stove is a slim stove with its fire and its flue, found in the top view; the TV a flat screen', async ({ page }, info) => {
+test('ablauf:A-52 the stove is a black box stove, glass door and side window, logs under it, its flue up and back; the TV a flat screen', async ({ page }, info) => {
   await geladen(page);
   await page.waitForFunction(() => window.rundgangDinge.moebelListe.some((m) => m.name === 'Kaminofen'), null, { timeout: 15_000 });
   const ofen = (await page.evaluate(() => window.rundgangDinge.moebelListe)).find((m) => m.name === 'Kaminofen');
   expect(ofen).toMatchObject({ form: 'kamin', raum: 'küche' });
   expect(ofen.oben).toBeGreaterThan(1.6); // its 1.55 m and the flue above it: a stove, not a chimney to the ceiling
   expect(ofen.oben).toBeLessThan(2.0);
-  // the shape: a dark body, a glowing window in front, a pipe going up and back
+  // the shape (owner's photo 2026-12-21): a black box, a large glass door and a side window with the fire behind, the
+  // logs under it, a pipe going up to 1.9 m and bending back into the wall
   const teile = await page.evaluate(async () => {
     const { formBauen } = await import('./formen.js');
     const THREE = await import('./three.min.js');
     const rollen = [];
     const { g, oben } = formBauen(THREE, { form: 'kamin', name: 'Kaminofen', b: 0.5, t: 0.42, h: 1.55 }, (r) => { rollen.push(r); return new THREE.MeshBasicMaterial(); }, { decke: 2.6, wandAb: 0.2 });
-    const zyl = g.children.filter((k) => k.geometry.type === 'CylinderGeometry').length;
+    const zyl = g.children.filter((k) => k.geometry.type === 'CylinderGeometry' && rollen[g.children.indexOf(k)] === 'dunkel').length;
     const tv = formBauen(THREE, { form: 'tv', name: 'Fernseher', b: 1.25, t: 0.08, h: 0.72 }, () => new THREE.MeshBasicMaterial(), { ab: 0.5 });
     return { rollen, zyl, oben, tvOben: tv.oben };
   });
   {
-    expect(teile.rollen).toEqual(expect.arrayContaining(['dunkel', 'glut', 'metall']));
-    expect(teile.zyl).toBe(2); // up, then back into the wall
-    expect(teile.oben).toBeCloseTo(1.73, 2);
+    expect(teile.rollen).toEqual(expect.arrayContaining(['dunkel', 'glut', 'metall', 'glas', 'ofenglas', 'scheit']));
+    expect(teile.rollen.filter((x) => x === 'glas')).toHaveLength(2); // the door and the side window
+    expect(teile.zyl).toBe(3); // up, the elbow, back into the wall
+    expect(teile.oben).toBeCloseTo(1.9, 2);
     expect(teile.tvOben).toBeCloseTo(0.07 + 0.72, 2); // on its foot on the box
   }
   await setze(page, { x: ofen.x + 0.9, y: ofen.y + 1.5, blick: (Math.atan2(-0.9, -1.5) * 180) / Math.PI, neigung: -0.12 });
@@ -1156,4 +1160,312 @@ test('ablauf:A-57 the joystick is always there; dragging its knob walks, letting
   const gedreht = await wo();
   expect(Math.abs(gedreht.blick - danach.blick)).toBeGreaterThan(10);
   expect(Math.hypot(gedreht.x - danach.x, gedreht.y - danach.y)).toBeLessThan(0.01);
+});
+
+// ---- round 3 (owner 2026-12-21, on his phone) ----
+const admin = async (page) => {
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
+  await page.reload();
+  await geladen(page);
+};
+const zweiD = async (page) => {
+  await page.locator('#ansicht').click();
+  await expect(page.locator('#draufsicht')).toBeVisible();
+  await page.waitForTimeout(500);
+};
+const draufsicht = (page) => page.evaluate(() => ({ zoom: window.rundgangDraufsicht.zoom, etage: window.rundgangDraufsicht.etage, offen: window.rundgangDraufsicht.offen,
+  bearbeiten: window.rundgangDraufsicht.bearbeiten, etiketten: window.rundgangDraufsicht.etiketten, status: window.rundgangDraufsicht.status }));
+// two fingers on the screen, as a phone sends them (touch → pointer events): from a to b, each a pair of points
+async function zweiFinger(page, von, nach, schritte = 6) {
+  const cdp = await page.context().newCDPSession(page);
+  const punkte = (ps) => ps.map(([x, y], id) => ({ x, y, id }));
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: punkte(von) });
+  for (let i = 1; i <= schritte; i++) {
+    const t = i / schritte, ps = von.map(([x, y], k) => [x + (nach[k][0] - x) * t, y + (nach[k][1] - y) * t]);
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: punkte(ps) });
+    await page.waitForTimeout(30);
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await cdp.detach();
+}
+
+// owner 2026-12-21: „Möbel stellen: hier muss man zoomen können, sonst ist das zu klein.“
+test('ablauf:A-58 the top view zooms with two fingers and the wheel, pans, „Ganzes Geschoss“ resets; labels keep their size; a drag still places while zoomed', async ({ page }, info) => {
+  await admin(page);
+  await zweiD(page);
+  const box = await page.locator('#draufsicht canvas').boundingBox(), mx = box.x + box.width / 2, my = box.y + box.height / 2;
+  const vorher = await draufsicht(page);
+  expect(vorher.zoom.z).toBe(1);
+  await expect(page.locator('#draufsicht [data-ganz]')).toBeHidden();
+  const hoehe = (s) => Math.max(...s.etiketten.map((e) => e.y1 - e.y0));
+  // pinch: the fingers 80 px apart, then 240: three times as big
+  await zweiFinger(page, [[mx - 40, my], [mx + 40, my]], [[mx - 120, my], [mx + 120, my]]);
+  await expect.poll(async () => (await draufsicht(page)).zoom.z).toBeGreaterThan(2.5);
+  expect(ereignisse('zoom').at(-1)).toMatchObject({ etage: 'erdgeschoss' });
+  expect(ereignisse('zoom').at(-1).z).toBeGreaterThan(2.5);
+  const gross = await draufsicht(page);
+  expect(Math.abs(hoehe(gross) - hoehe(vorher))).toBeLessThanOrEqual(2); // the names stay as big as they were
+  await expect(page.locator('#draufsicht [data-ganz]')).toBeVisible();
+  await page.screenshot({ path: info.outputPath('zoom-gekniffen.png') });
+  // two fingers moved together: the picture follows
+  await zweiFinger(page, [[mx - 60, my], [mx + 60, my]], [[mx - 60, my + 80], [mx + 60, my + 80]]);
+  const geschoben = await draufsicht(page);
+  expect(geschoben.zoom.ty - gross.zoom.ty).toBeGreaterThan(40);
+  // „Ganzes Geschoss“: back to the whole floor
+  await page.locator('#draufsicht [data-ganz]').click();
+  await expect.poll(async () => (await draufsicht(page)).zoom).toEqual({ z: 1, tx: 0, ty: 0 });
+  await expect(page.locator('#draufsicht [data-ganz]')).toBeHidden();
+  // the mouse's wheel zooms round the pointer: the sofa stays under it
+  const sofa0 = await page.evaluate(() => window.rundgangDraufsicht.bildschirm('Ecksofa'));
+  await page.mouse.move(sofa0.mitte.x, sofa0.mitte.y);
+  await page.mouse.wheel(0, -1200);
+  await expect.poll(async () => (await draufsicht(page)).zoom.z).toBeGreaterThan(1.5);
+  const sofa1 = await page.evaluate(() => window.rundgangDraufsicht.bildschirm('Ecksofa'));
+  expect(Math.hypot(sofa1.mitte.x - sofa0.mitte.x, sofa1.mitte.y - sofa0.mitte.y)).toBeLessThan(6);
+  expect(sofa1.mPx).toBeGreaterThan(sofa0.mPx * 1.5);
+  // the admin's mode, zoomed: the sofa dragged half a metre lands half a metre on
+  await page.locator('#draufsicht [data-bearbeiten]').click();
+  await expect(page.locator('#draufsicht')).toHaveAttribute('data-bearbeiten', 'true');
+  const liste = () => page.evaluate(() => window.rundgangDraufsicht.liste.find((m) => m.name === 'Ecksofa'));
+  const a = await liste(), s = await page.evaluate(() => window.rundgangDraufsicht.bildschirm('Ecksofa'));
+  await page.mouse.move(s.mitte.x, s.mitte.y);
+  await page.mouse.down();
+  for (let i = 1; i <= 10; i++) await page.mouse.move(s.mitte.x + (s.mPx * 0.5 * i) / 10, s.mitte.y);
+  await page.mouse.up();
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Gespeichert', { timeout: 10_000 });
+  const b = await liste();
+  expect(b.x - a.x).toBeCloseTo(0.5, 1);
+  await page.screenshot({ path: info.outputPath('zoom-gezogen.png') });
+  await page.locator('#draufsicht [data-zurueck]').click();
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Zurückgesetzt', { timeout: 10_000 });
+});
+
+// owner 2026-12-21: „Man sollte zwischen 3D und Draufsicht (2D) mit den Geräten drauf einfach hin und her schalten können.“
+test('ablauf:A-59 everyone switches 3D ⇄ 2D; the devices are live there, a tap switches a lamp; floors switch; back in 3D where one was', async ({ page }, info) => {
+  await geladen(page);
+  await expect(page.locator('#stellen')).toBeHidden(); // anna is no admin
+  await setze(page, { etage: 'erdgeschoss', x: 2.0, y: 1.5, blick: 40, neigung: 0 });
+  await page.waitForTimeout(300);
+  const wo = () => page.evaluate(() => ({ ...window.rundgang.position, etage: window.rundgang.etage, blick: Math.round(window.rundgang.blick) }));
+  const vorher = await wo();
+  await expect(page.locator('#ansicht')).toHaveText('2D');
+  await zweiD(page);
+  await expect(page.locator('#ansicht')).toHaveText('3D');
+  expect(await page.evaluate(() => document.body.dataset.ansicht)).toBe('2d');
+  await expect(page.locator('#stick')).toBeHidden();
+  await expect(page.locator('#draufsicht [data-bearbeiten]')).toBeHidden(); // placing is an admin's
+  expect(ereignisse('draufsicht').at(-1)).toMatchObject({ offen: true, bearbeiten: false, etage: 'erdgeschoss' });
+  // the Stehlampe is off; a tap on its symbol: „schaltet …“, then Homes' sentence, and it is on, in 2D and in the walk
+  expect((await page.evaluate(() => window.rundgangDinge.zustand('light.stehlampe'))).an).toBe(false);
+  const ziel = await page.evaluate(() => window.rundgangDraufsicht.symbol('light.stehlampe'));
+  await page.mouse.click(ziel.x, ziel.y);
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Stehlampe: schaltet …', { timeout: 2000 }).catch(() => {}); // may be over already
+  await expect(page.locator('#draufsicht [role=status]')).toHaveText('Stehlampe: an', { timeout: 10_000 });
+  expect(ereignisse('tippen').at(-1)).toMatchObject({ geraet: 'light.stehlampe', etage: 'erdgeschoss' });
+  await expect.poll(async () => (await geraet(page, 'light.stehlampe')).an).toBe(true);
+  await page.screenshot({ path: info.outputPath('2d-lampe-an.png') });
+  // a floor's button: that floor from above
+  await page.locator('#etagen button', { hasText: '1 OG' }).click();
+  await expect.poll(async () => (await draufsicht(page)).etage).toBe('1_og');
+  await page.screenshot({ path: info.outputPath('2d-1og.png') });
+  // „3D“: back where one stood, looking where one looked
+  await page.locator('#ansicht').click();
+  await expect(page.locator('#draufsicht')).toBeHidden();
+  await expect(page.locator('#stick')).toBeVisible();
+  const danach = await wo();
+  expect(danach.etage).toBe(vorher.etage);
+  expect(danach.x).toBeCloseTo(vorher.x, 2); expect(danach.y).toBeCloseTo(vorher.y, 2);
+  expect(danach.blick).toBe(vorher.blick);
+  // an admin: „Möbel stellen“ is a mode of the top view, „Fertig“ ends it and stays in 2D
+  await admin(page);
+  await zweiD(page);
+  await page.locator('#draufsicht [data-bearbeiten]').click();
+  await expect(page.locator('#draufsicht')).toHaveAttribute('data-bearbeiten', 'true');
+  await page.locator('#draufsicht [data-fertig]').click();
+  await expect(page.locator('#draufsicht')).toHaveAttribute('data-bearbeiten', 'false');
+  await expect(page.locator('#draufsicht')).toBeVisible();
+  await fetch(`${fake}/fake/stand`, { method: 'POST' });
+});
+
+// owner 2026-12-21: „Und wenn wir Karten übereinander legen, sieht man das nur beim Editieren statt immer.“
+test('ablauf:A-60 Robert\'s map is a layer of the top view for everyone, kept on this device', async ({ page }, info) => {
+  await geladen(page);
+  await zweiD(page);
+  const ebene = page.locator('#draufsicht [data-ebene]');
+  await expect(ebene).toBeVisible();
+  await expect(ebene).toHaveAttribute('aria-pressed', 'false');
+  const farbe = () => page.evaluate(() => window.rundgangDraufsicht.farbeBei([4.0, 2.0]));
+  const ohne = await farbe();
+  await ebene.click();
+  await expect(ebene).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(farbe, { timeout: 5000 }).not.toEqual(ohne);
+  expect(ereignisse('ebene').at(-1)).toMatchObject({ name: 'karte', an: true, karte: true });
+  await page.screenshot({ path: info.outputPath('2d-roberts-karte.png') });
+  // the next time: still on
+  await page.reload();
+  await geladen(page);
+  await zweiD(page);
+  await expect(page.locator('#draufsicht [data-ebene]')).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(farbe, { timeout: 5000 }).not.toEqual(ohne);
+});
+
+// owner 2026-12-21: „Durch die Decken scheinen die Wände von oben durch.“
+test('ablauf:A-61 no ceiling lets the floor above show through, every floor; a spot overhead is a small ring', async ({ page }, info) => {
+  await geladen(page);
+  const d = await page.evaluate(() => window.rundgang.decken());
+  expect(d.strahlen).toBeGreaterThan(100);
+  expect(d.falsch, JSON.stringify(d.beispiele)).toBe(0);
+  // from below, looking up in each room of the Erdgeschoss and the Keller: hiding the floors above changes nothing
+  for (const p of [{ etage: 'erdgeschoss', x: 2.0, y: 2.0 }, { etage: 'erdgeschoss', x: 1.5, y: 5.5 }, { etage: 'keller', x: 1.5, y: 2.0 }, { etage: '1_og', x: 2.0, y: 2.5 }]) {
+    for (const blick of [45, 225]) {
+      await setze(page, { ...p, blick, neigung: 0.9 });
+      await page.waitForTimeout(300);
+      const s = await page.evaluate(() => window.rundgang.durchscheinen());
+      expect(s.anteil, `${p.etage} ${p.x},${p.y} ${blick}`).toBeLessThan(0.002);
+    }
+  }
+  // right under a spot of the Bad: a ring of a few centimetres, no disc
+  await setze(page, { etage: '1_og', x: 2.3, y: 5.4, blick: 0, neigung: 1.5 });
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: info.outputPath('spot-ueber-mir.png') });
+  const gross = await page.evaluate(() => window.rundgangDinge.geraete.find((g) => g.id === 'light.badspots'));
+  expect(gross).toMatchObject({ form: 'spot' });
+});
+
+// owner 2026-12-21: „Wäre cool, wenn man Roberts WLAN-Abdeckung auch beim Haus begehen sieht.“
+test('ablauf:A-62 Robert\'s Wi-Fi is a layer: three colours in 2D with the day measured, a soft tint in 3D', async ({ page }, info) => {
+  await geladen(page);
+  await expect.poll(() => page.evaluate(() => window.rundgangDinge.wlanIrgendwo)).toBe(true);
+  expect(ereignisse('geraete').at(-1).wlan).toEqual(['erdgeschoss']);
+  await zweiD(page);
+  const knopf = page.locator('#draufsicht [data-wlan]');
+  await expect(knopf).toBeVisible();
+  const farbe = () => page.evaluate(() => window.rundgangDraufsicht.farbeBei([3.0, 2.0]));
+  const ohne = await farbe();
+  await knopf.click();
+  await expect(knopf).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(farbe).not.toEqual(ohne);
+  await expect(page.locator('#draufsicht [data-legende]')).toContainText('WLAN, von Robert gemessen am 19.12.');
+  expect(ereignisse('ebene').at(-1)).toMatchObject({ name: 'wlan', an: true, da: true, etage: 'erdgeschoss' });
+  await page.screenshot({ path: info.outputPath('2d-wlan.png') });
+  // the 1 OG has no map: said in a sentence, nothing drawn
+  await page.locator('#etagen button', { hasText: '1 OG' }).click();
+  await expect(page.locator('#draufsicht [data-legende] ul')).toBeHidden();
+  await expect(page.locator('#draufsicht [data-legende]')).not.toContainText('gemessen am');
+  await page.locator('#ansicht').click();
+  // in the walk: the button „WLAN“ is on (the same layer), the floor is tinted
+  await expect(page.locator('#wlan3d')).toBeVisible();
+  await expect(page.locator('#wlan3d')).toHaveAttribute('aria-pressed', 'true');
+  expect(await page.evaluate(() => window.rundgangDinge.wlanSichtbar)).toBeTruthy();
+  await setze(page, { etage: 'erdgeschoss', x: 3.0, y: 2.0, blick: 0, neigung: -0.6 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: info.outputPath('3d-wlan.png') });
+  await page.locator('#wlan3d').click();
+  await expect(page.locator('#wlan3d')).toHaveAttribute('aria-pressed', 'false');
+});
+
+// owner 2026-12-21: „In der Küche fehlt der Backofen.“
+test('ablauf:A-63 an oven and a microwave in a tall cabinet show their fronts on its face', async ({ page }, info) => {
+  await geladen(page);
+  await page.waitForFunction(() => window.rundgangDinge.moebelListe.some((m) => m.name === 'Backofen'), null, { timeout: 15_000 });
+  const liste = await page.evaluate(() => window.rundgangDinge.moebelListe.filter((m) => m.raum === 'atelier'));
+  const ofen = liste.find((m) => m.name === 'Backofen'), mikro = liste.find((m) => m.name === 'Mikrowelle');
+  // written in the cabinet's middle (x 5.7); drawn on its front face (x 5.4), not inside it
+  for (const m of [ofen, mikro]) { expect(m.form).toBe('geraet'); expect(m.x).toBeLessThan(5.41); expect(m.x).toBeGreaterThan(5.3); }
+  expect(ereignisse('vor_die_front').map((e) => e.ding)).toEqual(expect.arrayContaining(['Backofen', 'Mikrowelle']));
+  // the shape: dark glass, a display, a handle
+  const rollen = await page.evaluate(async () => {
+    const { formBauen } = await import('./formen.js');
+    const THREE = await import('./three.min.js');
+    const r = [];
+    formBauen(THREE, { form: 'geraet', name: 'Backofen', b: 0.56, t: 0.03, h: 0.6 }, (x) => { r.push(x); return new THREE.MeshBasicMaterial(); }, {});
+    return r;
+  });
+  expect(rollen).toEqual(expect.arrayContaining(['ofenglas', 'anzeige', 'griff']));
+  // standing in front of the cabinet, looking at the oven: the middle of the picture is its dark door, not the cupboard
+  await setze(page, { etage: '1_og', x: 4.35, y: 7.8, boden: 1.3, blick: 90, neigung: -0.62 });
+  await page.waitForTimeout(800);
+  await page.screenshot({ path: info.outputPath('backofen.png') });
+  const px = await page.evaluate(() => {
+    const c = document.querySelector('#welt canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'), p = new Uint8Array(4);
+    gl.readPixels(Math.floor(c.width / 2), Math.floor(c.height * 0.45), 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, p); // GL's y from below: under the handle
+    return [...p];
+  });
+  expect(px[0] + px[1] + px[2], `the oven's door: ${px}`).toBeLessThan(250);
+});
+
+// the coordinator's look (2026-12-21): the Bad's things as they are; the owner's photo of the stair
+test('ablauf:A-64 a basin, a toilet, the stair\'s fittings: open treads, the wall rail, the step lights glow with their device', async ({ page }, info) => {
+  await geladen(page);
+  await page.waitForFunction(() => window.rundgangDinge.moebelListe.some((m) => m.name === 'Toilette'), null, { timeout: 15_000 });
+  const bad = await page.evaluate(() => window.rundgangDinge.moebelListe.filter((m) => m.raum === 'bad'));
+  expect(bad.find((m) => m.name === 'Waschbecken')).toMatchObject({ form: 'waschbecken' });
+  expect(bad.find((m) => m.name === 'Toilette')).toMatchObject({ form: 'toilette' });
+  const S = (await page.evaluate(() => window.rundgang.treppen)).find((t) => t.von === 'erdgeschoss');
+  expect(S.ausstattung).toMatchObject({ wand: 1, offen: true, schwarz: true, holz: true, licht: { anzahl: 4, seite: 1, geraet: 'light.treppe' } });
+  expect(S.stufenlichter).toBe(4);
+  const start = ereignisse('start').at(-1);
+  expect(start.treppenteile.setzstufen).toBeLessThan(13 + 1); // the cellar stair keeps its risers, this one has none
+  expect(start.treppenteile.halbwaende).toBeGreaterThan(0);
+  // the step lights are the device light.treppe: off, a tap on the device, on
+  const lichter = () => page.evaluate(() => window.rundgangDinge.zusatzLichter('light.treppe'));
+  expect(await lichter()).toEqual([{ an: false }, { an: false }, { an: false }, { an: false }]);
+  expect((await page.evaluate(() => window.rundgangDinge.geraeteListe)).find((d) => d.id === 'light.treppe')).toMatchObject({ amDing: true, ohnePlatz: false });
+  await page.evaluate(() => window.rundgangDinge.schalten('light.treppe'));
+  await expect.poll(lichter).toEqual([{ an: true }, { an: true }, { an: true }, { an: true }]);
+  await setze(page, { etage: 'erdgeschoss', x: 5.0, y: 4.3, blick: 20, neigung: 0.15 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath('treppe.png') });
+  await setze(page, { etage: '1_og', x: 1.3, y: 5.0, blick: 120, neigung: -0.3 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath('bad-wc.png') });
+  await fetch(`${fake}/fake/stand`, { method: 'POST' });
+});
+
+// owner 2026-12-21: „Oben sollte man eine Dachschräge haben, bzw. draußen darüber ein Dach und keine Wand.“
+test('ablauf:A-65 the top floor wears its roof: pitched planes over it, no wall above the eaves, a dormer\'s flat roof, a roof window', async ({ page }, info) => {
+  await geladen(page);
+  const start = ereignisse('start').at(-1);
+  expect(start.dach).toMatchObject({ flaechen: 2, fenster: 1 });
+  expect(start.dach.gaube).toBeGreaterThan(0);
+  const oben = (x, y) => page.evaluate(([a, b]) => window.rundgang.dach(a, b).oben, [x, y]);
+  // over the whole roofed part, from above, the first thing is the roof: no wall pokes through
+  for (let x = 0.05; x <= 3.0; x += 0.5) {
+    for (let y = 0.0; y <= 7.2; y += 0.4) {
+      const o = await oben(x, y);
+      expect(o && o.teil, `${x.toFixed(2)},${y.toFixed(2)}: ${JSON.stringify(o)}`).toBe('dach');
+    }
+  }
+  for (let x = 3.3; x <= 6.1; x += 0.5) expect((await oben(x, 1.0)).teil, `front ${x}`).toBe('dach');
+  // behind the ridge over the Flur, no back plane: the dormer's flat roof at the floor's top
+  const flach = await oben(4.5, 5.5);
+  expect(flach).toMatchObject({ teil: 'dach', was: 'flachdach' });
+  expect(flach.z).toBeCloseTo(2.6 + 2.5 + 0.2, 1); // on the floor's walls, 20 cm thick
+  // the ridge: highest in the middle
+  const vorn = await oben(1.0, 1.0), first = await oben(1.0, 3.7), hinten = await oben(1.0, 6.5);
+  expect(first.z).toBeGreaterThan(vorn.z + 2); expect(first.z).toBeGreaterThan(hinten.z + 2);
+  await setze(page, { etage: 'erdgeschoss', x: -6, y: -5, blick: 45, neigung: 0.25 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath('dach-aussen.png') });
+  await setze(page, { etage: '1_og', x: 2.4, y: 5.3, blick: 340, neigung: 0.45 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath('dach-bad-dachfenster.png') });
+});
+
+// owner 2026-12-21: the big blinds hang over the glass doors to the garden
+test('ablauf:A-66 a blind the plan links hangs over both its glass doors, and a shut one never stops the walk', async ({ page }, info) => {
+  await geladen(page);
+  await expect.poll(() => ereignisse('jalousie').find((e) => e.geraet === 'cover.balkon')).toMatchObject({ oeffnungen: 2, tueren: 2 });
+  const rollo = (await page.evaluate(() => window.rundgangDinge.geraete)).find((d) => d.id === 'cover.balkon');
+  expect(rollo).toMatchObject({ an: false, fenster: true });
+  expect(rollo.behang).toBeCloseTo(2.0, 1); // shut, down over the door
+  expect((await page.evaluate(() => window.rundgangDinge.geraeteListe)).find((d) => d.id === 'cover.balkon')).toMatchObject({ ohnePlatz: false, fenster: true });
+  await setze(page, { etage: '1_og', x: 4.3, y: 5.6, blick: 0, neigung: 0 });
+  await page.waitForTimeout(600);
+  await page.screenshot({ path: info.outputPath('balkon-jalousie-zu.png') });
+  // walk through the shut door to the balcony
+  await setze(page, { etage: '1_og', x: 3.55, y: 6.6, blick: 0, neigung: 0 });
+  await page.waitForTimeout(300);
+  await geheBis(page, () => window.rundgang.position.y > 7.6);
+  expect(await page.evaluate(() => window.rundgang.raum)).toBe('balkon');
 });

@@ -33,21 +33,64 @@ export function formBauen(THREE, m, stoff, mehr = {}) {
   return { g, sitz: r.sitz ?? null, oben: r.oben ?? m.h };
 }
 
-// a wood stove (owner 2026-12-20: „Ofen fehlt“): a slim dark column on a low plinth, a tall glass window in its front
-// with the fire's glow behind, a top plate, and its flue leaving the top backwards into the wall (the chimney)
+// a box stove (owner 2026-12-21, from his photo: „Ofen“ in front of the chimney's stone strip): a tall black box, a
+// large glass door in its front with the fire's glow behind, a glass window in one side (mehr.seite: +1 local +X,
+// -1 -X, the side with more room), an open log compartment underneath with a few logs, and its flue up out of the top
+// to about 1.9 m above the floor, then bending back into the wall behind (the chimney)
 function ofen({ b, t, h, box, zyl, mehr }) {
-  const B = zw(b, 0.35, 0.9), T = zw(t, 0.3, 0.8), H = zw(h, 0.6, 2), sockel = 0.06;
-  box(B * 0.92, sockel, T * 0.92, 0, sockel / 2, 0, 'dunkel');
-  box(B, H - sockel - 0.03, T, 0, sockel + (H - sockel - 0.03) / 2, 0, 'dunkel'); // dark steel, or its own colour
-  box(B + 0.02, 0.03, T + 0.02, 0, H - 0.015, 0, 'dunkel'); // the top plate
-  const fH = zw(H * 0.33, 0.25, 0.55), fY = sockel + 0.12 + (H < 1.2 ? 0.05 : H * 0.18) + fH / 2;
-  box(B * 0.78, fH + 0.06, 0.012, 0, fY, T / 2 + 0.006, 'metall'); // the door's frame
-  box(B * 0.64, fH, 0.014, 0, fY, T / 2 + 0.008, 'glut'); // the window, the fire behind it
-  box(0.025, fH * 0.5, 0.03, B * 0.36, fY, T / 2 + 0.02, 'metall'); // its handle
-  const r = 0.075, hoch = 0.18, zurueck = T / 2 + Math.max(0.15, mehr.wandAb ?? 0.25);
-  zyl(r, r, hoch, 0, H + hoch / 2, -T * 0.1, 'dunkel'); // up out of the top …
-  zyl(r, r, zurueck, 0, H + hoch - r, -T * 0.1 - zurueck / 2, 'dunkel').rotation.x = Math.PI / 2; // … and back into the wall
-  return { oben: H + hoch };
+  const B = zw(b, 0.35, 0.9), T = zw(t, 0.3, 0.8), H = zw(h, 0.6, 2), z = T / 2;
+  const fach = zw(H * 0.22, 0.18, 0.4), sockel = 0.03; // the log compartment under the fire
+  box(B, sockel, T, 0, sockel / 2, 0, 'dunkel');
+  box(0.03, fach, T, -B / 2 + 0.015, sockel + fach / 2, 0, 'dunkel'); // the compartment's sides, back and top
+  box(0.03, fach, T, B / 2 - 0.015, sockel + fach / 2, 0, 'dunkel');
+  box(B, fach, 0.02, 0, sockel + fach / 2, -z + 0.01, 'dunkel');
+  for (let i = 0; i < 3; i++) for (let j = 0; j < 2 - (i === 2); j++) { // logs, end on
+    zyl(0.045, 0.045, T * 0.85, -B * 0.22 + j * 0.1 + (i === 2 ? 0.05 : 0), sockel + 0.05 + i * 0.08 - (i === 2 ? 0.0 : 0), 0, 'scheit', 8).rotation.x = Math.PI / 2;
+  }
+  const korpus = H - sockel - fach;
+  box(B, korpus, T, 0, sockel + fach + korpus / 2, 0, 'dunkel'); // the box, dark steel or its own colour
+  box(B + 0.02, 0.025, T + 0.02, 0, H - 0.0125, 0, 'dunkel'); // the top plate
+  // the door: a large glass in a narrow dark frame, the fire glowing behind it, the handle at its side
+  const tH = zw(korpus * 0.62, 0.3, 0.75), tY = sockel + fach + 0.06 + tH / 2, gb = B * 0.78, rand = (B * 0.9 - gb) / 2;
+  box(gb, tH, 0.003, 0, tY, z + 0.002, 'ofenglas'); // the firebox seen through the glass
+  box(gb * 0.8, tH * 0.5, 0.003, 0, tY - tH * 0.2, z + 0.005, 'glut'); // the fire
+  box(gb, tH, 0.004, 0, tY, z + 0.012, 'glas');
+  for (const sx of [-1, 1]) box(rand, tH + 2 * rand, 0.012, sx * (gb + rand) / 2, tY, z + 0.006, 'dunkel'); // the frame
+  for (const sy of [-1, 1]) box(gb, rand, 0.012, 0, tY + sy * (tH + rand) / 2, z + 0.006, 'dunkel');
+  box(0.02, tH * 0.45, 0.035, B * 0.41, tY, z + 0.03, 'metall');
+  // the side window, in the side with more room: the fire seen through it too
+  const s = mehr.seite || 1, sx = s * B / 2, sT = T * 0.6, sh = tH * 0.8;
+  box(0.003, sh, sT, sx + s * 0.002, tY, 0.02, 'ofenglas');
+  box(0.003, sh * 0.5, sT * 0.8, sx + s * 0.005, tY - sh * 0.2, 0.02, 'glut');
+  box(0.004, sh, sT, sx + s * 0.012, tY, 0.02, 'glas');
+  // the flue: up to about 1.9 m (under the ceiling), then a bend back into the wall
+  const r = 0.075, oben = Math.max(H + 0.25, Math.min(1.9, (mehr.decke ?? 2.5) - 0.25)), zurueck = Math.max(0.15, mehr.wandAb ?? 0.25) + T * 0.3 + 0.05;
+  zyl(r, r, oben - H, 0, H + (oben - H) / 2, -T * 0.2, 'dunkel');
+  zyl(r * 1.15, r * 1.15, 0.05, 0, oben - r, -T * 0.2, 'dunkel'); // the elbow
+  zyl(r, r, zurueck, 0, oben - r, -T * 0.2 - zurueck / 2, 'dunkel').rotation.x = Math.PI / 2;
+  return { oben };
+}
+
+// a built-in oven or microwave (owner 2026-12-21: „In der Küche fehlt der Backofen.“): a front panel set into a tall
+// cabinet, drawn a little in front of the cabinet's face so the cabinet's box never hides it: a dark glass door with a
+// bar handle over it (an oven) or at the side (a microwave), a strip of controls along the top with a display and knobs
+function einbau({ b, t, h, box }, mikro) {
+  const B = zw(b, 0.3, 0.9), H = zw(h, 0.25, 0.9), frei = t > 0.1; // frei: on the counter (a microwave), its body behind
+  let vorn;
+  if (frei) { box(B, H, t, 0, H / 2, 0, 'metall'); vorn = t / 2 + 0.003; }
+  else { const T = Math.max(0.02, Math.min(t, 0.05)); box(B, H, T, 0, H / 2, 0.018, 'metall'); vorn = T / 2 + 0.018; } // the frame, a little proud of the cabinet's face
+  const leiste = Math.min(0.1, H * 0.18), tuer = H - leiste - 0.02;
+  box(B - 0.02, leiste - 0.01, 0.006, 0, H - leiste / 2 - 0.005, vorn, 'dunkel'); // the strip of controls
+  box(0.12, leiste * 0.45, 0.004, mikro ? B * 0.3 : 0, H - leiste / 2 - 0.005, vorn + 0.004, 'anzeige'); // its display
+  for (const k of mikro ? [0.42] : [-0.36, 0.36]) {
+    const knopf = box(0.035, 0.035, 0.02, k * B, H - leiste / 2 - 0.005, vorn + 0.01, 'griff'); knopf.rotation.z = Math.PI / 4;
+  }
+  const tb = mikro ? B * 0.68 : B - 0.02, tx = mikro ? -B * 0.15 : 0;
+  box(tb, tuer, 0.008, tx, tuer / 2 + 0.01, vorn, 'ofenglas'); // the door: dark glass
+  box(tb * 0.7, tuer * 0.55, 0.004, tx, tuer / 2 + 0.01, vorn + 0.005, 'ofenfenster'); // its window, a little lighter
+  if (mikro) box(0.02, tuer * 0.7, 0.03, tx + tb / 2 + 0.03, tuer / 2 + 0.01, vorn + 0.02, 'griff');
+  else box(B * 0.8, 0.02, 0.03, 0, tuer - 0.04, vorn + 0.025, 'griff'); // the oven's bar handle
+  return { oben: H };
 }
 
 // a seat with its frame: base, cushions split in seats, the back, the arms; an L when lang (the chaise's depth)
@@ -177,6 +220,7 @@ const BAU = {
   },
   geraet({ m, b, t, h, box }) {
     const n = String(m.name || '').toLowerCase();
+    if (/backofen|^ofen|mikrowelle/.test(n)) return einbau({ b, t, h, box }, /mikrowelle/.test(n));
     if (/kochfeld|herd/.test(n) && h < 0.2) { box(b, 0.015, t, 0, 0.0075, 0, 'dunkel'); return { oben: 0.015 }; }
     if (/sp[uü]le/.test(n) && h < 0.4) { box(b, 0.02, t, 0, 0.01, 0, 'metall'); box(b - 0.1, 0.022, t - 0.1, 0, 0.012, 0, 'fuge'); return { oben: 0.02 }; }
     box(b, h, t, 0, h / 2, 0, 'metall');
@@ -199,10 +243,59 @@ const BAU = {
     g.userData.unten = unten;
     return { oben: unten + H };
   },
-  spiegel({ b, h, box }) {
+  spiegel({ m, b, t, h, box }) {
+    if (/schrank/i.test(m.name || '') || t > 0.08) { // a mirror cabinet: a white box, mirrored doors, its light under it
+      const T = zw(t, 0.08, 0.25);
+      box(b, h, T, 0, h / 2, 0, 'lack');
+      for (const sx of [-1, 1]) box(b / 2 - 0.015, h - 0.03, 0.006, sx * b / 4, h / 2, T / 2 + 0.003, 'spiegel');
+      if (/licht|leucht/i.test(m.name || '')) box(b - 0.06, 0.02, 0.02, 0, -0.01, T / 2 - 0.02, 'leuchte');
+      return { oben: h };
+    }
     box(b, h, 0.025, 0, h / 2, 0, 'holzDunkel');
     box(b - 0.06, h - 0.06, 0.004, 0, h / 2, 0.014, 'spiegel');
+    if (/licht|leucht/i.test(m.name || '')) box(b - 0.1, 0.025, 0.03, 0, h + 0.02, 0.02, 'leuchte');
     return { oben: h };
+  },
+  // a basin on a wall-hung white cabinet (owner's photos 2026-12-21), at its ab: the cabinet with its drawer's gap, the
+  // basin's rim and bowl on top, a tap at the back
+  waschbecken({ b, t, h, box, zyl }) {
+    const H = zw(h, 0.3, 0.6), T = zw(t, 0.25, 0.6);
+    box(b, H - 0.05, T, 0, (H - 0.05) / 2, 0, 'lack');
+    box(b - 0.04, 0.008, 0.004, 0, (H - 0.05) / 2, T / 2 + 0.002, 'fuge');
+    box(b * 0.4, 0.015, 0.02, 0, H - 0.12, T / 2 + 0.01, 'metall');
+    box(b + 0.02, 0.05, T + 0.02, 0, H - 0.025, 0.01, 'keramik');
+    box(b * 0.72, 0.012, T * 0.6, 0, H + 0.001, 0.03, 'becken');
+    zyl(0.014, 0.014, 0.14, 0, H + 0.07, -T / 2 + 0.06, 'metall', 10);
+    const hahn = zyl(0.012, 0.012, 0.09, 0, H + 0.13, -T / 2 + 0.1, 'metall', 10); hahn.rotation.x = Math.PI / 2;
+    return { oben: H + 0.14 };
+  },
+  // a wall-hung WC: its bowl free of the floor, the seat and lid, the flush plate on the wall above
+  toilette({ b, t, box, zyl }) {
+    const B = zw(b, 0.34, 0.42), T = zw(t, 0.45, 0.6);
+    box(B, 0.3, T * 0.35, 0, 0.27, -T / 2 + T * 0.175, 'keramik'); // the back, against the wall
+    const schale = zyl(B / 2, B * 0.38, 0.3, 0, 0.27, -T / 2 + T * 0.58, 'keramik', 20);
+    schale.scale.z = (T * 0.75) / B;
+    const deckel = zyl(B / 2 + 0.005, B / 2 + 0.005, 0.025, 0, 0.435, -T / 2 + T * 0.58, 'lack', 20);
+    deckel.scale.z = (T * 0.8) / B;
+    box(0.22, 0.15, 0.012, 0, 0.95, -T / 2 + 0.006, 'lack'); // the flush plate
+    box(0.07, 0.06, 0.006, -0.04, 0.95, -T / 2 + 0.014, 'fuge');
+    box(0.07, 0.06, 0.006, 0.04, 0.95, -T / 2 + 0.014, 'fuge');
+    return { oben: 0.45 };
+  },
+  // a walk-in shower: no tray, the floor's tiles a little darker, one glass panel along its open side with a slim
+  // profile, a rain head on its arm, a mixer on the wall
+  dusche({ b, t, h, box, zyl }) {
+    const H = zw(h, 1.9, 2.2);
+    box(b, 0.006, t, 0, 0.003, 0, 'duschboden');
+    box(b * 0.5, 0.008, 0.06, 0, 0.007, -t / 2 + 0.1, 'metall'); // the drain along the wall
+    box(0.008, H, t * 0.9, b / 2, H / 2 + 0.01, t * 0.05, 'glas'); // the glass panel along one side
+    box(0.03, 0.03, t * 0.9, b / 2, H, t * 0.05, 'metall');
+    box(0.02, 0.02, t * 0.4, b / 2, H - 0.02, -t * 0.25, 'metall'); // its stay to the wall
+    zyl(0.012, 0.012, 0.35, 0, H + 0.08 - 0.175, -t / 2 + 0.02, 'metall', 8); // the riser
+    const arm = zyl(0.01, 0.01, 0.3, 0, H + 0.08, -t / 2 + 0.17, 'metall', 8); arm.rotation.x = Math.PI / 2;
+    zyl(0.14, 0.14, 0.015, 0, H + 0.07, -t / 2 + 0.32, 'metall', 24); // the rain head
+    box(0.16, 0.08, 0.05, 0, 1.05, -t / 2 + 0.025, 'metall'); // the mixer
+    return { oben: H + 0.08 };
   },
   bild({ b, h, box, m }) {
     box(b, h, 0.025, 0, h / 2, 0, /pinn/i.test(m.name || '') ? 'holz' : 'dunkel');
@@ -296,7 +389,8 @@ function laub(THREE, g, x, y, z, r, i) {
 const FARBROLLEN = {
   stuhl: { holz: 0, stoff: 0.06 }, tisch: { holz: 0, holzDunkel: -0.08 }, schreibtisch: { holz: 0, lack: 0 }, couchtisch: { holz: 0, holzDunkel: -0.08 },
   sofa: { stoff: 0, stoffHell: 0.06, dunkel: -0.08 }, sessel: { stoff: 0, stoffHell: 0.06, dunkel: -0.08 }, bett: { holz: 0, stoff: 0.05 },
-  schrank: { schrank: 0, fuge: -0.15 }, regal: { holz: 0, holzDunkel: -0.1 }, geraet: { metall: 0 }, kamin: { stein: 0, steinHell: 0.1, dunkel: 0 },
+  schrank: { schrank: 0, fuge: -0.15 }, regal: { holz: 0, holzDunkel: -0.1 }, geraet: { metall: 0, ofenglas: 0 }, kamin: { stein: 0, steinHell: 0.1, dunkel: 0 },
+  waschbecken: { lack: 0, keramik: 0.02 }, toilette: { keramik: 0, lack: 0.02 }, dusche: {},
   heizung: { lack: 0 }, spiegel: { holzDunkel: 0 }, bild: { leinwand: 0 }, teppich: { teppich: 0, teppichRand: -0.06 },
   pflanze: { topf: 0 }, haenge: { schirm: 0, metall: 0 }, stehlampe: { schirm: 0, dunkel: 0 }, spot: { metall: 0 }, ding: { ding: 0 },
 };
