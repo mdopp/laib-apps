@@ -81,7 +81,7 @@
     border: 1px solid var(--edge); border-radius: var(--radius-s); background: var(--panel); font-size: var(--text-s); min-height: 40px; box-sizing: border-box; }
   #draufsicht label.knopf[aria-busy="true"] { background: var(--accent-soft); }
   #draufsicht[data-hand="karte"] [data-karten-feld] { display: none; } /* laying the map by hand: the plan has the room */
-  #draufsicht [data-karten-feld] { max-height: 34vh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2); }
+  #draufsicht [data-karten-feld] { height: 34vh; flex: none; overflow-y: auto; /* its size fixed: the plan never jumps when the list comes */ display: flex; flex-direction: column; gap: var(--space-2); }
   #draufsicht [data-karten-feld] h3, #draufsicht [data-karten-feld] h4 { margin: 0; font-size: var(--text-m); }
   #draufsicht [data-karten-feld] h4 { font-size: var(--text-s); color: var(--muted); }
   #draufsicht .karte { display: flex; gap: var(--space-2); align-items: flex-start; border-top: 1px solid var(--line); padding-top: var(--space-2); }
