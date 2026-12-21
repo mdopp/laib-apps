@@ -2348,3 +2348,136 @@ test('ablauf:A-84 ablauf:A-82 a new map of Robert stands at the top of „Ebenen
   await page.screenshot({ path: info.outputPath('wlan-og.png') });
   fehler = fehler.filter((f) => !/Failed to load resource: .* 500/.test(f)); // the failed save, on purpose
 });
+
+// ---- one picture of the house (zeichnung.js): the family's top view is one list, kept for Homes ----
+
+// a css token's colour as a canvas paints it on the page's background, [r, g, b]
+const tokenFarbe = (page, name) => page.evaluate((n) => {
+  const c = document.createElement('canvas').getContext('2d'), ui = getComputedStyle(document.documentElement);
+  c.fillStyle = ui.getPropertyValue('--panel').trim(); c.fillRect(0, 0, 1, 1);
+  c.fillStyle = ui.getPropertyValue(n).trim(); c.fillRect(0, 0, 1, 1);
+  return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+}, name);
+
+test('ablauf:A-87 the family\'s top view paints the floor\'s one list: the walls, the devices where the list puts them, the rooms\' names at its places', async ({ page }, info) => {
+  await geladen(page);
+  await zweiD(page);
+  await page.locator('#etagen button[data-etage="erdgeschoss"]').click();
+  await expect.poll(() => page.evaluate(() => window.rundgangDraufsicht.etage)).toBe('erdgeschoss');
+  await expect.poll(() => page.evaluate(() => (window.rundgangDraufsicht.zeichnung || {}).geraete?.length || 0)).toBeGreaterThan(5);
+  const { z, kreise, etiketten } = await page.evaluate(() => ({ z: window.rundgangDraufsicht.zeichnung, kreise: window.rundgangDraufsicht.kreise, etiketten: window.rundgangDraufsicht.etiketten }));
+  expect(Object.keys(z)).toEqual(['etage', 'ha_etage', 'name', 'rahmen', 'raeume', 'treppen', 'waende', 'moebel', 'geraete']);
+  expect(z).toMatchObject({ etage: 'erdgeschoss', ha_etage: 'erdgeschoss', name: 'Erdgeschoss' });
+  const auf = (p) => page.evaluate((q) => window.rundgangDraufsicht.aufSchirm(q), p);
+  const leinwand = await page.locator('#draufsicht canvas').boundingBox();
+  // each device's symbol is where the list says (to the centimetre the list keeps), in the list's order
+  expect(kreise.map((k) => k.id)).toEqual(z.geraete.map((g) => g.entity));
+  for (const [i, g] of z.geraete.entries()) {
+    const p = await auf([g.x, g.y]);
+    expect(Math.hypot(p.x - leinwand.x - kreise[i].x, p.y - leinwand.y - kreise[i].y), g.entity).toBeLessThan(0.01 * p.mPx + 1);
+    expect(['licht', 'tv', 'lautsprecher', 'rollo', 'schalter', 'heizung', 'sauger', 'sensor']).toContain(g.art);
+  }
+  expect(z.geraete.some((g) => g.x !== g.ax || g.y !== g.ay)).toBe(true); // a symbol pushed aside keeps its place beside it
+  // the rooms' names stand where the list says, with the words it says; the stairwell's „Treppe“ too
+  // (a shed outside the house wears its name in its middle, as the plan draws it)
+  expect(z.raeume.find((r) => r.name === 'Schuppen')).toMatchObject({ art: 'draussen', etikett: expect.any(Array) });
+  const namen = [...z.raeume.filter((r) => r.etikett && r.art !== 'draussen').map((r) => [r.name, r.etikett]), ...z.treppen.filter((t) => t.etikett).map((t) => ['Treppe', t.etikett])];
+  const raumEtiketten = etiketten.filter((e) => e.raum);
+  expect(raumEtiketten.map((e) => e.text).sort()).toEqual(namen.map((n) => n[0]).sort());
+  for (const [name, [x, y]] of namen) {
+    const e = raumEtiketten.find((q) => q.text === name), p = await auf([x, y]);
+    expect(Math.abs((e.x0 + e.x1) / 2 - (p.x - leinwand.x)), name).toBeLessThan(0.01 * p.mPx + 1);
+    expect(Math.abs((e.y0 + e.y1) / 2 - (p.y - leinwand.y)), name).toBeLessThan(0.01 * p.mPx + 1);
+  }
+  // each wall piece of the list is drawn in the walls' colour (away from symbols and names, which lie over it)
+  const wand = await tokenFarbe(page, '--muted'), raum = await tokenFarbe(page, '--line');
+  let geprueft = 0;
+  for (const w of z.waende) {
+    if (Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) < 0.4) continue;
+    const m = [(w.a[0] + w.b[0]) / 2, (w.a[1] + w.b[1]) / 2], p = await auf(m), x = p.x - leinwand.x, y = p.y - leinwand.y;
+    if (kreise.some((k) => Math.hypot(k.x - x, k.y - y) < k.r + 6) || etiketten.some((e) => x > e.x0 - 4 && x < e.x1 + 4 && y > e.y0 - 4 && y < e.y1 + 4)) continue;
+    const f = await page.evaluate((q) => window.rundgangDraufsicht.farbeBei(q), m);
+    // (a lamp's glow may lie over it: nearer the walls' colour than the rooms', by far)
+    const nah = (c) => Math.max(...c.map((v, i) => Math.abs(v - f[i])));
+    expect(nah(wand), `wall at ${m}: ${f}`).toBeLessThan(40);
+    expect(nah(wand), `wall at ${m}: ${f}`).toBeLessThan(nah(raum) - 20);
+    geprueft++;
+  }
+  expect(geprueft).toBeGreaterThan(5);
+  // the plan's rooms are in it by their kind, none of another floor; the furniture as shapes
+  expect(z.raeume.map((r) => r.name)).toEqual(expect.arrayContaining(['Wohnzimmer', 'Küche', 'Flur']));
+  for (const r of z.raeume) expect(['raum', 'zu', 'draussen']).toContain(r.art);
+  expect(z.moebel.length).toBeGreaterThan(3);
+  await page.screenshot({ path: info.outputPath('zeichnung-2d.png') });
+});
+
+test('ablauf:A-85 an admin\'s page keeps each floor\'s list for Homes, sends only a changed one; a family member\'s never', async ({ page }) => {
+  const fs = require('fs'), path = require('path'), crypto = require('crypto');
+  const ordner = path.join(process.env.RUNDGANG_E2E_BILDER, 'zeichnungen');
+  // the family member's page of beforeEach: built, and nothing sent
+  const gesendet = [];
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/zeichnung/')) gesendet.push(r.url()); });
+  await geladen(page);
+  await expect.poll(() => page.evaluate(() => window.rundgangDinge.bau)).toBeGreaterThan(0);
+  await page.waitForTimeout(1500); // the page looks every second whether to send: it never does
+  expect(gesendet).toEqual([]);
+  expect(ereignisse('zeichnung')).toEqual([]);
+  // an admin's: each floor sent, as the server keeps none yet
+  fs.rmSync(ordner, { recursive: true, force: true });
+  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
+  await page.reload();
+  await geladen(page);
+  await expect.poll(() => ereignisse('zeichnung').map((e) => `${e.etage} ${e.ergebnis}`).sort(), { timeout: 15_000 }).toEqual(['1_og neu', 'erdgeschoss neu', 'keller neu']);
+  for (const e of ereignisse('zeichnung')) {
+    const kept = JSON.parse(fs.readFileSync(path.join(ordner, `${e.etage}.json`), 'utf8'));
+    const { hash, ...ohne } = kept;
+    expect(hash).toBe(e.hash);
+    expect(crypto.createHash('sha256').update(JSON.stringify(ohne)).digest('hex')).toBe(hash); // its hash is of exactly the list
+    expect(Object.keys(kept)).toEqual(['etage', 'ha_etage', 'name', 'rahmen', 'raeume', 'treppen', 'waende', 'moebel', 'geraete', 'hash']);
+    expect(kept.etage).toBe(e.etage);
+    expect(kept.raeume.length).toBeGreaterThan(0);
+    const [x0, y0, x1, y1] = kept.rahmen;
+    expect(x1).toBeGreaterThan(x0); expect(y1).toBeGreaterThan(y0);
+  }
+  const eg = JSON.parse(fs.readFileSync(path.join(ordner, 'erdgeschoss.json'), 'utf8'));
+  expect(eg).toMatchObject({ ha_etage: 'erdgeschoss', name: 'Erdgeschoss' });
+  expect(eg.geraete.map((g) => g.entity)).toContain('light.stehlampe');
+  expect(eg.raeume.find((r) => r.name === 'Wohnzimmer')).toMatchObject({ art: 'raum', area: 'wohnzimmer' });
+  // again: the same lists, nothing sent
+  const vorher = log.length;
+  gesendet.length = 0;
+  await page.reload();
+  await geladen(page);
+  await expect.poll(() => log.slice(vorher).filter((l) => l.ereignis === 'zeichnung').map((e) => `${e.etage} ${e.ergebnis}`).sort(), { timeout: 15_000 })
+    .toEqual(['1_og gleich', 'erdgeschoss gleich', 'keller gleich']);
+  expect(gesendet).toEqual([]);
+});
+
+test('ablauf:A-88 the help shows once, small at the bottom, and fades; after a step it never comes back', async ({ page }, info) => {
+  const hilfe = page.locator('#hilfe');
+  expect(ereignisse('hilfe')[0]).toMatchObject({ zustand: 'gezeigt' });
+  const vp = page.viewportSize(), b = await hilfe.boundingBox(), stick = await page.locator('#stick').boundingBox();
+  expect(b.y).toBeGreaterThan(vp.height * 0.6); // at the bottom, not over the middle of the view
+  expect(b.y + b.height).toBeLessThanOrEqual(stick.y); // above the joystick
+  expect(b.height).toBeLessThan(80);
+  expect(Number(await hilfe.evaluate((e) => getComputedStyle(e).opacity))).toBeGreaterThan(0);
+  await page.screenshot({ path: info.outputPath('hilfe.png') });
+  await expect(hilfe).toHaveCSS('opacity', '0', { timeout: 10_000 }); // it fades by itself
+  expect(ereignisse('hilfe').at(-1)).toMatchObject({ zustand: 'weg', grund: 'zeit' });
+  // not moved yet: the next visit shows it again
+  let vorher = log.length;
+  await page.reload();
+  await page.waitForFunction(() => window.rundgang && window.rundgang.raum, null, { timeout: 15_000 });
+  await expect.poll(() => log.slice(vorher).filter((l) => l.ereignis === 'hilfe').map((l) => l.zustand)).toContain('gezeigt');
+  // a step: it goes, and is remembered on the device
+  await halte(page, 'w', 300);
+  await expect.poll(() => log.filter((l) => l.ereignis === 'hilfe').at(-1)).toMatchObject({ zustand: 'weg', grund: 'taste' });
+  await expect(hilfe).toHaveCSS('opacity', '0');
+  vorher = log.length;
+  await page.reload();
+  await page.waitForFunction(() => window.rundgang && window.rundgang.raum, null, { timeout: 15_000 });
+  await expect.poll(() => log.slice(vorher).filter((l) => l.ereignis === 'start').length).toBe(1);
+  expect(log.slice(vorher).filter((l) => l.ereignis === 'hilfe')).toEqual([]);
+  await expect(hilfe).toHaveCSS('opacity', '0');
+  await expect(hilfe).toHaveClass(/weg/);
+});

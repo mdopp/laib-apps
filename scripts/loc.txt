@@ -104,4 +104,11 @@
 #   etagenWort: „1.OG“ ≈ „OG“ ≈ „1. Stock“ ≈ „Obergeschoss“); „Neue Karte von Robert – welche Etage?“ in „Ebenen“ is page
 #   script, not counted (the coordinator, 2026-12-21: Robert's new upstairs map lay on no floor and the 1 OG's Wi-Fi was
 #   gone; a fix of a bug, need + 1)
-10785 apps
+# 11,109: one picture of the house for Homes, about 324 lines (zeichnung.go: an admin's page sends each floor's list, the
+#   family's top view in metres, checked strictly and kept whole in zeichnungen/<floor>.json, its hash in an admin's
+#   geraete.json; hausmodell.go: Homes' Hauskarte gets every plan floor that is an HA floor, bottom up with the Rundgang's
+#   name and its kept list, and the laid map's lage, fractions → metres, one affine map shared with the places' way there
+#   and back); building the list, the family's canvas painting from it and the help shown once are page script, not
+#   counted (owner 2026-12-21: Homes' Hauskarte and the Rundgang's top view were „two pictures of one house“; Rundgang
+#   growth approved by the owner via the coordinator, need + 1)
+11109 apps

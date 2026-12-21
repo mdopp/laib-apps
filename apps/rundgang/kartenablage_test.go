@@ -317,10 +317,22 @@ func TestHauskarteFuerHomes(t *testing.T) {
 	var j struct {
 		Etagen []hkEtage
 	}
-	if code != 200 || json.Unmarshal([]byte(body), &j) != nil || len(j.Etagen) != 1 {
+	if code != 200 || json.Unmarshal([]byte(body), &j) != nil || len(j.Etagen) != 3 {
 		t.Fatalf("%d %s", code, body)
 	}
-	eg := j.Etagen[0]
+	// Ablauf A-86: every floor of the plan that is an HA floor, bottom up with the Rundgang's names, also without a map
+	for i, want := range [][2]string{{"keller", "Keller"}, {"erdgeschoss", "Erdgeschoss"}, {"1_og", "1 OG"}} {
+		if e := j.Etagen[i]; e.ID != want[0] || e.Name != want[1] || e.Karten == nil || e.Zeichnung != nil {
+			t.Errorf("floor %d: %+v, want %v", i, e, want)
+		}
+	}
+	eg := j.Etagen[1]
+	// its laid map says how its picture lies on the plan: Robert's pixel (70, 60) of 160 × 150 is (2, 3) m
+	if lg := eg.Karten[0].Lage; lg == nil {
+		t.Errorf("no lage: %+v", eg.Karten[0])
+	} else if x, y := lg.an(pt{70.0 / 160, 60.0 / 150}); !nahe(x, 2, 1e-6) || !nahe(y, 3, 1e-6) {
+		t.Errorf("lage %v: (%v, %v), want (2, 3)", *lg, x, y)
+	}
 	p := eg.Plaetze["light.stehlampe"]
 	if eg.ID != "erdgeschoss" || len(eg.Karten) != 1 || eg.Karten[0].Bild != "/intern/hauskarte/karte/vacuum.robert/4547" || eg.Karten[0].Px != [2]int{kartenB, kartenH} || !nahe(p.X, 0.4375, 1e-3) || !nahe(p.Y, 0.4, 1e-3) || p.Karte != "EG" {
 		t.Errorf("the Erdgeschoss: %+v", eg)

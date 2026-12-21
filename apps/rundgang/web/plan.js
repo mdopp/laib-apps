@@ -4,45 +4,65 @@
 // walls, where you stand and the layers the person switched on (Robert's map, the plan picture, his Wi-Fi) with these,
 // each on its own canvas and scale; the devices on them are geraete.js'.
 
-// grundMalen: floor e's rooms (hier: the one you are in, lit; alpha: how opaque the rooms are, a map under them shows
-// through), its stairs and its solid walls (wand: their colour), on cx with px (metres → canvas px), s canvas px a
-// metre, d the thinnest line. Only floor e (owner 2026-12-21: „Die Linien aus der anderen Etage“): never a room, wall or
-// roof of another floor; what it drew is cx.canvas.gezeichnet {etage, raeume, waende, treppen} (names, ids; for tests)
 // a room's name as the family reads it: its display name, else the plan's, capitalised
 export const raumName = (n) => (n ? String(n).charAt(0).toUpperCase() + String(n).slice(1) : '');
 
-export function grundMalen(cx, e, { px, s, d = 1, tok, hier = null, alpha = 1, treppen = true, wand = '--muted' }) {
+// grundListe: floor e from above as the one list every top view paints (zeichnung.js adds the rest for the family
+// view and for Homes): its rooms but another floor's (rundgang.js planTeilen), art 'raum' (walkable), 'zu' (not) or
+// 'draussen' (a shed outside the house: ground with its name, no wall frame), its stairs, and the solid, non-glass
+// pieces of its walls, all in metres. Only floor e (owner 2026-12-21: „Die Linien aus der anderen Etage“): never a
+// room, wall or roof of another floor. r, i, ziel, id: the plan's room, its index, the stair's other floor, the wall's id
+export function grundListe(e) {
+  const raeume = [];
+  e.raeume.forEach((r, i) => { if (!r.fremd) raeume.push({ umriss: r.umriss, art: r.draussen ? 'draussen' : r.begehbar ? 'raum' : 'zu', r, i }); });
+  const waende = [];
+  for (const w of e.waende) {
+    if (w.fremd) continue;
+    for (const st of w.stuecke) {
+      if (st.fest && !st.glas) waende.push({ a: [w.a[0] + w.u[0] * st.s0, w.a[1] + w.u[1] * st.s0], b: [w.a[0] + w.u[0] * st.s1, w.a[1] + w.u[1] * st.s1], d: w.d, id: w.id });
+    }
+  }
+  return { etage: e.id, raeume, treppen: e.treppen.map((t) => ({ umriss: t.umriss, ziel: t.ziel })), waende };
+}
+
+// draussenEtikett: where an outbuilding's name (11 px · d) is written, canvas px: its middle, when it fits; else null
+export function draussenEtikett(cx, umriss, text, px, d, tok) {
+  const xs = umriss.map((p) => px(p)), mx = xs.reduce((a, p) => a + p[0], 0) / xs.length, my = xs.reduce((a, p) => a + p[1], 0) / xs.length;
+  const w = Math.max(...xs.map((p) => p[0])) - Math.min(...xs.map((p) => p[0]));
+  cx.font = `${11 * d}px ${tok('--font') || 'sans-serif'}`;
+  return cx.measureText(text).width <= w - 4 * d ? [mx, my] : null;
+}
+
+// grundMalen: floor e's rooms (hier: the one you are in, lit; alpha: how opaque the rooms are, a map under them shows
+// through), its stairs and its solid walls (wand: their colour), on cx with px (metres → canvas px), s canvas px a
+// metre, d the thinnest line, painted from liste (grundListe's, or zeichnung.js' with its labels' places; built from e
+// when none is given). What it drew is cx.canvas.gezeichnet {etage, raeume, waende, treppen, draussen} (names, ids; for tests)
+export function grundMalen(cx, e, { px, s, d = 1, tok, hier = null, alpha = 1, treppen = true, wand = '--muted', liste = grundListe(e) }) {
   const pfad = (poly) => { cx.beginPath(); poly.forEach((p, i) => (i ? cx.lineTo(...px(p)) : cx.moveTo(...px(p)))); cx.closePath(); };
   const g = { etage: e.id, raeume: [], waende: [], treppen: [], draussen: [] };
   cx.globalAlpha = alpha;
-  for (const r of e.raeume) {
-    if (r.fremd || r.draussen) continue; // another floor's (rundgang.js planTeilen); ground outside: below
-    pfad(r.umriss); cx.fillStyle = r === hier ? tok('--accent-soft') : r.begehbar ? tok('--line') : tok('--edge'); cx.fill(); g.raeume.push(r.name);
+  for (const r of liste.raeume) {
+    if (r.art === 'draussen') continue; // ground outside: below
+    pfad(r.umriss); cx.fillStyle = r.r === hier ? tok('--accent-soft') : r.art === 'raum' ? tok('--line') : tok('--edge'); cx.fill(); g.raeume.push(r.r.name);
   }
   // a shed or an outbuilding outside the house: ground with its name, no wall frame
-  for (const r of e.raeume.filter((x) => x.draussen)) {
+  for (const r of liste.raeume.filter((x) => x.art === 'draussen')) {
     pfad(r.umriss); cx.fillStyle = tok('--ok-soft'); cx.fill();
-    const xs = r.umriss.map((p) => px(p)), mx = xs.reduce((a, p) => a + p[0], 0) / xs.length, my = xs.reduce((a, p) => a + p[1], 0) / xs.length;
-    const w = Math.max(...xs.map((p) => p[0])) - Math.min(...xs.map((p) => p[0]));
-    cx.font = `${11 * d}px ${tok('--font') || 'sans-serif'}`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
-    const t = raumName(r.anzeige || r.name);
-    if (cx.measureText(t).width <= w - 4 * d) { cx.fillStyle = tok('--muted'); cx.fillText(t, mx, my); }
-    g.draussen.push(r.name);
+    const t = raumName(r.r.anzeige || r.r.name);
+    const at = 'etikett' in r ? r.etikett && px(r.etikett) : draussenEtikett(cx, r.umriss, t, px, d, tok);
+    if (at) {
+      cx.font = `${11 * d}px ${tok('--font') || 'sans-serif'}`; cx.textAlign = 'center'; cx.textBaseline = 'middle';
+      cx.fillStyle = tok('--muted'); cx.fillText(t, ...at);
+    }
+    g.draussen.push(r.r.name);
   }
   cx.globalAlpha = 1;
-  if (treppen) for (const t of e.treppen) { pfad(t.umriss); cx.fillStyle = tok('--warn-soft'); cx.fill(); g.treppen.push(t.ziel); }
+  if (treppen) for (const t of liste.treppen) { pfad(t.umriss); cx.fillStyle = tok('--warn-soft'); cx.fill(); g.treppen.push(t.ziel); }
   cx.strokeStyle = tok(wand); cx.lineCap = 'butt';
-  for (const w of e.waende) {
-    if (w.fremd) continue;
-    if (w.stuecke.some((st) => st.fest && !st.glas)) g.waende.push(w.id);
-    for (const st of w.stuecke) {
-      if (!st.fest || st.glas) continue;
-      cx.lineWidth = Math.max(1.5 * d, w.d * s);
-      cx.beginPath();
-      cx.moveTo(...px([w.a[0] + w.u[0] * st.s0, w.a[1] + w.u[1] * st.s0]));
-      cx.lineTo(...px([w.a[0] + w.u[0] * st.s1, w.a[1] + w.u[1] * st.s1]));
-      cx.stroke();
-    }
+  for (const w of liste.waende) {
+    if (g.waende.at(-1) !== w.id) g.waende.push(w.id);
+    cx.lineWidth = Math.max(1.5 * d, w.d * s);
+    cx.beginPath(); cx.moveTo(...px(w.a)); cx.lineTo(...px(w.b)); cx.stroke();
   }
   cx.canvas.gezeichnet = g;
   return pfad;

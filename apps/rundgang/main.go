@@ -29,7 +29,7 @@ import (
 
 const proxyHeader = "X-Rundgang-Proxy" // the header laib renders for the route's proxySecret
 
-//go:embed web/index.html web/rundgang.js web/dinge.js web/draufsicht.js web/formen.js web/export.js web/treppen.js web/dach.js web/plan.js web/geraete.js web/raeume.js web/ebenen.js web/three.min.js web/gestaltung.css
+//go:embed web/index.html web/rundgang.js web/dinge.js web/draufsicht.js web/formen.js web/export.js web/treppen.js web/dach.js web/plan.js web/geraete.js web/raeume.js web/ebenen.js web/zeichnung.js web/three.min.js web/gestaltung.css
 var web embed.FS
 
 // errKeinHaus: the plan is not there yet (the page says so in German)
@@ -109,6 +109,7 @@ func handler(secret, hausPfad string, hs homes) http.Handler {
 		mux.HandleFunc("POST /foto/{raum}", nur(b.fotoHochladen))
 		mux.HandleFunc("DELETE /foto/{raum}/{id}", nur(b.fotoLoeschen))
 		mux.HandleFunc("POST /raum", nur(b.raumSetzen))
+		mux.HandleFunc("POST /zeichnung/{etage}", nur(b.zeichnungSetzen(hausPfad))) // a floor's list for Homes (zeichnung.go)
 	}
 	if hs.platz != nil {
 		a := ausrichter{hs}
@@ -139,7 +140,7 @@ func handler(secret, hausPfad string, hs homes) http.Handler {
 		}
 		eigen.platzSetzen(w, r)
 	}))
-	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "draufsicht.js": "text/javascript", "formen.js": "text/javascript", "export.js": "text/javascript", "treppen.js": "text/javascript", "dach.js": "text/javascript", "plan.js": "text/javascript", "geraete.js": "text/javascript", "raeume.js": "text/javascript", "ebenen.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
+	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "draufsicht.js": "text/javascript", "formen.js": "text/javascript", "export.js": "text/javascript", "treppen.js": "text/javascript", "dach.js": "text/javascript", "plan.js": "text/javascript", "geraete.js": "text/javascript", "raeume.js": "text/javascript", "ebenen.js": "text/javascript", "zeichnung.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
 		mux.HandleFunc("GET /"+name, nur(func(w http.ResponseWriter, r *http.Request) { datei(w, name, typ) }))
 	}
 	return mux
