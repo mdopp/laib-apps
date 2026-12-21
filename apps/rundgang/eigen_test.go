@@ -12,21 +12,19 @@ import (
 	"testing"
 )
 
-// a Homes with the demo's Wohnzimmer and Robert's map under the Erdgeschoss
+// a Homes with the demo's Wohnzimmer on the Erdgeschoss (and its old fields, never read: a plan picture's size, an
+// alignment, a lamp's place on its plan, its own photo)
 func homesMitKarte(t *testing.T) *httptest.Server {
 	t.Helper()
-	hk, _ := json.Marshal(demoAusrichtung)
 	ms, _ := json.Marshal(demoWohnzimmer)
-	svg := demoKarteMalen(t, false)
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Header.Get("Authorization") != "Bearer k":
 			w.WriteHeader(401)
 		case r.URL.Path == "/intern/rundgang.json":
-			io.WriteString(w, `{"etagen":[{"id":"erdgeschoss","grundriss_px":[800,800],"karte":`+string(hk)+`,"geraete":[],"raeume":[{"id":"wohnzimmer","name":"Wohnzimmer","moebel":`+string(ms)+`}]}]}`)
-		case r.URL.Path == "/intern/rundgang/karte/erdgeschoss":
-			w.Header().Set("Content-Type", "image/svg+xml")
-			w.Write(svg)
+			io.WriteString(w, `{"etagen":[{"id":"erdgeschoss","grundriss_px":[800,800],"karte":{"typ":"image/svg+xml","s":1,"w":1.57,"seite":0.94},`+
+				`"geraete":[{"id":"light.stehlampe","name":"Stehlampe","art":"licht","raum":"wohnzimmer","plan_px":[400,400],"geschaetzt":false}],`+
+				`"raeume":[{"id":"wohnzimmer","name":"Wohnzimmer","fotos":["20261218-213951-91af10"],"moebel":`+string(ms)+`}]}]}`)
 		default:
 			w.WriteHeader(404)
 		}
@@ -49,7 +47,7 @@ type geraeteAntwort struct {
 func TestPlatzNurAdmin(t *testing.T) {
 	dir := t.TempDir()
 	hs := homes{url: homesMitKarte(t).URL, token: "k", c: http.DefaultClient}
-	hs.platz = &platzer{haus: "demo/haus.json", eigen: &eigene{pfad: filepath.Join(dir, "platz.json")}, karteHole: hs.karte}
+	hs.platz = &platzer{haus: "demo/haus.json", eigen: &eigene{pfad: filepath.Join(dir, "platz.json")}, ablage: demoAblage(t, t.TempDir(), "EG")}
 	h := handler(geheim, "demo/haus.json", hs)
 	admin := map[string]string{proxyHeader: geheim, "Remote-User": "michael", "Remote-Groups": "family, admins"}
 	sofa := func(hdr map[string]string) (moebel, bool) {

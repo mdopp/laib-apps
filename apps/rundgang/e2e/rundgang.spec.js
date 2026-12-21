@@ -407,12 +407,12 @@ async function geladen(page) {
   await page.waitForFunction(() => window.rundgangDinge && window.rundgangDinge.geraete.length > 0, null, { timeout: 15_000 });
 }
 
-test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in their rooms', async ({ page }, info) => {
+test('ablauf:A-30 the furniture and the devices from Homes and a room photo the Rundgang keeps are in their rooms', async ({ page }, info) => {
   await geladen(page);
   const g = ereignisse('geraete').at(-1);
   expect(g).toMatchObject({ geraete: 22, fotos: 1, ohneRaum: 0 });
   expect(g.moebel).toBeGreaterThanOrEqual(4);
-  // placed on Homes' plan, the plan picture laid on the house by haus.json's two points: exact
+  // placed by an admin (platz.json; Homes' plan_px and geschaetzt are not read): exact
   const lampe = await geraet(page, 'light.stehlampe');
   expect(lampe.x).toBeCloseTo(4.5, 2);
   expect(lampe.y).toBeCloseTo(2.0, 2);
@@ -446,7 +446,7 @@ test('ablauf:A-30 the furniture, the devices and a room photo from Homes are in 
   expect(gesehen.size).toBeGreaterThanOrEqual(2);
   for (const t of gesehen) { expect(t).not.toContain('undefined'); expect(t.length).toBeLessThanOrEqual(40); }
   const kurz = await page.evaluate(async () => {
-    const { kurz } = await import('./dinge.js');
+    const { kurz } = await import('./geraete.js');
     return [kurz('Küchenzeile (unterschränke + arbeitsplatte)'), kurz('Pendelleuchten', undefined, 'Platz geschätzt'), kurz('Sofa', 'vermutet')];
   });
   expect(kurz).toEqual(['Küchenzeile', 'Pendelleuchten · Platz geschätzt', 'Sofa · vermutet']);
@@ -770,8 +770,9 @@ test('ablauf:A-42 a room the plan furnishes shows exactly its things, in their p
   expect(lampe.x).toBeCloseTo(1.0, 3);
   expect(lampe.y).toBeCloseTo(4.5, 3);
   expect(lampe.hoehe).toBeCloseTo(2.8 + 1.7 + 0.1, 2); // at its own height above the Bad's floor
-  const radio = await geraet(page, 'media_player.bad'); // its thing has no form in the einrichtung: on its own
-  expect(radio.moebel).toBeFalsy();
+  // its thing has no form in the einrichtung: on its own (the server still names the recognised thing it is)
+  const radio = await geraet(page, 'media_player.bad');
+  expect(radio).toMatchObject({ form: null, moebel: 'Radio' });
   expect(liste.filter((m) => m.raum === 'vorrat').map((m) => m.name)).toEqual(['Vorratsregal', 'Gefriertruhe', 'Waschmaschine']); // a room Homes does not know
   // the Waschtisch wears its own blue: look at it and read the pixel in the middle
   await setze(page, { etage: '1_og', x: 1.9, y: 5.7, blick: 270, neigung: -0.25 });
@@ -905,7 +906,8 @@ const ueberlappen = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 
 test('ablauf:A-51 devices without a place are fanned out, never on one spot; the fan-out, the layout and the search words', async ({ page }) => {
   const r = await page.evaluate(async () => {
     const { auffaechern } = await import('./dinge.js');
-    const { legen, wertung, kurzName, passend } = await import('./draufsicht.js');
+    const { wertung, passend } = await import('./draufsicht.js');
+    const { legen, kurzName } = await import('./geraete.js');
     const innen = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const [xi, yi] = poly[i], [xj, yj] = poly[j]; if ((yi > p[1]) !== (yj > p[1]) && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) c = !c; } return c; };
     const raum = [[0, 0], [4, 0], [4, 3], [0, 3]], flur = [[0, 0], [1, 0], [1, 6], [0, 6]];
     const abst = (ps) => Math.min(...ps.flatMap((p, i) => ps.slice(i + 1).map((q) => Math.hypot(p[0] - q[0], p[1] - q[1]))));
@@ -1682,7 +1684,7 @@ test('ablauf:A-68 every thing of the plan moves (a spot of four), a cupboard is 
   // the rule, alone: HA's device first; else, for players, room and name (without the room's name); the
   // one a thing of the plan is leads, then one with a place, then the shortest id
   const gr = await page.evaluate(async () => {
-    const { geraeteGruppen } = await import('./dinge.js');
+    const { geraeteGruppen } = await import('./geraete.js');
     const d = (id, name, raum = 'wohnzimmer', art = 'lautsprecher', ha) => ({ id, name, raum, art, ha_geraet: ha });
     return geraeteGruppen([d('media_player.tv', 'TV'), d('media_player.tv_2', 'TV'), d('media_player.tv_3', 'TV'), d('media_player.tv_alt', 'TV 3'), d('media_player.wohnzimmer_tv', 'Wohnzimmer Tv'),
       d('media_player.paar', 'Wohnzimmer Paar'), d('media_player.paar_2', 'Wohnzimmer Paar'), d('media_player.nest', 'Nest', 'kuche', 'lautsprecher', 'dev-n'),
@@ -1800,14 +1802,14 @@ test('ablauf:A-70 an admin taps a room in „Einrichten › Räume“: names it,
   await page.mouse.click(wo.x, wo.y);
   await expect(feld.locator('h3')).toHaveText('Wohnzimmer');
   expect(ereignisse('raum').at(-1)).toMatchObject({ etage: 'erdgeschoss', raum: 'wohnzimmer', bereich: 'wohnzimmer' });
-  await expect(feld.locator('[data-foto]')).toHaveCount(1); // Homes' photo, still there
-  await expect(feld.locator('[data-foto-weg]')).toHaveCount(0); // not deleted here
+  await expect(feld.locator('[data-foto]')).toHaveCount(1); // the Rundgang's own photo (Homes' ids are not shown)
+  await expect(feld.locator('[data-foto-weg]')).toHaveCount(1); // each own photo may be deleted
   // a photo: taken or chosen, made a JPEG in the page, kept; its own delete button
   const jpg = await bildMachen(page, 2400, 1800, 'image/jpeg');
   await feld.locator('[data-foto-datei]').setInputFiles({ name: 'IMG_0001.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(jpg, 'base64') });
   await expect(feld.locator('[data-foto-satz]')).toHaveText('Foto gespeichert.', { timeout: 15_000 });
   await expect(feld.locator('[data-foto]')).toHaveCount(2);
-  await expect(feld.locator('[data-foto-weg]')).toHaveCount(1);
+  await expect(feld.locator('[data-foto-weg]')).toHaveCount(2);
   expect(ereignisse('foto_hoch').at(-1)).toMatchObject({ gut: true, raum: 'wohnzimmer', panorama: false });
   expect(await page.evaluate(() => window.rundgangDinge.homesRaeume('erdgeschoss').find((r) => r.id === 'wohnzimmer').fotos)).toHaveLength(2); // in the walk's frame too
   await page.screenshot({ path: info.outputPath('einrichten-raum.png') });
@@ -1843,7 +1845,7 @@ test('ablauf:A-70 an admin taps a room in „Einrichten › Räume“: names it,
   await page.unroute('**/erkennen/wort');
   // the photo deleted, the name taken back: the demo as it was
   page.once('dialog', (d) => d.accept());
-  await feld.locator('[data-foto-weg]').click();
+  await feld.locator('[data-foto]:not([data-foto="20261219-120000-abcdef"]) [data-foto-weg]').click();
   await expect(feld.locator('[data-foto]')).toHaveCount(1, { timeout: 10_000 });
   expect(ereignisse('foto_weg').at(-1)).toMatchObject({ gut: true });
   await feld.locator('[data-raum-name]').fill('');
@@ -1927,4 +1929,60 @@ test('ablauf:A-74 an admin sees Robert\'s kept maps in „Einrichten › Ebenen�
   const nein = await page.evaluate(async () => [(await fetch('karten')).status, (await fetch('karten/vacuum.robert/4547', { method: 'DELETE' })).status]);
   expect(nein).toEqual([403, 403]);
   fehler = fehler.filter((f) => !/Failed to load resource: .* (500|403)/.test(f)); // the failure and the refusals, on purpose
+});
+
+// cleanup card E (the house's setup moved from Homes into the Rundgang): the small map of the walk draws the floor's
+// devices as the top view's symbols, small and live, and the layers the person switched on in the top view
+test('ablauf:A-77 the small map shows the floor\'s devices live, a lamp switched on and off, and the layers switched on in 2D', async ({ page }, info) => {
+  await geladen(page);
+  await setze(page, { etage: 'erdgeschoss', x: 2.0, y: 1.5, blick: 40, neigung: 0 });
+  const karte = () => page.evaluate(() => window.rundgang.karte);
+  await expect.poll(async () => (await karte()).symbole.length, { timeout: 10_000 }).toBeGreaterThan(5);
+  const k = await karte();
+  expect(k.ebenen).toEqual([]); // a new device: no layer switched on
+  const ids = k.symbole.map((s) => s.id);
+  expect(ids).toEqual(expect.arrayContaining(['light.stehlampe', 'cover.wohnzimmer', 'media_player.tv']));
+  expect(ids).not.toContain('light.bad'); // only the floor one is on
+  // as many as the top view draws of this floor: one symbol per physical device
+  const zweiDIds = await page.evaluate(() => window.rundgangDinge.geraeteListe.filter((d) => d.etage === 'erdgeschoss').map((d) => d.id).sort());
+  expect([...ids].sort()).toEqual(zweiDIds);
+  // the Stehlampe: switched in the walk, its symbol on the small map fills with its own colour, and back
+  const lampe = async () => (await karte()).symbole.find((s) => s.id === 'light.stehlampe');
+  const pixel = async () => { const s = await lampe(); return page.evaluate(([x, y]) => window.rundgang.kartePixel(x, y), [s.x, s.y]); };
+  const schalten = () => page.evaluate(() => window.rundgangDinge.schalten('light.stehlampe'));
+  if ((await lampe()).an) { await schalten(); await expect.poll(async () => (await lampe()).an).toBe(false); }
+  const aus = await pixel();
+  await schalten();
+  await expect.poll(async () => (await lampe()).an, { timeout: 10_000 }).toBe(true);
+  const an = await pixel();
+  expect(an).not.toEqual(aus);
+  expect(an[0]).toBeGreaterThan(an[2] + 60); // its orange (255, 120, 40), not the panel's grey
+  await page.locator('#karte').screenshot({ path: info.outputPath('minimap-lampe-an.png') });
+  await schalten();
+  await expect.poll(async () => (await lampe()).an, { timeout: 10_000 }).toBe(false);
+  await expect.poll(pixel).toEqual(aus);
+  await page.locator('#karte').screenshot({ path: info.outputPath('minimap-lampe-aus.png') });
+  // the layers: „Roberts Karte“ and „WLAN“ switched on in 2D are on the small map in 3D, under the plan and over it
+  const bei = () => page.evaluate(() => window.rundgang.karteBei([1.0, 3.0]));
+  const ohne = await bei();
+  await zweiD(page);
+  await page.locator('#draufsicht [data-ebene]').click();
+  await expect(page.locator('#draufsicht [data-ebene]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#ansicht').click();
+  await expect(page.locator('#draufsicht')).toBeHidden();
+  await expect.poll(async () => (await karte()).ebenen, { timeout: 5000 }).toEqual(['karte']);
+  const mitKarte = await bei();
+  expect(mitKarte).not.toEqual(ohne);
+  await zweiD(page);
+  await page.locator('#draufsicht [data-wlan]').click();
+  await expect(page.locator('#draufsicht [data-wlan]')).toHaveAttribute('aria-pressed', 'true');
+  await page.locator('#ansicht').click();
+  await expect.poll(async () => (await karte()).ebenen, { timeout: 5000 }).toEqual(['karte', 'wlan']);
+  expect(await bei()).not.toEqual(mitKarte); // Robert's Wi-Fi was good there: tinted over the plan
+  expect((await karte()).symbole.length).toBe(ids.length); // the devices stay over the layers
+  await page.locator('#karte').screenshot({ path: info.outputPath('minimap-ebenen.png') });
+  await page.screenshot({ path: info.outputPath('minimap-im-rundgang.png') });
+  // the top view of the same floor, the same layers and symbols, for comparison
+  await zweiD(page);
+  await page.screenshot({ path: info.outputPath('draufsicht-ebenen.png') });
 });

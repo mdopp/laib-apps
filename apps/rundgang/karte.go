@@ -1,10 +1,8 @@
 package main
 
-// Robert's map (owner 2026-12-19: „Wo der Roboter nie hinkommt, steht etwas Großes“). Homes keeps the picture of
-// the robot's map a floor's plan is aligned on and serves it with the alignment (homes internal/pages/rundgang.go:
-// the floor's `karte` and GET /intern/rundgang/karte/<floor>); what its pixels mean is the Rundgang's (homes ADR 0008).
-// A point of the house in metres goes to the picture by three steps: the plan's `grundriss` (haus.json: metres ↔
-// Homes' plan picture's pixels), the plan's width (Homes' unit), Homes' alignment (plan → map, in the map's widths).
+// Robert's map (owner 2026-12-19: „Wo der Roboter nie hinkommt, steht etwas Großes“). The Rundgang keeps the robot's
+// maps (kartenablage.go) and lays a floor's by its tie points (roboterkarte.go); what its pixels mean is the
+// Rundgang's (homes ADR 0008).
 //
 // The picture is deebot-client's SVG (an embedded palette PNG, one pixel 5 cm, `viewBox` its size) or a PNG. Its
 // colours: floor #badaff and carpet #1a81ed the robot cleaned; everything else (wall #4e96e2, never scanned,
@@ -18,33 +16,10 @@ import (
 	"image"
 	"image/png"
 	"math"
-	"math/cmplx"
 	"regexp"
 	"strconv"
 	"strings"
 )
-
-// homesKarte is a floor's `karte` in Homes' answer: the picture's type and time, the alignment (Spiegel: p as conj(p))
-type homesKarte struct {
-	Typ     string  `json:"typ"`
-	Stand   string  `json:"stand"`
-	S       float64 `json:"s"`
-	W       float64 `json:"w"`
-	X       float64 `json:"x"`
-	Y       float64 `json:"y"`
-	Seite   float64 `json:"seite"`
-	Spiegel bool    `json:"spiegel"`
-	Karte   string  `json:"karte"` // the map's name the plan lies on (Homes after 2026-12-21; older: none)
-}
-
-// grundrissPunkte is haus.json's `grundriss`: two points of Homes' plan picture (px, y down) and their metres
-type grundrissPunkte struct {
-	Px [][2]float64 `json:"px"`
-	M  [][2]float64 `json:"m"`
-}
-
-// errKeinGrundriss: the plan does not say where Homes' plan picture of the floor lies
-var errKeinGrundriss = errors.New("haus.json sagt für diese Etage nicht, wo Homes' Grundriss liegt (grundriss)")
 
 // karte is a robot's map, read: per pixel whether the robot cleaned it, and the way from metres to its pixels
 type karte struct {
@@ -54,7 +29,7 @@ type karte struct {
 	stand  string
 	pixelM float64    // metres per pixel, as the alignments say (deebot: 0.05)
 	png    []byte     // the picture itself (an SVG's embedded PNG): the top view's layer „Roberts Karte“
-	quelle string     // passpunkte (haus.json's roboterkarte) or ausrichtung (Homes' plan photo)
+	quelle string     // passpunkte: haus.json's or roboterkarte.json's roboterkarte
 	vb     [4]float64 // the map's viewBox, and where its PNG lies in it: Robert's Wi-Fi is measured in the viewBox
 	platz  [4]float64
 	namen  []string // the map's ids as Homes names it (its id, its name): the Wi-Fi of the same map lies on it
@@ -103,7 +78,7 @@ func affinVon(von, nach [3]pt) (affin, bool) {
 }
 
 // bildLesen: the picture (typ: image/svg+xml or image/png) as Robert's floor per pixel; its SVG frame (viewBox and
-// where the PNG lies in it; a PNG: its pixels) for Homes' alignment
+// where the PNG lies in it; a PNG: its pixels), in which Robert's Wi-Fi is measured
 func bildLesen(bild []byte, typ string) (*karte, [4]float64, [4]float64, error) {
 	var img image.Image
 	var err error
@@ -139,40 +114,6 @@ func bildLesen(bild []byte, typ string) (*karte, [4]float64, [4]float64, error) 
 		return nil, vb, platz, errors.New("auf dem Bild ist kein Boden in den Farben des Saugers")
 	}
 	return k, vb, platz, nil
-}
-
-// karteLesen reads the picture and the way from the plan's metres to it through Homes' alignment of the plan photo;
-// an error says why it cannot be used
-func karteLesen(bild []byte, typ string, hk homesKarte, gr *grundrissPunkte, planBreite float64) (*karte, error) {
-	if gr == nil || len(gr.Px) != 2 || len(gr.M) != 2 {
-		return nil, errKeinGrundriss
-	}
-	if planBreite <= 0 || hk.S <= 0 || hk.Seite <= 0 {
-		return nil, errors.New("Homes nennt keine Ausrichtung")
-	}
-	k, vb, platz, err := bildLesen(bild, typ)
-	if err != nil {
-		return nil, err
-	}
-	if math.Abs(vb[3]/vb[2]-hk.Seite) > 0.02*hk.Seite {
-		return nil, fmt.Errorf("das Bild ist %.3f Breiten hoch, ausgerichtet war es auf %.3f: der Sauger hat die Karte neu gezeichnet", vb[3]/vb[2], hk.Seite)
-	}
-	zuPlan := metreZuPlanPx(gr)
-	if zuPlan == nil {
-		return nil, errors.New("die zwei Punkte des grundriss liegen aufeinander")
-	}
-	a := cmplx.Rect(hk.S, hk.W)
-	t := complex(hk.X, hk.Y)
-	kette := func(p pt) pt { // plan metres → plan px → plan widths → the map's widths → its viewBox → the PNG's pixels
-		u, v := zuPlan(p)
-		q := a*complex(u/planBreite, map[bool]float64{true: -v, false: v}[hk.Spiegel]/planBreite) + t // turned over: homes 2026-12-20
-		fx, fy := real(q), imag(q)/hk.Seite
-		vx, vy := vb[0]+fx*vb[2], vb[1]+fy*vb[3]
-		return pt{(vx - platz[0]) * float64(k.w) / platz[2], (vy - platz[1]) * float64(k.h) / platz[3]}
-	}
-	k.zuPx, _ = affinVon([3]pt{{0, 0}, {1, 0}, {0, 1}}, [3]pt{kette(pt{0, 0}), kette(pt{1, 0}), kette(pt{0, 1})}) // each step is affine
-	k.stand, k.quelle, k.pixelM = hk.Stand, "ausrichtung", 1/math.Sqrt(math.Abs(k.zuPx.det()))
-	return k, nil
 }
 
 // svgLesen: the embedded PNG of a deebot-client SVG (decoded, and as it was), the viewBox and where the PNG lies in it
@@ -235,18 +176,4 @@ func (k *karte) bei(p pt) bool {
 		return false
 	}
 	return k.frei[yi*k.w+xi]
-}
-
-// metreZuPlanPx is the inverse of the page's rahmenVon (web/dinge.js): metres → Homes' plan picture's pixels
-func metreZuPlanPx(g *grundrissPunkte) func(pt) (float64, float64) {
-	a1, a2 := complex(g.Px[0][0], -g.Px[0][1]), complex(g.Px[1][0], -g.Px[1][1])
-	b1, b2 := complex(g.M[0][0], g.M[0][1]), complex(g.M[1][0], g.M[1][1])
-	if cmplx.Abs(a2-a1) < 1 || cmplx.Abs(b2-b1) < 1e-6 {
-		return nil
-	}
-	k := (b2 - b1) / (a2 - a1)
-	return func(p pt) (float64, float64) {
-		z := a1 + (complex(p[0], p[1])-b1)/k
-		return real(z), -imag(z)
-	}
 }

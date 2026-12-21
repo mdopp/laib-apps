@@ -193,7 +193,7 @@ Wenn der Rundgang zu einem Raum Möbel von den Fotos kennt (aus „Möbel erkenn
 Dann stehen sie als einfache Blöcke und Lampen, Rollos und Lautsprecher in ihrem Raum,
 Und was nur vermutet oder dessen Platz nur geschätzt ist, ist heller gezeichnet und sagt es beim Näherkommen,
 Und was man ansieht, nennt eine kleine Zeile daneben, nie breiter als der größte Teil des Bildschirms, „vermutet“ klein und grau dahinter,
-Und hat ein Raum Fotos, hängt an seiner Wand ein kleiner Bilderrahmen, der das Foto groß öffnet.
+Und hat ein Raum Fotos (die der Rundgang selbst behält, nie die von Homes), hängt an seiner Wand ein kleiner Bilderrahmen, der das Foto groß öffnet.
 
 ### A-31 Eine Lampe im Rundgang schalten
 Wenn jemand auf eine Lampe schaut und tippt (oder sie antippt),
@@ -226,11 +226,11 @@ Und eine Glaswand ist durchsichtig bis unter die Decke,
 Und Wände, Boden und Decke tragen die Farben und das Muster (Stein, Holz, Fliesen) aus dem Plan.
 
 ### A-36 Wo der Sauger nie hinkommt, steht ein Möbel
-Wenn der Grundriss eines Geschosses in der Hauskarte auf Roberts Karte liegt und der Hausplan weiß, wo dieser Grundriss liegt,
+Wenn Roberts Karte auf einem Geschoss liegt (seine drei Passpunkte im Hausplan oder von einem Admin gelegt) und der Rundgang diese Karte behält,
 Dann findet der Rundgang auf Roberts Karte, wo er in einem Raum nie hinkommt: ein L, ein langes Stück an der Wand, ein Rechteck, eine Wolke aus Tisch- und Stuhlbeinen,
 Und ein schmaler Streifen an der Wand ist die Wand, ein einzelner Fleck ist Rauschen, und ein Raum, in dem er kaum war, bleibt bei den Regeln,
 Und eine Karte, die der Sauger seitdem neu gezeichnet hat, wird nicht benutzt,
-Und hat Homes den Grundriss gespiegelt aufgelegt, ist auch der Weg zu Roberts Karte gespiegelt.
+Und liegt die Karte gespiegelt, ist auch der Weg zu Roberts Karte gespiegelt.
 
 ### A-37 Ein Möbel nimmt seinen Umriss aus Roberts Karte
 Wenn ein Fleck auf Roberts Karte zu einem erkannten Ding passt (das Sofa zum L, der Schrank zum langen Stück an der Wand, der Esstisch zu den Beinen),
@@ -240,9 +240,9 @@ Und ein großer Fleck, zu dem nichts passt, steht als „Unbekanntes Möbelstüc
 Und jede Entscheidung steht im Protokoll.
 
 ### A-38 Ohne Ausrichtung bleibt alles, wie es war
-Wenn ein Geschoss keinen Grundriss auf Roberts Karte hat, der Hausplan nicht weiß, wo er liegt, oder die Karte nicht lesbar ist,
+Wenn auf einem Geschoss keine Karte von Robert liegt oder die Karte nicht lesbar ist (was Homes noch an Ausrichtung schickt, zählt nicht),
 Dann stehen die Möbel genau wie vorher nach den Regeln,
-Und ein Admin liest in der Draufsicht „Lege den Grundriss in der Hauskarte auf Roberts Karte, dann stehen die Möbel genauer.“ (oder warum es sonst nicht geht).
+Und ein Admin liest in der Draufsicht „Leg Roberts Karte unter „Ebenen“ auf das Geschoss, dann stehen die Möbel genauer.“ (oder warum es sonst nicht geht).
 
 ### A-39 Ein Admin verschiebt ein Möbel
 Wenn ein Admin im Rundgang „Möbel stellen“ tippt,
@@ -279,11 +279,11 @@ Und sie öffnet sich in Blender und jedem glTF-Betrachter,
 Und wer kein Admin ist, sieht den Knopf nicht.
 
 ### A-44 Roberts Karte liegt direkt auf dem Haus
-Wenn der Hausplan für ein Geschoss Roberts Karte mit drei Passpunkten auf das Haus legt (die `roboterkarte`, auch gespiegelt) und Homes genau diese Karte für das Geschoss hat,
+Wenn der Hausplan für ein Geschoss Roberts Karte mit drei Passpunkten auf das Haus legt (die `roboterkarte`, auch gespiegelt) und der Rundgang genau diese Karte für das Geschoss behält,
 Dann nimmt der Rundgang die Flecken aus ihr, auch ohne Plan-Foto, und sagt im Protokoll, wie viel von Roberts Boden in den Räumen liegt,
 Und Räume mit eigener Einrichtung bleiben genau so, die anderen Räume des Geschosses bekommen ihre Flecken, auch die, die Homes nicht kennt,
 Und hat Robert die Karte neu gezeichnet (eine andere Kennung oder Größe), wird sie nicht benutzt, das Protokoll sagt es und ein Admin liest „Robert hat die Karte neu gezeichnet – sie muss neu ausgerichtet werden.“,
-Und ein Admin schaltet in „Möbel stellen“ die Ebene „Roberts Karte“ an und sieht die Karte unter dem Plan, so wie sie liegt; wer kein Admin ist, sieht sie nicht.
+Und ein Admin schaltet in „Möbel stellen“ die Ebene „Roberts Karte“ an und sieht die Karte unter dem Plan, so wie sie liegt.
 
 ### A-45 Der Rundgang legt Roberts Karte selbst hin
 Wenn ein Admin bei eingeschalteter Ebene „Roberts Karte“ „Vorschlag suchen“ tippt,
@@ -314,11 +314,6 @@ Wenn der Besitzer in Homes zu einem erkannten Ding „stimmt“, „stimmt nicht
 Dann behält der Rundgang sein Wort am Ding, auch über die nächste Erkennung, und der neue Name steht in der Liste, der Name der Modelle daneben,
 Und der Rundgang zeichnet das Ding unter dem neuen Namen und als das, was der Name sagt (ein Esstisch ist ein Tisch),
 Und ein leerer Name gibt den Namen der Modelle zurück.
-
-### A-50 Was Homes erkannt hatte, kommt einmal mit
-Wenn Homes nach dem Umzug die alten Ergebnisse von „Möbel erkennen“ noch hat,
-Dann holt der Rundgang sie einmal, nimmt jeden Raum, den er noch nicht hat, mit dem Wort des Besitzers, und Homes löscht danach seine Kopie,
-Und ein zweites Mal ändert nichts; bis dahin (ein Homes von vorher) stehen im Rundgang die Möbel, die Homes schickt.
 
 ### A-51 Ein Gerät finden und an seinen Platz ziehen
 Wenn ein Admin in „Möbel stellen“ ein Gerät sucht (den Fernseher, eine bestimmte Lampe),
@@ -379,7 +374,7 @@ Und „3D“ bringt ihn zurück, wo er stand und wohin er sah,
 Und „Möbel stellen“ ist für einen Admin ein Modus darin; „Fertig“ beendet ihn.
 
 ### A-60 Roberts Karte liegt unter dem Plan, für alle
-Wenn Homes' Plan eines Geschosses auf Roberts Karte ausgerichtet ist,
+Wenn Roberts Karte auf einem Geschoss liegt,
 Dann kann jeder in der Draufsicht „Roberts Karte“ einschalten, nicht nur beim Möbel stellen, und sieht die Karte unter dem Plan,
 Und das Gerät merkt sich, ob sie an ist, auch nach dem nächsten Öffnen.
 
@@ -437,28 +432,22 @@ Und jeder in der Familie hat ihn danach in der Draufsicht als Ebene „Grundriss
 
 ### A-70 Räume einrichten: Name, Bereich, Fotos, Möbel erkennen
 Wenn ein Admin in „Einrichten“ unter „Räume“ einen Raum des Plans antippt (oder Homes' Link „Im Haus einrichten“ ihn öffnet),
-Dann sieht er seinen Namen, seinen Bereich in Home Assistant, seine Fotos (die von Homes, solange sie noch dort liegen, und die eigenen),
+Dann sieht er seinen Namen, seinen Bereich in Home Assistant und seine Fotos, die der Rundgang behält,
 Und ein Name oder ein anderer Bereich wird gespeichert und gilt über dem Plan; ohne Bereich sagt die Seite, dass der Raum dann keine Fotos und Geräte hat,
-Und „Foto hinzufügen“ nimmt ein Foto auf oder wählt eines (ein Panorama, mindestens doppelt so breit wie hoch, bleibt breiter), höchstens 30 je Raum; ein eigenes Foto lässt sich löschen,
+Und „Foto hinzufügen“ nimmt ein Foto auf oder wählt eines (ein Panorama, mindestens doppelt so breit wie hoch, bleibt breiter), höchstens 30 je Raum; jedes Foto lässt sich löschen,
 Und „Möbel erkennen“ schickt die neuesten Fotos an die Modelle der Box und zeigt, was gerade läuft; danach sagt er bei jedem Ding „Stimmt“, „Stimmt nicht“ oder „Umbenennen“ und wählt für eine erkannte Lampe ihr Gerät; ohne Modell auf der Box sagt die Seite das,
 Und ein Familienmitglied kann das alles nicht: der Link führt es in den Rundgang.
-
-### A-71 Grundrisse und Fotos kommen einmal von Homes herüber
-Wenn Homes noch Grundrisse und Raumfotos hält (`GET /intern/rundgang/bilder-alt.json`),
-Dann holt der Rundgang jedes Bild, das er noch nicht hat, legt den Grundriss dorthin, wo Homes' Lage auf dem Plan ihn hatte, behält Geräteplätze, die Homes auf seinem Grundriss hatte, als eigene Plätze und Roberts Karte so ausgerichtet, wie Homes sie hatte,
-Und erst wenn alles da ist, sagt er Homes, dass es seine Kopie löschen darf (`DELETE`); fehlt ein Bild, bleibt alles in Homes und der nächste Versuch holt nur, was noch fehlt,
-Und hat Homes nichts mehr (410), ist es fertig; ein älteres Homes (404) wird später wieder gefragt; jeder Schritt steht in einer Zeile `uebernahme` im Protokoll.
 
 ### A-72 Der Rundgang behält Roberts Karten selbst
 Wenn Homes weitergibt, was Home Assistant über die Sauger sagt (`GET /intern/rundgang/sauger.json`, jede Minute gefragt),
 Dann behält der Rundgang die aktive Karte eines Saugers, sobald HA sie neu gezeichnet hat (dieselbe nicht noch einmal), höchstens 20 je Sauger,
 Und eine Karte, deren Name ein Geschoss sagt („EG“), legt er auf dieses Geschoss, die einzige Karte eines Saugers auf das Geschoss seines Bereichs, eine Karte ohne solchen Hinweis auf keines; was er einmal entschieden hat, entscheidet er nicht neu,
-Und meldet der Sauger eine Karte 14 Tage nicht mehr, vergisst er sie samt Bild; ein älteres Homes (404) ist kein Fehler; jeder Schritt steht in einer Zeile im Protokoll.
+Und meldet der Sauger eine Karte 14 Tage nicht mehr, vergisst er sie samt Bild; ein Homes ohne diese Weitergabe (404) ist kein Fehler; jeder Schritt steht in einer Zeile im Protokoll.
 
 ### A-73 Die Karte eines Geschosses kommt vom Rundgang selbst
 Wenn eine Karte, die der Rundgang behält, auf einem Geschoss liegt,
-Dann nimmt er Liste und Bild von sich selbst (Homes muss sie nicht mehr haben): die Möbel stehen auf Roberts Flecken, die Ebene „Roberts Karte“ ist da, „Karte ausrichten“ findet sie,
-Und Roberts WLAN-Messung kommt aus Homes' `sauger.json` und liegt nur auf dem Geschoss ihrer Karte; solange der Rundgang keine Karte hat, nimmt er die von Homes wie bisher.
+Dann nimmt er Liste und Bild nur von sich selbst, nie von Homes: die Möbel stehen auf Roberts Flecken, die Ebene „Roberts Karte“ ist da, „Karte ausrichten“ findet sie,
+Und Roberts WLAN-Messung kommt aus Homes' `sauger.json` und liegt nur auf dem Geschoss ihrer Karte; was Homes' Haus selbst an Karten, Ausrichtung und WLAN nennt, zählt nicht.
 
 ### A-74 Roberts Karten unter „Einrichten › Ebenen“
 Wenn ein Admin in „Einrichten“ den Reiter „Ebenen“ öffnet,
@@ -469,10 +458,10 @@ Und „Löschen“ fragt erst und nimmt die Karte dann weg, bis Robert sie neu z
 ### A-75 Homes' Hauskarte fragt das Hausmodell des Rundgangs
 Wenn Homes mit seinem Schlüssel `GET /intern/hauskarte.json` fragt (nie über die Anmeldung),
 Dann bekommt es je Geschoss jede Karte darauf mit ihrem Bild (`/intern/hauskarte/karte/<sauger>/<hex>`) und jedes Gerät, das ein Admin gestellt hat, als Anteil des Kartenbilds,
-Und ein Gerät, dessen Platz der Rundgang nur schätzt, ist nicht dabei; ein Platz, der noch auf eine gelegte Karte wartet, kommt so, wie Homes ihn hatte.
+Und ein Gerät, dessen Platz der Rundgang nur schätzt, und ein Möbel sind nicht dabei.
 
-### A-76 Roberts Karten, ihre Geschosse und die Geräteplätze kommen einmal von Homes herüber
-Wenn Homes sein altes Hausmodell noch hält (`GET /intern/rundgang/hausmodell-alt.json`),
-Dann holt der Rundgang jedes Kartenbild, das er nicht hat, nimmt Homes' eigene Zuordnung als seine und das Wort eines Admins als Admin-Wort, nie über eines, das hier schon gilt,
-Und ein Geräteplatz auf einer Karte, die auf ihrem Geschoss liegt, wird zu Metern in `platz.json`; einer ohne gelegte Karte wartet in `kartenplaetze.json`, bis sie gelegt ist,
-Und erst wenn jedes Bild da ist, darf Homes löschen (`DELETE`); 410 ist fertig, ein älteres Homes (404) wird später wieder gefragt; jeder Versuch steht in einer Zeile `hausmodell`.
+### A-77 Die kleine Karte im Rundgang zeigt die Geräte und die Ebenen
+Wenn jemand im Rundgang (3D) geht,
+Dann zeigt die kleine Karte oben rechts sein Geschoss mit jedem Gerät darauf, als dasselbe Zeichen wie in der Draufsicht, nur kleiner, und so, wie es gerade ist: eine Lampe, die an ist, leuchtet in ihrer Farbe,
+Und schaltet er eine Lampe, ist sie auf der kleinen Karte gleich an oder aus,
+Und hat er in der Draufsicht „Roberts Karte“, „Grundriss“ oder „WLAN“ eingeschaltet, liegen diese Ebenen auch auf der kleinen Karte, die Geräte darüber.

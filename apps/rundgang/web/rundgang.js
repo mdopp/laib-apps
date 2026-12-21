@@ -12,7 +12,8 @@ import { dingeStarten } from './dinge.js';
 import { draufsichtStarten } from './draufsicht.js';
 import { exportStarten } from './export.js';
 import { dachLesen, dachBauen, wandAnDach } from './dach.js';
-import { grundMalen, pfeilMalen } from './plan.js';
+import { grundMalen, pfeilMalen, bilderLader, karteVon, grundrissVon, bildMalen, wlanMalen } from './plan.js';
+import { symboleLegen, symboleMalen } from './geraete.js';
 import { treppenLesen, gelaenderBauen, gelaenderIm, stehen, richtung, treppenZeichnen, treppenBeschreiben } from './treppen.js';
 
 const AUGE = 1.65; // eye height above the floor one stands on
@@ -1304,19 +1305,46 @@ async function los() {
     }
   }
 
-  // ---- the small map, in the page's own theme ----
+  // ---- the small map, in the page's own theme (owner 2026-12-21): the floor you are on as the top view draws it, the
+  // layers you switched on there under and over it (Roberts Karte, Grundriss, WLAN), its devices as the same symbols,
+  // small and live (a lamp on glows in its colour), and where you stand ----
   const kc = document.getElementById('karte'), kx = kc.getContext('2d');
   const ui = getComputedStyle(document.documentElement), tok = (n) => ui.getPropertyValue(n).trim();
+  const kartenLaden = bilderLader(() => {}); // drawn each frame: a picture shows once it has loaded
+  const KLEIN = 9; // canvas px: a device's symbol on the small map (the top view's are 13 css px)
+  let kartenSymbole = null, kartenStand = { ebenen: [], symbole: [] }, kartenPx = null; // laid once per floor and list (legen)
   function karte() {
-    const g = haus.grenzen, rand = 10, W = kc.width, H = kc.height;
+    const g = haus.grenzen, rand = 10, W = kc.width, H = kc.height, D = window.rundgangDinge;
     const s = Math.min((W - 2 * rand) / (g.x1 - g.x0), (H - 2 * rand) / (g.y1 - g.y0));
-    const px = ([x, y]) => [rand + (x - g.x0) * s, H - rand - (y - g.y0) * s];
+    const px = ([x, y]) => [rand + (x - g.x0) * s, H - rand - (y - g.y0) * s], mass = { s, bx: rand - g.x0 * s, by: H - rand + g.y0 * s };
     kx.clearRect(0, 0, W, H);
-    grundMalen(kx, ich.e, { px, s, tok, hier: ich.raum });
+    kartenPx = px;
+    const ebenen = D ? D.ebenen : {}, id = ich.e.id;
+    const unter = ebenen.karte && karteVon((D.robertsKarte || {})[id], kartenLaden);
+    if (unter) bildMalen(kx, unter, mass);
+    const gb = ebenen.grundriss && grundrissVon((D.grundrissBild || {})[id], kartenLaden);
+    if (gb) bildMalen(kx, gb, mass, 0.6);
+    grundMalen(kx, ich.e, { px, s, tok, hier: ich.raum, alpha: unter || gb ? 0.45 : 1 });
+    const w = ebenen.wlan && (D.wlan || {})[id];
+    if (w) wlanMalen(kx, w, mass, tok);
+    const liste = (D && D.geraeteListe) || [];
+    if (!kartenSymbole || kartenSymbole.liste !== liste || kartenSymbole.id !== id) {
+      kartenSymbole = { liste, id, symbole: symboleLegen(liste.filter((d) => d.etage === id), px, KLEIN, 1) };
+    }
+    const live = (gid) => (D && D.zustand(gid)) || {};
+    symboleMalen(kx, kartenSymbole.symbole, KLEIN, { tok, dpr: KLEIN / 13, live });
     pfeilMalen(kx, px([ich.x, ich.y]), ich.blick, 14, tok);
+    const k = W / (kc.clientWidth || W); // canvas px a css px
+    kartenStand = { ebenen: [unter && 'karte', gb && 'grundriss', w && 'wlan'].filter(Boolean),
+      symbole: kartenSymbole.symbole.map((q) => ({ id: q.d.id, x: q.x / k, y: q.y / k, an: !!live(q.d.id).an })) };
   }
 
   window.rundgang = {
+    // the small map as last drawn: the layers on it, each device's symbol (css px on #karte, its live on/off); the
+    // colour [r, g, b, a] of one css pixel of it, or of the point m (metres) of the floor
+    get karte() { return kartenStand; },
+    kartePixel(x, y) { const k = kc.width / (kc.clientWidth || kc.width); return [...kx.getImageData(Math.round(x * k), Math.round(y * k), 1, 1).data]; },
+    karteBei(m) { const [x, y] = kartenPx(m); return [...kx.getImageData(Math.round(x), Math.round(y), 1, 1).data]; },
     get position() { return { x: ich.x, y: ich.y, boden: ich.boden, auge: ich.boden + AUGE, flaeche: ich.flaeche, teil: ich.teil ? { ...ich.teil } : null }; },
     get etage() { return ich.e.id; },
     get sichtbar() { return haus.etagen.filter((e) => e.gruppe.visible).map((e) => e.id); }, // every floor, each in its band

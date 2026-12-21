@@ -14,8 +14,8 @@ func TestWLANInDenPixelnDerKarte(t *testing.T) {
 		namen: []string{"31313131", "1111"}, zuPx: affin{20, 0, 10, 0, -20, 200}}}
 	messung := map[string]any{"karte": "1111", "gemessen": "2026-12-19T11:23:02Z",
 		"stufen": map[string]any{"gut": [][4]float64{{-69, -102, 2, 2}}, "mittel": [][4]float64{{0, 0, 1, 1}}}}
-	em := map[string]any{"wlan": messung}
-	wlanSetzen(em, ks)
+	em := map[string]any{}
+	wlanSetzen(em, messung, ks)
 	w, _ := em["wlan"].(map[string]any)
 	if w == nil || em["wlan_grund"] != nil {
 		t.Fatalf("not shown: %v", em)
@@ -31,8 +31,8 @@ func TestWLANInDenPixelnDerKarte(t *testing.T) {
 	// a picture whose PNG lies at half the viewBox's size: twice the pixels
 	halb := *ks.k
 	halb.platz = [4]float64{-69, -102, 76, 112}
-	em = map[string]any{"wlan": messung}
-	wlanSetzen(em, &kartenStand{k: &halb})
+	em = map[string]any{}
+	wlanSetzen(em, messung, &kartenStand{k: &halb})
 	if g := em["wlan"].(map[string]any)["stufen"].(map[string][][4]float64)["gut"][0]; g != [4]float64{0, 0, 4, 4} {
 		t.Errorf("scaled: %v", g)
 	}
@@ -48,25 +48,29 @@ func TestWLANInDenPixelnDerKarte(t *testing.T) {
 		"nothing from it": {ks, "", nil},
 	} {
 		m := map[string]any{"karte": fall.karte, "stufen": map[string]any{"gut": [][4]float64{{0, 0, 1, 1}}}}
-		em := map[string]any{"wlan": m}
-		wlanSetzen(em, fall.ks)
+		em := map[string]any{}
+		wlanSetzen(em, m, fall.ks)
 		if em["wlan"] != nil || em["wlan_grund"] != fall.grund {
 			t.Errorf("%s: %v", name, em)
 		}
 	}
-	em = map[string]any{}
-	if wlanSetzen(em, ks); len(em) != 0 {
-		t.Errorf("Homes sent none: %v", em)
+	em = map[string]any{"wlan": messung} // what Homes' answer names itself is dropped
+	if wlanSetzen(em, nil, ks); len(em) != 0 {
+		t.Errorf("no measurement: %v", em)
 	}
 }
 
-// Ablauf A-62: Homes gibt dem Geschoss die WLAN-Messung seiner Karte; jeder in der Familie bekommt sie mit der Ebene
-// „Roberts Karte“, in deren Pixeln; ist die Messung von einer anderen Karte, kommt nur der Grund.
+// Ablauf A-62: Homes gibt in sauger.json Roberts letzte WLAN-Messung weiter; liegt ihre Karte auf dem Geschoss und ist
+// es die gelegte, bekommt jeder in der Familie sie mit der Ebene „Roberts Karte“, in deren Pixeln (auch nach dem Namen
+// der Karte); ist die Messung von einer anderen Karte des Geschosses, kommt nur der Grund; was Homes' Haus selbst als
+// WLAN nennt, zählt nie.
 func TestWLANImRundgang(t *testing.T) {
 	haus := hausMitRoboterkarte(t, demoRoboterkarte())
-	frage := func(wlan string) ebenenAntwort {
-		hs := homes{url: homesMitKarten(t, demoHomesKarte+`,"wlan":`+wlan, nil).URL, token: "k", c: http.DefaultClient}
-		hs.platz = &platzer{haus: haus, eigen: &eigene{}, karteHole: hs.karte}
+	frage := func(wlan map[string]any) ebenenAntwort {
+		hs := homes{url: homesNurHaus(t, nil).URL, token: "k", c: http.DefaultClient}
+		ab := demoAblage(t, t.TempDir(), "EG", "Neu")
+		ab.letzte = []saugerHA{{ID: "vacuum.robert", WLAN: wlan}}
+		hs.platz = &platzer{haus: haus, eigen: &eigene{}, ablage: ab}
 		code, body, _ := get(t, handler(geheim, haus, hs), "/geraete.json", viaCaddy)
 		var a ebenenAntwort
 		if code != 200 || json.Unmarshal([]byte(body), &a) != nil {
@@ -74,7 +78,12 @@ func TestWLANImRundgang(t *testing.T) {
 		}
 		return a
 	}
-	eg := frage(`{"karte":"4547","gemessen":"2026-12-19T11:23:02Z","stufen":{"gut":[[10,20,5,5]],"schwach":[[40,30,2,2]]}}`).Etagen[0]
+	messung := func(karte string) map[string]any {
+		var m map[string]any
+		json.Unmarshal([]byte(`{"karte":"`+karte+`","gemessen":"2026-12-19T11:23:02Z","stufen":{"gut":[[10,20,5,5]],"schwach":[[40,30,2,2]]}}`), &m)
+		return m
+	}
+	eg := frage(messung("EG")).Etagen[0]
 	if eg.WLAN == nil || eg.WLANGrund != "" || eg.RobertsKarte == nil {
 		t.Fatalf("shown to a family member: %+v", eg)
 	}
@@ -82,37 +91,14 @@ func TestWLANImRundgang(t *testing.T) {
 	if string(st) != `{"gut":[[10,20,5,5]],"mittel":[],"schwach":[[40,30,2,2]]}` || !slices.Equal(toF(eg.WLAN["px_zu_m"]), toF(eg.RobertsKarte["px_zu_m"])) {
 		t.Errorf("in the map's pixels, laid as the layer: %s %v %v", st, eg.WLAN["px_zu_m"], eg.RobertsKarte["px_zu_m"])
 	}
-	// by the map's name too (Homes' bumper names a map by its mid)
-	if eg := frage(`{"karte":"EG","gemessen":"x","stufen":{"gut":[[1,1,1,1]]}}`).Etagen[0]; eg.WLAN == nil {
-		t.Errorf("by its name: %+v", eg)
+	if eg := frage(messung("Neu")).Etagen[0]; eg.WLAN != nil || eg.WLANGrund != wlanAndereKarte {
+		t.Errorf("another map of the floor: %+v", eg)
 	}
-	if eg := frage(`{"karte":"2222","gemessen":"x","stufen":{"gut":[[1,1,1,1]]}}`).Etagen[0]; eg.WLAN != nil || eg.WLANGrund != wlanAndereKarte {
-		t.Errorf("another map: %+v", eg)
+	if eg := frage(messung("Büro")).Etagen[0]; eg.WLAN != nil || eg.WLANGrund != "" {
+		t.Errorf("a map on no floor here: %+v", eg)
 	}
-	if eg := frage(`null`).Etagen[0]; eg.WLAN != nil || eg.WLANGrund != "" {
-		t.Errorf("none: %+v", eg)
-	}
-}
-
-// Ablauf A-62: a floor Homes laid itself (its Hauskarte's alignment of the plan photo) names its map; the Wi-Fi of that
-// map lies on it, an older Homes that names none gets the reason, never a guess
-func TestWLANAufHomesLage(t *testing.T) {
-	frage := func(karte string) ebenenAntwort {
-		lage := `,"grundriss_px":[800,800],"karte":{"typ":"image/svg+xml","stand":"2026-12-19T09:00:00Z","s":1,"w":1.5707963,"x":0.9375,"y":0,"seite":0.9375` + karte + `}`
-		hs := homes{url: homesMitKarten(t, demoHomesKarte+lage+`,"wlan":{"karte":"EG","gemessen":"x","stufen":{"gut":[[1,1,1,1]]}}`, nil).URL, token: "k", c: http.DefaultClient}
-		hs.platz = &platzer{haus: "demo/haus.json", eigen: &eigene{}, karteHole: hs.karte}
-		code, body, _ := get(t, handler(geheim, "demo/haus.json", hs), "/geraete.json", viaCaddy)
-		var a ebenenAntwort
-		if code != 200 || json.Unmarshal([]byte(body), &a) != nil {
-			t.Fatalf("%d %s", code, body)
-		}
-		return a
-	}
-	if eg := frage(`,"karte":"EG"`).Etagen[0]; eg.WLAN == nil || eg.RobertsKarte == nil {
-		t.Errorf("Homes' alignment names the map: %+v", eg)
-	}
-	if eg := frage(``).Etagen[0]; eg.WLAN != nil || eg.WLANGrund != wlanAndereKarte {
-		t.Errorf("an older Homes names none: %+v", eg)
+	if eg := frage(nil).Etagen[0]; eg.WLAN != nil || eg.WLANGrund != "" {
+		t.Errorf("none (Homes' own wlan is not read): %+v", eg)
 	}
 }
 

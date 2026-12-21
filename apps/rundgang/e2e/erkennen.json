@@ -1,0 +1,194 @@
+{
+ "wohnzimmer": [
+  {
+   "Modell": "inkling-2-mini",
+   "Name": "Inkling 2 Mini",
+   "Dinge": [
+    {
+     "name": "Ecksofa",
+     "groesse": "2,4×1,8×0,85",
+     "wo": "hinten an der Wand"
+    },
+    {
+     "name": "Couchtisch",
+     "groesse": "1,0×0,6×0,45",
+     "wo": "vor dem Sofa"
+    },
+    {
+     "name": "Heizkörper",
+     "groesse": "1,2×0,1×0,5",
+     "wo": "unter dem Fenster"
+    },
+    {
+     "name": "Regal",
+     "groesse": "0,9×0,35×1,8",
+     "wo": "rechts im Hintergrund"
+    },
+    {
+     "name": "Bild",
+     "groesse": "0,8×0,03×0,6",
+     "wo": "über dem Sofa"
+    },
+    {
+     "name": "Fernseher",
+     "groesse": "1,2×0,1×0,7"
+    },
+    {
+     "name": "TV/Media-Unit",
+     "groesse": "1,2×0,5×1,5",
+     "wo": "rechts an der Wand"
+    },
+    {
+     "name": "Wanddekoration",
+     "groesse": "0,5×0,5×0,5",
+     "wo": "über dem Sofa"
+    }
+   ]
+  },
+  {
+   "Modell": "hand",
+   "Dinge": [
+    {
+     "name": "Ecksofa",
+     "urteil": "ja"
+    },
+    {
+     "name": "Couchtisch",
+     "urteil": "ja"
+    },
+    {
+     "name": "Heizkörper",
+     "urteil": "ja"
+    },
+    {
+     "name": "Bild",
+     "urteil": "ja"
+    },
+    {
+     "name": "Fernseher",
+     "urteil": "ja",
+     "geraet": "media_player.tv"
+    }
+   ]
+  }
+ ],
+ "kueche": [
+  {
+   "Modell": "inkling-2-mini",
+   "Name": "Inkling 2 Mini",
+   "Dinge": [
+    {
+     "name": "Esstisch",
+     "groesse": "1,4×0,8×0,75"
+    },
+    {
+     "name": "Stühle",
+     "groesse": "0,45×0,45×0,9",
+     "wo": "um den Tisch herum"
+    },
+    {
+     "name": "Hängeleuchte über dem Esstisch",
+     "groesse": "0,4×0,4×1,6"
+    },
+    {
+     "name": "Kaminofen",
+     "groesse": "0,5×0,42×1,55",
+     "wo": "vor dem Kamin"
+    }
+   ]
+  },
+  {
+   "Modell": "hand",
+   "Dinge": [
+    {
+     "name": "Esstisch",
+     "urteil": "ja"
+    },
+    {
+     "name": "Stühle",
+     "urteil": "ja"
+    },
+    {
+     "name": "Hängeleuchte über dem Esstisch",
+     "urteil": "ja",
+     "geraet": "light.kueche"
+    },
+    {
+     "name": "Kaminofen",
+     "urteil": "ja"
+    }
+   ]
+  }
+ ],
+ "schlafen": [
+  {
+   "Modell": "inkling-2-mini",
+   "Name": "Inkling 2 Mini",
+   "Dinge": [
+    {
+     "name": "Esszimmertisch",
+     "groesse": "1,4×0,8×0,75",
+     "wo": "Mitte"
+    },
+    {
+     "name": "Esszimmerstühle (4 Stück)",
+     "groesse": "0,45×0,45×0,9",
+     "wo": "um den Esszimmertisch herum"
+    }
+   ]
+  },
+  {
+   "Modell": "hand",
+   "Dinge": [
+    {
+     "name": "Esszimmertisch",
+     "urteil": "ja"
+    },
+    {
+     "name": "Esszimmerstühle (4 Stück)",
+     "urteil": "ja"
+    }
+   ]
+  }
+ ],
+ "bad": [
+  {
+   "Modell": "inkling-2-mini",
+   "Name": "Inkling 2 Mini",
+   "Dinge": [
+    {
+     "name": "Deckenleuchte über der Badewanne",
+     "groesse": "0,3×0,3×0,3"
+    },
+    {
+     "name": "Radio",
+     "groesse": "0,2×0,1×0,15"
+    },
+    {
+     "name": "Fernseher",
+     "groesse": "1,0×0,1×0,6",
+     "wo": "an der Wand"
+    }
+   ]
+  },
+  {
+   "Modell": "hand",
+   "Dinge": [
+    {
+     "name": "Deckenleuchte über der Badewanne",
+     "urteil": "ja",
+     "geraet": "light.bad"
+    },
+    {
+     "name": "Radio",
+     "urteil": "ja",
+     "geraet": "media_player.bad"
+    },
+    {
+     "name": "Fernseher",
+     "urteil": "ja"
+    }
+   ]
+  }
+ ]
+}

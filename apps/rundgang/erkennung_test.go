@@ -18,17 +18,15 @@ import (
 )
 
 // homesHaus is Homes' /intern/rundgang.json for the recognition: a kitchen with a pendant, a garage door and a
-// switch that is a lamp; its furniture as an older Homes still sends it.
+// switch that is a lamp; its own photos' ids and furniture as an older Homes sent them (never read).
 const homesHaus = `{"etagen":[{"id":"erdgeschoss","geraete":[{"id":"light.esstisch","name":"Esstisch","art":"licht","raum":"kueche"},` +
 	`{"id":"cover.garage","name":"Garage","art":"rollo","raum":"kueche","tor":true},{"id":"switch.stehlampe","name":"Stehlampe Licht","art":"schalter","raum":"kueche"}],` +
 	`"raeume":[{"id":"kueche","name":"Küche","fotos":["f1","f2"],"moebel":[{"name":"Alter Tisch","art":"tisch","breite_m":1,"tiefe_m":1,"hoehe_m":0.7}]}]}]}`
 
-// erkHomes is Homes as the recognition asks it; alt is what its one-time door answers (a status, then its body).
+// erkHomes is Homes as the recognition asks it: its house, and nothing else (a photo it is asked for: 404)
 type erkHomes struct {
 	mu      sync.Mutex
 	gefragt []string
-	alt     int
-	altBody string
 }
 
 func (f *erkHomes) server(t *testing.T) *httptest.Server {
@@ -36,22 +34,12 @@ func (f *erkHomes) server(t *testing.T) *httptest.Server {
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
 		f.gefragt = append(f.gefragt, r.Method+" "+r.URL.String())
-		alt, altBody := f.alt, f.altBody
-		if r.Method == http.MethodDelete && r.URL.Path == altPfad {
-			f.alt, f.altBody = http.StatusGone, ""
-		}
 		f.mu.Unlock()
 		switch {
 		case r.Header.Get("Authorization") != "Bearer k":
 			w.WriteHeader(401)
 		case r.URL.Path == "/intern/rundgang.json":
 			io.WriteString(w, homesHaus)
-		case strings.HasPrefix(r.URL.Path, "/intern/rundgang/foto/kueche/"):
-			io.WriteString(w, "\xff\xd8"+r.URL.Path)
-		case r.URL.Path == altPfad && r.Method == http.MethodGet:
-			w.WriteHeader(alt)
-			io.WriteString(w, altBody)
-		case r.URL.Path == altPfad:
 		default:
 			w.WriteHeader(404)
 		}
@@ -72,16 +60,26 @@ func (f *erkHomes) asked(prefix string) []string {
 	return out
 }
 
-// mitErkennung is the Rundgang with its recognition against Homes f and the model proxy p (nil: none).
-func mitErkennung(t *testing.T, f *erkHomes, p *kifake.Server) (http.Handler, *erkennung) {
+// mitErkennung is the Rundgang with its recognition against Homes f and the model proxy p (nil: none); erkannt is
+// its erkennen.json to start with ("": none), the kitchen's photos f1 and f2 are its own.
+func mitErkennung(t *testing.T, f *erkHomes, p *kifake.Server, erkannt string) (http.Handler, *erkennung) {
 	t.Helper()
 	s := f.server(t)
-	hs := homes{url: s.URL, token: "k", c: s.Client()}
+	dir := t.TempDir()
+	if erkannt != "" {
+		os.WriteFile(filepath.Join(dir, "erkennen.json"), []byte(erkannt), 0o644)
+	}
+	hs := homes{url: s.URL, token: "k", c: s.Client(), bild: &bilder{dir: dir}}
+	for _, id := range []string{"f1", "f2"} {
+		if _, err := hs.bild.fotoNeu("kueche", id, einBild(t, 2000, 1500, false)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	var c *ki.Client
 	if p != nil {
 		c = &ki.Client{URL: p.Base(), Key: "model-key"}
 	}
-	hs.erk = &erkennung{p: erkennen.Open(t.TempDir(), c), hs: hs, takt: time.Hour, frisch: time.Minute}
+	hs.erk = &erkennung{p: erkennen.Open(dir, c), hs: hs, frisch: time.Minute}
 	hs.erk.p.Laden, hs.erk.p.Zeit, hs.erk.p.Takt, hs.erk.p.Ruhe = 2*time.Second, 2*time.Second, 10*time.Millisecond, 50*time.Millisecond
 	return handler(geheim, "", hs), hs.erk
 }
@@ -98,8 +96,8 @@ func sichtLesen(t *testing.T, h http.Handler) map[string]any {
 	return s
 }
 
-// Ablauf A-48: Homes starts a room's recognition in the Rundgang: the photos come from Homes at 1024 pixels with
-// the Rundgang's key, Inkling and Qwen look at them (the lease as „rundgang“), and Homes reads the step while it
+// Ablauf A-48: Homes starts a room's recognition in the Rundgang: the room's photos the Rundgang keeps, at 1024
+// pixels (Homes is never asked for one; an id the room does not have is said), Inkling and Qwen look at them (the lease as „rundgang“), and Homes reads the step while it
 // runs, then per room each model's line, the one list (sure and vermutet) and the pendant linked to its lamp.
 // Only Homes asks there: not through the box's login, not without the key.
 func TestErkennenFuerHomes(t *testing.T) {
@@ -109,8 +107,8 @@ func TestErkennenFuerHomes(t *testing.T) {
 	p.Lease, p.Leihen = kifake.Lease{State: "none", Alias: "qwen3.6-35b-a3b"}, true
 	p.ProModell = map[string]kifake.Antwort{"inkling-2-mini": {Hang: 300 * time.Millisecond, Content: `{"dinge":[{"name":"Esstisch","groesse":"1,8×0,9×0,75"},{"name":"Hängeleuchte über dem Esstisch"},{"name":"Stuhl"}]}`},
 		"qwen3.6-35b-a3b": {Content: `{"dinge":[{"name":"Esstisch"},{"name":"Pendelleuchte"},{"name":"Garagentor"}]}`}}
-	f := &erkHomes{alt: http.StatusGone}
-	h, e := mitErkennung(t, f, p)
+	f := &erkHomes{}
+	h, e := mitErkennung(t, f, p, "")
 	for name, hdr := range map[string]map[string]string{"through the login": {"Authorization": "Bearer k", proxyHeader: geheim}, "no key": {}, "wrong key": {"Authorization": "Bearer x"}} {
 		if code, _, _ := get(t, h, "/intern/erkennen", hdr); code != 403 && code != 401 {
 			t.Errorf("%s: %d", name, code)
@@ -121,11 +119,14 @@ func TestErkennenFuerHomes(t *testing.T) {
 			t.Errorf("%s: %d", b, code)
 		}
 	}
+	if code, body := post(t, h, "/intern/erkennen/start", `{"raum":"kueche","fotos":["f1","weg"]}`, vonHomes); code != 404 || !strings.Contains(body, "Diese Fotos hat der Raum nicht mehr") {
+		t.Errorf("a photo the room does not have: %d %s", code, body)
+	}
 	if code, body := post(t, h, "/intern/erkennen/start", `{"raum":"kueche","fotos":["f1","f2"]}`, vonHomes); code != 202 {
 		t.Fatalf("start: %d %s", code, body)
 	}
-	if fotos := f.asked("GET /intern/rundgang/foto/"); len(fotos) != 2 || fotos[0] != "GET /intern/rundgang/foto/kueche/f1.jpg?px=1024" {
-		t.Errorf("photos asked: %v", fotos)
+	if fotos := f.asked("GET /intern/rundgang/foto/"); len(fotos) != 0 {
+		t.Errorf("Homes asked for photos: %v", fotos)
 	}
 	s := sichtLesen(t, h)
 	if st, _ := s["stand"].(map[string]any); st["raum"] != "kueche" || st["n"] != 2.0 || st["fotos"] != 2.0 {
@@ -179,8 +180,7 @@ func leasesVon(f *kifake.Server) []string {
 // Ablauf A-49: the owner's word from Homes' room sheet: „stimmt“, a thing added, a new name, a device, „Ausblenden“;
 // an old page's thing is 404, a name that is none 400; without a model proxy nothing starts, the lists still read.
 func TestWortVonHomes(t *testing.T) {
-	f := &erkHomes{alt: http.StatusOK, altBody: `{"kueche":[{"Modell":"inkling-2-mini","Name":"Inkling 2 Mini","Dinge":[{"name":"Schreibtisch"},{"name":"Fernseher"}]}]}`}
-	h, _ := mitErkennung(t, f, nil)
+	h, _ := mitErkennung(t, &erkHomes{}, nil, `{"kueche":[{"Modell":"inkling-2-mini","Name":"Inkling 2 Mini","Dinge":[{"name":"Schreibtisch"},{"name":"Fernseher"}]}]}`)
 	for _, w := range []struct {
 		body string
 		code int
@@ -207,34 +207,12 @@ func TestWortVonHomes(t *testing.T) {
 	}
 }
 
-// Ablauf A-50: Homes' old erkennen.json comes over once and Homes deletes its copy; from then on the walk's
-// furniture and the device each thing is are the Rundgang's. A Homes from before (404) keeps sending its own, and
-// that goes on as it came; a Homes without old results (410) is asked no more.
-func TestUebernahmeVonHomes(t *testing.T) {
-	alt := `{"kueche":[{"Modell":"inkling-2-mini","Name":"Inkling 2 Mini","Dinge":[{"name":"Esstisch","groesse":"1,8×0,9×0,75"},{"name":"Hängeleuchte über dem Esstisch"}]},` +
-		`{"Modell":"hand","Dinge":[{"name":"Hängeleuchte über dem Esstisch","urteil":"ja"}]}]}`
-	f := &erkHomes{alt: http.StatusNotFound}
-	s := f.server(t)
-	dir := t.TempDir()
-	hs := homes{url: s.URL, token: "k", c: s.Client()}
-	hs.erk = &erkennung{p: erkennen.Open(dir, nil), hs: hs, takt: time.Hour, frisch: time.Minute}
-	h := handler(geheim, "", hs)
-	if code, body, _ := get(t, h, "/geraete.json", viaCaddy); code != 200 || !strings.Contains(body, "Alter Tisch") {
-		t.Fatalf("an older Homes: its furniture as it came: %d %s", code, body)
-	}
-	get(t, h, "/geraete.json", viaCaddy)
-	if n := len(f.asked("GET " + altPfad)); n != 1 {
-		t.Errorf("asked an older Homes %d times within takt", n)
-	}
-	f.mu.Lock()
-	f.alt, f.altBody = http.StatusOK, alt
-	f.mu.Unlock()
-	if !hs.erk.uebernehmen(true) || len(f.asked("DELETE "+altPfad)) != 1 {
-		t.Fatalf("taken over: %v", f.gefragt)
-	}
-	if _, err := os.Stat(filepath.Join(dir, "erkennen.json")); err != nil {
-		t.Fatal(err)
-	}
+// Ablauf A-48: the walk's furniture and the device each thing is are the Rundgang's (its erkennen.json), never what
+// Homes still sends in a room's `moebel`; Homes is asked for nothing but its house.
+func TestMoebelVomRundgang(t *testing.T) {
+	f := &erkHomes{}
+	h, _ := mitErkennung(t, f, nil, `{"kueche":[{"Modell":"inkling-2-mini","Name":"Inkling 2 Mini","Dinge":[{"name":"Esstisch","groesse":"1,8×0,9×0,75"},{"name":"Hängeleuchte über dem Esstisch"}]},`+
+		`{"Modell":"hand","Dinge":[{"name":"Hängeleuchte über dem Esstisch","urteil":"ja"}]}]}`)
 	code, body, _ := get(t, h, "/geraete.json", viaCaddy)
 	var a struct {
 		Etagen []struct {
@@ -242,7 +220,7 @@ func TestUebernahmeVonHomes(t *testing.T) {
 			Raeume  []homesRaum
 		}
 	}
-	if code != 200 || json.Unmarshal([]byte(body), &a) != nil {
+	if code != 200 || json.Unmarshal([]byte(body), &a) != nil || strings.Contains(body, "Alter Tisch") {
 		t.Fatalf("geraete.json: %d %s", code, body)
 	}
 	ms := a.Etagen[0].Raeume[0].Moebel
@@ -252,9 +230,8 @@ func TestUebernahmeVonHomes(t *testing.T) {
 	if a.Etagen[0].Geraete[0]["moebel"] != "Hängeleuchte über dem Esstisch" {
 		t.Errorf("the lamp is the pendant: %v", a.Etagen[0].Geraete[0])
 	}
-	hs.erk.alt = false // a restart: Homes has none any more
-	if !hs.erk.uebernehmen(true) || len(f.asked("DELETE "+altPfad)) != 1 {
-		t.Errorf("410: done without taking again: %v", f.gefragt)
+	if n := len(f.gefragt); n != 1 || f.gefragt[0] != "GET /intern/rundgang.json" {
+		t.Errorf("Homes asked: %v", f.gefragt)
 	}
 }
 
@@ -267,9 +244,8 @@ func TestErkennenAufDerSeite(t *testing.T) {
 	p.Modelle = kifake.KatalogMit("inkling-2-mini", "Inkling 2 Mini")
 	p.Lease, p.Leihen = kifake.Lease{State: "none", Alias: "qwen3.6-35b-a3b"}, true
 	p.ProModell = map[string]kifake.Antwort{"inkling-2-mini": {Content: `{"dinge":[{"name":"Esstisch"}]}`}, "qwen3.6-35b-a3b": {Content: `{"dinge":[{"name":"Esstisch"}]}`}}
-	f := &erkHomes{alt: http.StatusGone}
-	_, e := mitErkennung(t, f, p)
-	e.hs.bild = &bilder{dir: t.TempDir()}
+	f := &erkHomes{}
+	_, e := mitErkennung(t, f, p, "")
 	id, err := e.hs.bild.fotoNeu("kueche", "", einBild(t, 2000, 1500, false))
 	if err != nil {
 		t.Fatal(err)

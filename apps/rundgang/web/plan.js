@@ -1,7 +1,8 @@
 // The floor's plan from above, one drawing for every top view (owner 2026-12-21: „Man hat mit Editieren und so weiter
 // viele gleiche Darstellungen und Wege. Führst du die zusammen?“): the 2D view (looking, switching, placing, laying
 // Robert's map by hand, draufsicht.js) and the small map in the 3D walk (rundgang.js) draw the rooms, the stairs, the
-// walls and where you stand with these, each on its own canvas and scale.
+// walls, where you stand and the layers the person switched on (Robert's map, the plan picture, his Wi-Fi) with these,
+// each on its own canvas and scale; the devices on them are geraete.js'.
 
 // grundMalen: floor e's rooms (hier: the one you are in, lit; alpha: how opaque the rooms are, a map under them shows
 // through), its stairs and its solid walls (wand: their colour), on cx with px (metres → canvas px), s canvas px a
@@ -37,4 +38,52 @@ export function pfeilMalen(cx, [x, y], blick, g, tok, rand = null) {
   cx.closePath();
   if (rand) { cx.strokeStyle = tok(rand); cx.lineWidth = 2 * k; cx.stroke(); }
   cx.fill();
+}
+
+// ---- the layers: pictures laid by their pixels → metres (a, [x, y] = [a0 u + a1 v + a2, a3 u + a4 v + a5]) on a
+// canvas whose metres → px is X = s x + bx, Y = −s y + by (mass: {s, bx, by}) ----
+
+// bilderLader: a picture by its address, null until it has loaded; wenn: called once one has (draw again)
+export function bilderLader(wenn) {
+  const bilder = new Map();
+  return (src) => {
+    let b = bilder.get(src);
+    if (!b) { b = new Image(); b.onload = wenn; b.src = src; bilder.set(src, b); }
+    return b.complete && b.naturalWidth ? b : null;
+  };
+}
+// karteVon: Robert's map as a layer ({bild, px_zu_m}, the server's roberts_karte), once its picture is there
+export function karteVon(k, laden) {
+  const b = k && k.bild && laden(k.bild);
+  return b ? { b, a: k.px_zu_m } : null;
+}
+// grundrissVon: a floor's plan picture as a layer (the server's grundriss_bild), when it is laid and its picture there
+export function grundrissVon(g, laden) {
+  const b = g && g.px_zu_m && laden(g.bild);
+  return b ? { b, a: g.px_zu_m, weich: true } : null;
+}
+// aufBild: the canvas transform for a picture's pixels (u, v) → metres by a: X = s(a0 u + a1 v + a2) + bx, Y = -s(a3 u + a4 v + a5) + by
+export function aufBild(cx, a, { s, bx, by }) {
+  cx.setTransform(s * a[0], -s * a[3], s * a[1], -s * a[4], s * a[2] + bx, -s * a[5] + by);
+}
+// bildMalen: a layer's picture (karteVon's, grundrissVon's) on the canvas; Robert's pixels stay sharp, a plan's soft
+export function bildMalen(cx, { b, a, weich }, mass, alpha = 1) {
+  cx.save();
+  cx.globalAlpha = alpha;
+  cx.imageSmoothingEnabled = !!weich;
+  aufBild(cx, a, mass);
+  cx.drawImage(b, 0, 0);
+  cx.restore();
+}
+// wlanMalen: Robert's Wi-Fi (w: {stufen, px_zu_m}, in his map's pixels), half through: gut, mittel, schwach
+export function wlanMalen(cx, w, mass, tok) {
+  if (!w) return;
+  cx.save();
+  aufBild(cx, w.px_zu_m, mass);
+  cx.globalAlpha = 0.5;
+  for (const stufe of ['gut', 'mittel', 'schwach']) {
+    cx.fillStyle = tok('--wlan-' + stufe) || tok('--muted');
+    for (const [x, y, b, h] of w.stufen[stufe] || []) cx.fillRect(x, y, b, h);
+  }
+  cx.restore();
 }

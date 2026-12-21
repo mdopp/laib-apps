@@ -87,30 +87,3 @@ func TestUmbenennen(t *testing.T) {
 		t.Errorf("a room never looked at: %v", err)
 	}
 }
-
-// Ablauf A-50: Homes' erkennen.json comes over once: a room the Rundgang does not have is taken whole (the
-// owner's word with it), one it has is kept, and taking the same again changes nothing.
-func TestUebernehmen(t *testing.T) {
-	p := kueche(t)
-	if err := p.Urteilen("kueche", "Stuhl", "nein"); err != nil {
-		t.Fatal(err)
-	}
-	alt := map[string][]Antwort{"kueche": {{Modell: "inkling-2-mini", Dinge: []Ding{{Name: "Kühlschrank"}}}},
-		"bad": {{Modell: "inkling-2-mini", Dinge: []Ding{{Name: "Badewanne"}}}, {Modell: Hand, Dinge: []Ding{{Name: "Badewanne", Urteil: "ja"}}}}, "leer": {}}
-	for i, want := range []int{1, 0} {
-		n, err := p.Uebernehmen(alt)
-		if err != nil || n != want {
-			t.Fatalf("take %d: %d rooms, %v", i+1, n, err)
-		}
-	}
-	all, _ := p.Alle()
-	if got := namen(Liste(all["bad"])); got != "Badewanne" || Liste(all["bad"])[0].Urteil != "ja" {
-		t.Errorf("the bathroom with the owner's word: %+v", Liste(all["bad"]))
-	}
-	if got := namen(Liste(all["kueche"])); got != "Schreibtisch; Stuhl; Hängeleuchte" {
-		t.Errorf("the kitchen kept: %s", got)
-	}
-	if _, da := all["leer"]; da {
-		t.Error("a room with no answer is not taken")
-	}
-}

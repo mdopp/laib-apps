@@ -16,77 +16,17 @@ import (
 )
 
 // erkennung is „Möbel erkennen“ in the Rundgang (Homes ADR 0008 step 3, owner 2026-12-19: „Auslagern“): the
-// room's photos, fetched from Homes with the Rundgang's key, to the box's vision models (package erkennen: Inkling
+// room's photos the Rundgang keeps (bilder.go) to the box's vision models (package erkennen: Inkling
 // 2 Mini, then Qwen 3.6, the lease, the retries, the merge), the device links, and the results kept here
 // (erkennen.json beside the plan). Homes asks for what its room sheet shows and sends the owner's word, on
-// /intern/erkennen with the same key (HOMES_TOKEN: the two share it), never through Caddy. Pulling the photos
-// rather than having Homes push them: the Rundgang reads them that way already, Homes' button answers at once
-// with a small request, and Homes keeps no address of the Rundgang for the photos.
+// /intern/erkennen with the same key (HOMES_TOKEN: the two share it), never through Caddy.
 type erkennung struct {
-	p        *erkennen.Probe
-	hs       homes
-	takt     time.Duration // how often Homes' old erkennen.json is asked for until it came over
-	frisch   time.Duration // how old Homes' devices may be for the room sheet
-	mu       sync.Mutex
-	alt      bool // Homes' erkennen.json came over (or Homes has none): the furniture is the Rundgang's
-	versucht time.Time
-	haus     []byte
-	vom      time.Time
-}
-
-// altPfad is Homes' one-time door to its old erkennen.json (GET; DELETE once taken; 410 when it has none).
-const altPfad = "/intern/rundgang/erkennen-alt.json"
-
-// uebernehmen asks Homes for its old erkennen.json (jetzt: now, else at most every takt) and takes the rooms the
-// Rundgang does not have; Homes deletes its copy once the Rundgang said it has them. An older Homes answers
-// 404: asked again later.
-func (e *erkennung) uebernehmen(jetzt bool) bool {
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	if e.alt || !jetzt && time.Since(e.versucht) < e.takt {
-		return e.alt
-	}
-	e.versucht = time.Now()
-	res, err := e.hs.holen("GET", altPfad, nil)
-	if err != nil {
-		log.Printf("rundgang: erkennen: Homes' old results: %v", err)
-		return false
-	}
-	defer res.Body.Close()
-	switch res.StatusCode {
-	case http.StatusGone:
-		log.Printf("rundgang: erkennen: Homes keeps no old results; the furniture is the Rundgang's")
-		e.alt = true
-		return true
-	case http.StatusOK:
-	default:
-		return false // a Homes from before ADR 0008 step 3: its furniture is passed on as it comes
-	}
-	var alt map[string][]erkennen.Antwort
-	if err := json.NewDecoder(io.LimitReader(res.Body, 16<<20)).Decode(&alt); err != nil {
-		log.Printf("rundgang: erkennen: Homes' old results do not read: %v", err)
-		return false
-	}
-	n, err := e.p.Uebernehmen(alt)
-	if err != nil {
-		log.Printf("rundgang: erkennen: Homes' old results not kept: %v", err)
-		return false
-	}
-	log.Printf("rundgang: erkennen: took %d of Homes' %d rooms (the others were here already)", n, len(alt))
-	weg, err := e.hs.holen("DELETE", altPfad, nil)
-	if err == nil {
-		weg.Body.Close()
-		log.Printf("rundgang: erkennen: Homes deletes its copy: %s", weg.Status)
-	}
-	e.alt = true
-	return true
-}
-
-// schleife asks for Homes' old results at start and then every takt until they came over.
-func (e *erkennung) schleife() {
-	for !e.uebernehmen(true) {
-		time.Sleep(e.takt)
-	}
+	p      *erkennen.Probe
+	hs     homes
+	frisch time.Duration // how old Homes' devices may be for the room sheet
+	mu     sync.Mutex
+	haus   []byte
+	vom    time.Time
 }
 
 // hausVonHomes is Homes' /intern/rundgang.json, at most frisch old (the devices a thing may be).
@@ -155,11 +95,10 @@ func hausGeraete(b []byte) (namen map[string]string, ks map[string][]erkennen.Ka
 	return namen, ks
 }
 
-// einsetzen puts the Rundgang's own furniture into Homes' answer, once Homes' old results came over: per room
-// its things (erkennen.MoebelVon), each with the device it is, and on each such device the thing's name. Before,
-// Homes' answer goes on as it came.
+// einsetzen puts the Rundgang's own furniture into Homes' answer: per room its things (erkennen.MoebelVon), each with
+// the device it is, and on each such device the thing's name
 func (e *erkennung) einsetzen(b []byte) []byte {
-	if e == nil || !e.uebernehmen(false) {
+	if e == nil {
 		return b
 	}
 	all, err := e.p.Alle()
@@ -212,12 +151,9 @@ func moebelVon(as []erkennen.Antwort, ks []erkennen.Kandidat, name string, ist m
 	return out
 }
 
-// intern lets only Homes in (nurHomes), the old results taken over first
+// intern lets only Homes in (nurHomes)
 func (e *erkennung) intern(h http.HandlerFunc) http.HandlerFunc {
-	return nurHomes(e.hs.token, func(w http.ResponseWriter, r *http.Request) {
-		e.uebernehmen(true) // Homes asks: the old results first
-		h(w, r)
-	})
+	return nurHomes(e.hs.token, h)
 }
 
 // vonSeite lets an admin of the page in (the tab „Räume“ of „Einrichten“): the same answers as Homes gets
@@ -226,7 +162,6 @@ func (e *erkennung) vonSeite(h http.HandlerFunc) http.HandlerFunc {
 		if !nurAdmin(w, r, "Möbel erkennen dürfen nur Admins.") {
 			return
 		}
-		e.uebernehmen(false)
 		h(w, r)
 	}
 }
@@ -335,8 +270,8 @@ func sichtVon(as []erkennen.Antwort, ks []erkennen.Kandidat, name string) sichtR
 	return r
 }
 
-// starten is POST /intern/erkennen/start {raum, fotos}: the room's photos (at most six, Homes' ids, newest last)
-// fetched from Homes at 1024 pixels, then the run in the background; 409 while one runs, 503 without a model.
+// starten is POST /intern/erkennen/start {raum, fotos}: the room's photos (at most six of the Rundgang's ids, newest
+// last) read at 1024 pixels, then the run in the background; 409 while one runs, 503 without a model.
 func (e *erkennung) starten(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Raum  string
@@ -355,7 +290,7 @@ func (e *erkennung) starten(w http.ResponseWriter, r *http.Request) {
 		b, err := e.foto(q.Raum, id)
 		if err != nil {
 			log.Printf("rundgang: erkennen room %s photo %s: %v", q.Raum, id, err)
-			satzAntwort(w, http.StatusBadGateway, "Die Fotos kamen nicht aus Homes.")
+			satzAntwort(w, http.StatusNotFound, "Diese Fotos hat der Raum nicht mehr; lade die Seite neu.")
 			return
 		}
 		fotos = append(fotos, b)
@@ -371,23 +306,9 @@ func (e *erkennung) starten(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// foto is one room photo at most 1024 pixels: the Rundgang's own, else as Homes serves it.
+// foto is one of the room's own photos at most 1024 pixels
 func (e *erkennung) foto(raum, id string) ([]byte, error) {
-	if !nameRE.MatchString(id) {
-		return nil, errors.New("kein Foto")
-	}
-	if b, err := e.hs.bild.fotoLesen(raum, id, false, 1024); err == nil {
-		return b, nil
-	}
-	res, err := e.hs.holen("GET", "/intern/rundgang/foto/"+raum+"/"+id+".jpg?px=1024", nil)
-	if err != nil {
-		return nil, err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, errors.New(res.Status)
-	}
-	return io.ReadAll(io.LimitReader(res.Body, 8<<20))
+	return e.hs.bild.fotoLesen(raum, id, false, 1024)
 }
 
 // wort is POST /intern/erkennen/wort {raum, name, tun, urteil, neu, geraet}: the owner's word on a thing —

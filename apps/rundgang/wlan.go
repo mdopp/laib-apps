@@ -6,14 +6,15 @@ import (
 )
 
 // Robert's Wi-Fi on a floor (owner 2026-12-21: „Wäre cool, wenn man Roberts WLAN-Abdeckung auch beim Haus begehen
-// sieht.“). Homes hands each floor the newest measurement of the map that lies on it (its /intern/rundgang.json, from
-// bumper-wlan: the map's id and three lists of rectangles in the map's viewBox); the Rundgang has no key of its own to
-// the robot. It is shown only where the floor's map, as haus.json lays it, is that very map: the rectangles go into
-// the picture's pixels, and the page lays them with the same pixels → metres as the layer „Roberts Karte“. Anything
-// else says why on the floor (`wlan_grund`), and nothing is drawn; the page logs what it got (`geraete` {wlan, wlanGrund}).
+// sieht.“). Homes relays each robot's newest measurement in sauger.json (from bumper-wlan: the map's name and three
+// lists of rectangles in the map's viewBox; kartenablage.go wlanVon picks the one of a map on the floor); the Rundgang
+// has no key of its own to the robot. It is shown only where the floor's map, as haus.json lays it, is that very map:
+// the rectangles go into the picture's pixels, and the page lays them with the same pixels → metres as the layer
+// „Roberts Karte“. Anything else says why on the floor (`wlan_grund`), and nothing is drawn; the page logs what it got
+// (`geraete` {wlan, wlanGrund}). A floor's `wlan` in Homes' answer is never read.
 
-// homesWLAN is one floor's measurement as Homes sends it
-type homesWLAN struct {
+// saugerWLAN is one measurement as sauger.json relays it
+type saugerWLAN struct {
 	Karte    string                  `json:"karte"`
 	Gemessen string                  `json:"gemessen"`
 	Stufen   map[string][][4]float64 `json:"stufen"`
@@ -26,15 +27,14 @@ const (
 
 var wlanStufen = []string{"gut", "mittel", "schwach"}
 
-// wlanSetzen replaces the floor's `wlan` from Homes by the one the page draws ({gemessen, stufen in the picture's
-// pixels, px_zu_m, w, h}), or drops it and says why in `wlan_grund`
-func wlanSetzen(em map[string]any, ks *kartenStand) {
-	roh, da := em["wlan"]
+// wlanSetzen puts the measurement roh (sauger.json's, nil none) on floor em as the page draws it ({gemessen, stufen in
+// the picture's pixels, px_zu_m, w, h}), or none and says why in `wlan_grund`; what Homes sent there is dropped
+func wlanSetzen(em map[string]any, roh map[string]any, ks *kartenStand) {
 	delete(em, "wlan")
-	if !da || roh == nil {
+	if roh == nil {
 		return
 	}
-	var hw homesWLAN
+	var hw saugerWLAN
 	if b, _ := json.Marshal(roh); json.Unmarshal(b, &hw) != nil || hw.Karte == "" {
 		return
 	}

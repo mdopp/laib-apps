@@ -7,15 +7,12 @@ import (
 	"image/color"
 	"image/jpeg"
 	"image/png"
-	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
 	"testing"
-	"time"
 )
 
 // einBild is a w×h picture (png: as a PNG), a gradient so it is no blank
@@ -68,7 +65,7 @@ func hausImOrdner(t *testing.T) string {
 func TestGrundrissEinrichten(t *testing.T) {
 	pfad := hausImOrdner(t)
 	hs := homes{url: homesMitKarte(t).URL, token: "k", c: http.DefaultClient, bild: &bilder{dir: filepath.Dir(pfad)}}
-	hs.platz = &platzer{haus: pfad, eigen: &eigene{pfad: filepath.Join(filepath.Dir(pfad), "platz.json")}, karteHole: hs.karte}
+	hs.platz = &platzer{haus: pfad, eigen: &eigene{pfad: filepath.Join(filepath.Dir(pfad), "platz.json")}, ablage: demoAblage(t, t.TempDir(), "EG")}
 	h := handler(geheim, pfad, hs)
 	plan := einBild(t, 4000, 3000, true)
 	if code, j := senden(t, h, "POST", "/grundriss/erdgeschoss", plan, viaCaddy); code != 403 || j["satz"] != saysNurAdmin {
@@ -142,9 +139,9 @@ func TestGrundrissEinrichten(t *testing.T) {
 	}
 }
 
-// Ablauf A-70: an admin adds a room's photos (a panorama kept wider), sees them with Homes' in the room, deletes
-// one of his; at most 30 a room; the family may not; the name and the HA area of a room of the plan are his word
-// over the plan's, „-“ none
+// Ablauf A-70: an admin adds a room's photos (a panorama kept wider), sees them in the room (only these: Homes' own
+// photo ids are not read, and Homes is never asked for a photo), deletes one; at most 30 a room; the family may not;
+// the name and the HA area of a room of the plan are his word over the plan's, „-“ none
 func TestRaeumeEinrichten(t *testing.T) {
 	pfad := hausImOrdner(t)
 	dir := filepath.Dir(pfad)
@@ -186,17 +183,16 @@ func TestRaeumeEinrichten(t *testing.T) {
 	}
 	var a struct {
 		Etagen []struct {
-			Raeume []struct {
-				ID          string   `json:"id"`
-				Fotos       []string `json:"fotos"`
-				EigeneFotos []string `json:"eigene_fotos"`
-			}
+			Raeume []map[string]any
 		}
 	}
 	_, body, _ := get(t, h, "/geraete.json", viaCaddy)
 	json.Unmarshal([]byte(body), &a)
-	if r := a.Etagen[0].Raeume[0]; r.ID != "wohnzimmer" || len(r.Fotos) != 2 || len(r.EigeneFotos) != 2 {
-		t.Errorf("the room's photos: %+v", r)
+	if r := a.Etagen[0].Raeume[0]; r["id"] != "wohnzimmer" || len(r["fotos"].([]any)) != 2 || r["eigene_fotos"] != nil || slicesHas(r["fotos"].([]any), "20261218-213951-91af10") {
+		t.Errorf("the room's photos, its own only: %+v", r)
+	}
+	if code, _, _ := get(t, h, "/foto/wohnzimmer/20261218-213951-91af10", viaCaddy); code != 404 {
+		t.Errorf("a photo only Homes named: %d", code)
 	}
 	if code, _ := senden(t, h, "DELETE", "/foto/wohnzimmer/"+foto, nil, viaCaddy); code != 403 {
 		t.Errorf("family deletes: %d", code)
@@ -263,120 +259,11 @@ func mustRead(t *testing.T, p string) []byte {
 	return b
 }
 
-// altHomes is a Homes that still keeps its plans and photos (its door bilder-alt), the Erdgeschoss laid by its
-// alignment, a lamp placed on its plan; kaputt: a photo that does not come
-type altHomes struct {
-	mu      sync.Mutex
-	status  int
-	kaputt  bool
-	geloest int
-	gefragt []string
-}
-
-func (f *altHomes) server(t *testing.T) *httptest.Server {
-	t.Helper()
-	svg := demoKarteMalen(t, false)
-	plan := einBild(t, 800, 800, false)
-	lage := `,"grundriss_px":[800,800],"karte":{"typ":"image/svg+xml","stand":"2026-12-19T09:00:00Z","s":1,"w":1.5707963,"x":0.9375,"y":0,"seite":0.9375,"karte":"EG"}`
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		f.mu.Lock()
-		defer f.mu.Unlock()
-		f.gefragt = append(f.gefragt, r.Method+" "+r.URL.Path)
-		switch {
-		case r.Header.Get("Authorization") != "Bearer k":
-			w.WriteHeader(401)
-		case r.URL.Path == "/intern/rundgang.json":
-			io.WriteString(w, `{"etagen":[{"id":"erdgeschoss","name":"Erdgeschoss","roboterkarten":`+demoHomesKarte+lage+
-				`,"geraete":[{"id":"light.stehlampe","name":"Stehlampe","art":"licht","raum":"wohnzimmer","plan_px":[400,400]}],"raeume":[{"id":"wohnzimmer","name":"Wohnzimmer","fotos":["20261218-213951-91af10","20261218-214000-955193"]}]}]}`)
-		case strings.HasPrefix(r.URL.Path, "/intern/rundgang/karte/"):
-			w.Header().Set("Content-Type", "image/svg+xml")
-			w.Write(svg)
-		case r.URL.Path == bilderAltPfad && r.Method == http.MethodGet:
-			w.WriteHeader(f.status)
-			if f.status == 200 {
-				io.WriteString(w, `{"grundrisse":{"erdgeschoss":{"breite":800,"hoehe":800}},"fotos":{"wohnzimmer":["20261218-213951-91af10","20261218-214000-955193"]}}`)
-			}
-		case r.URL.Path == bilderAltPfad && r.Method == http.MethodDelete:
-			f.geloest++
-			f.status = http.StatusGone
-			io.WriteString(w, `{"satz":"gelöscht"}`)
-		case r.URL.Path == "/intern/rundgang/bilder-alt/grundriss/erdgeschoss.jpg":
-			w.Write(plan)
-		case r.URL.Path == "/intern/rundgang/foto/wohnzimmer/20261218-214000-955193.jpg" && f.kaputt:
-			w.WriteHeader(404)
-		case strings.HasPrefix(r.URL.Path, "/intern/rundgang/foto/wohnzimmer/"):
-			w.Write(einBild(t, 600, 400, false))
-		default:
-			w.WriteHeader(404)
-		}
-	}))
-	t.Cleanup(s.Close)
-	return s
-}
-
-// Ablauf A-71: Homes' plans and photos come over once: the plan where the house's trace says Homes' plan lies, a
-// lamp Homes placed on its plan keeps that place, Robert's map laid by Homes' alignment stays laid; a photo that
-// does not come leaves Homes its copies (no DELETE) and is fetched next time; then Homes deletes, and nothing is
-// asked again; a Homes with none (410) is done at once, an older one (404) asked again later
-func TestBilderVonHomes(t *testing.T) {
-	pfad := hausImOrdner(t)
-	dir := filepath.Dir(pfad)
-	f := &altHomes{status: 200, kaputt: true}
-	s := f.server(t)
-	hs := homes{url: s.URL, token: "k", c: s.Client(), bild: &bilder{dir: dir}}
-	hs.platz = &platzer{haus: pfad, ueber: filepath.Join(dir, "roboterkarte.json"), eigen: &eigene{pfad: filepath.Join(dir, "platz.json")}, karteHole: hs.karte}
-	u := neueUebernahme(hs, hs.bild, time.Hour, nil)
-	var fertig bool
-	zeilen := protokoll(t, func() { fertig = u.holen(true) })
-	if fertig || f.geloest != 0 {
-		t.Fatalf("a photo missing: not done, nothing deleted (%v, %d)", fertig, f.geloest)
-	}
-	z := zeilen[len(zeilen)-1]
-	if z["ereignis"] != "uebernahme" || z["grundrisse"] != 1.0 || z["fotos"] != 1.0 || z["geraete"] != 1.0 || z["karten"] != 1.0 || !strings.Contains(z["fehler"].(string), "20261218-214000-955193") {
-		t.Fatalf("the line: %v", z)
-	}
-	gs, _ := hs.bild.grundrisse()
-	if g := gs["erdgeschoss"]; g.Breite != 800 || g.Quelle != "homes" || len(g.Passpunkte) != 3 || g.Passpunkte[0].M != (pt{-1, 7}) || g.Passpunkte[1].M != (pt{7, 7}) {
-		t.Errorf("the plan where the trace lays it: %+v", g)
-	}
-	eigen, _ := hs.platz.eigen.lesen()
-	if p := eigen["erdgeschoss/wohnzimmer"]["light.stehlampe"]; p.X != 3 || p.Y != 3 {
-		t.Errorf("the lamp keeps Homes' place: %+v", eigen)
-	}
-	rks, _, _ := roboterkartenLesen(hs.platz.ueber)
-	if rk := rks["erdgeschoss"]; rk == nil || rk.Sauger != "vacuum.robert" || rk.Karte != "4547" || !rk.gueltig() || !strings.Contains(rk.Hinweis, "Homes") {
-		t.Errorf("Robert's map stays laid: %+v", rk)
-	}
-	if ids := hs.bild.fotos("wohnzimmer"); len(ids) != 1 || ids[0] != "20261218-213951-91af10" {
-		t.Errorf("the photo that came: %v", ids)
-	}
-	// next time: the missing one comes, what is here is left, Homes deletes
-	f.kaputt = false
-	zeilen = protokoll(t, func() { fertig = u.holen(true) })
-	if z := zeilen[len(zeilen)-1]; !fertig || f.geloest != 1 || z["fotos"] != 1.0 || z["grundrisse"] != 0.0 || z["schon_da"] != 2.0 {
-		t.Fatalf("second time: %v %d %v", fertig, f.geloest, z)
-	}
-	if ids := hs.bild.fotos("wohnzimmer"); len(ids) != 2 {
-		t.Errorf("both photos: %v", ids)
-	}
-	vorher := len(f.gefragt)
-	if !u.holen(true) || len(f.gefragt) != vorher {
-		t.Errorf("done: nothing asked again")
-	}
-	// a Homes with none, an older one
-	for _, c := range []struct {
-		status int
-		fertig bool
-	}{{http.StatusGone, true}, {http.StatusNotFound, false}} {
-		g := &altHomes{status: c.status}
-		s := g.server(t)
-		u := neueUebernahme(homes{url: s.URL, token: "k", c: s.Client(), bild: &bilder{dir: t.TempDir()}}, nil, time.Hour, nil)
-		u.b = u.hs.bild
-		if got := u.holen(true); got != c.fertig || g.geloest != 0 {
-			t.Errorf("%d: %v", c.status, got)
-		}
-		if !c.fertig && u.holen(false) {
-			t.Errorf("asked again before takt")
+func slicesHas(xs []any, x string) bool {
+	for _, y := range xs {
+		if y == x {
+			return true
 		}
 	}
+	return false
 }

@@ -7,20 +7,19 @@ import (
 	"io"
 	"log"
 	"net/http"
-	"net/url"
 	"regexp"
 )
 
 // homes is the way to Homes (HOMES_URL, its own port on the box, never through Caddy; HOMES_TOKEN, the
-// bearer the box generated for the Rundgang alone): the house's devices, live, its furniture and its
-// rooms' photos, and a tap's switch. The page never reaches Homes: each path is built here, and the
+// bearer the box generated for the Rundgang alone): the house's floors, rooms and devices, live, and a tap's
+// switch (and, kartenablage.go, what HA says of the robots). The page never reaches Homes: each path is built here, and the
 // person a switch is for is the one the box's login named (Remote-User, trusted with the proxy secret).
 type homes struct {
 	url, token string
 	c          *http.Client
 	platz      *platzer   // places the furniture on the plan (platz.go); nil: Homes' answer as it came
 	erk        *erkennung // the furniture recognition (erkennung.go); nil: Homes' furniture as it came
-	bild       *bilder    // the house's plans and photos kept here (bilder.go); nil: Homes' only
+	bild       *bilder    // the house's plans and photos kept here (bilder.go); nil: none
 }
 
 // nichtErreichbar: Homes did not answer, or not as it should; the walk goes on without devices.
@@ -96,28 +95,6 @@ func (h homes) geraete(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
-// karte: the picture of a robot's map of floor etage as Homes keeps it (for platzer.go): sauger's map karte (its
-// id), or "" both: the one the floor's plan photo lies on
-func (h homes) karte(etage, sauger, karte string) ([]byte, string, error) {
-	if !nameRE.MatchString(etage) {
-		return nil, "", errors.New("kein Name einer Etage")
-	}
-	pfad := "/intern/rundgang/karte/" + etage
-	if sauger != "" || karte != "" {
-		pfad += "?" + url.Values{"sauger": {sauger}, "karte": {karte}}.Encode()
-	}
-	res, err := h.holen("GET", pfad, nil)
-	if err != nil {
-		return nil, "", err
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, "", errors.New(res.Status)
-	}
-	b, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
-	return b, res.Header.Get("Content-Type"), err
-}
-
 // schalten: one device, for the person signed in.
 func (h homes) schalten(w http.ResponseWriter, r *http.Request) {
 	var q struct{ Geraet string }
@@ -129,7 +106,7 @@ func (h homes) schalten(w http.ResponseWriter, r *http.Request) {
 	h.frage(w, "POST", "/intern/rundgang/schalten", b)
 }
 
-// foto: a room's photo, ?klein=1 its thumbnail: the Rundgang's own, else Homes' (until its came over).
+// foto: a room's photo the Rundgang keeps, ?klein=1 its thumbnail
 func (h homes) foto(w http.ResponseWriter, r *http.Request) {
 	raum, id := r.PathValue("raum"), r.PathValue("id")
 	if !nameRE.MatchString(raum) || !nameRE.MatchString(id) {
@@ -142,5 +119,5 @@ func (h homes) foto(w http.ResponseWriter, r *http.Request) {
 		w.Write(b)
 		return
 	}
-	h.frage(w, "GET", "/intern/rundgang/foto/"+raum+"/"+id+".jpg"+map[bool]string{true: "?klein=1"}[r.URL.Query().Get("klein") != ""], nil)
+	http.NotFound(w, r)
 }

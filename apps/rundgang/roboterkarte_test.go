@@ -14,43 +14,38 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
-// The demo's Robert laid by three tie points instead of Homes' plan photo: the picture's pixel (y down) and its metres,
-// as the made-up map is drawn (karte_test.go: a pixel 5 cm, the plan's x along the map's y). Mirrored: the map's x,
-// y and the plan's x, y turn the other way round.
+// The demo's Robert laid by three tie points (demo/haus.json's roboterkarte): the picture's pixel (y down) and its
+// metres, as the made-up map is drawn (karte_test.go: a pixel 5 cm, the plan's x along the map's y). Mirrored: the
+// map's x, y and the plan's x, y turn the other way round.
 var demoPasspunkte = []passpunkt{{Px: pt{10, 20}, M: pt{0, 0}}, {Px: pt{30, 20}, M: pt{0, 1}}, {Px: pt{10, 40}, M: pt{1, 0}}}
 
 func demoRoboterkarte() *roboterkarte {
 	return &roboterkarte{Sauger: "vacuum.robert", Karte: "4547", BildPx: [2]int{kartenB, kartenH}, Gespiegelt: true, Passpunkte: slices.Clone(demoPasspunkte)}
 }
 
-// Ablauf A-44: drei Passpunkte legen Roberts Karte genau so aufs Haus wie Homes' Ausrichtung des Plan-Fotos: dieselben
-// Pixel an denselben Metern, 5 cm ein Pixel, dieselben Flecken im Wohnzimmer; ein Bild anderer Größe ist neu gezeichnet,
-// drei Punkte auf einer Linie sind keine Lage.
+// Ablauf A-44: drei Passpunkte legen Roberts Karte aufs Haus: 5 cm ein Pixel, die Flecken im Wohnzimmer, Roberts
+// Boden in den Räumen; ein Bild anderer Größe ist neu gezeichnet, drei Punkte auf einer Linie sind keine Lage.
 func TestKarteNachPasspunkten(t *testing.T) {
 	svg := demoKarteMalen(t, false)
 	k, err := karteNachPasspunkten(svg, "image/svg+xml", demoRoboterkarte())
 	if err != nil {
 		t.Fatal(err)
 	}
-	alt := demoKarte(t, false)
-	for i := range 6 {
-		if !nahe(k.zuPx[i], alt.zuPx[i], 1e-6) {
-			t.Fatalf("metres → pixels: %v, Homes' alignment %v", k.zuPx, alt.zuPx)
-		}
-	}
-	if !nahe(k.pixelM, 0.05, 1e-9) || k.quelle != "passpunkte" || len(k.png) == 0 {
-		t.Errorf("a pixel %.4f m, %s, %d bytes", k.pixelM, k.quelle, len(k.png))
+	if !nahe(k.pixelM, 0.05, 1e-9) || k.quelle != "passpunkte" || len(k.png) == 0 || k.zuPx.det() >= 0 {
+		t.Errorf("a pixel %.4f m, %s, %d bytes, det %v", k.pixelM, k.quelle, len(k.png), k.zuPx.det())
 	}
 	if _, err := png.Decode(bytes.NewReader(k.png)); err != nil {
 		t.Errorf("the layer's picture: %v", err)
 	}
+	if u, v := k.zuPx.an(pt{0, 0}); !nahe(u, 10, 1e-9) || !nahe(v, 20, 1e-9) {
+		t.Errorf("the first tie point lies at %v, %v", u, v)
+	}
 	g := demoGeschoss(t, "erdgeschoss")
-	a, _ := neuerRaum(g, raeumeVon(g, "wohnzimmer", "wohnzimmer"), g.Raeume).flecken("wohnzimmer", k, g)
-	b, _ := neuerRaum(g, raeumeVon(g, "wohnzimmer", "wohnzimmer"), g.Raeume).flecken("wohnzimmer", alt, g)
-	if len(a) != 5 || fmt.Sprint(a) != fmt.Sprint(b) {
-		t.Errorf("the footprints differ:\n%v\n%v", a, b)
+	if a, _ := neuerRaum(g, raeumeVon(g, "wohnzimmer", "wohnzimmer"), g.Raeume).flecken("wohnzimmer", k, g); len(a) != 5 {
+		t.Errorf("the footprints: %v", a)
 	}
 	if t2, d := bewerten(k, g); t2 < 0.95 || d < 0.6 {
 		t.Errorf("treffer %.3f abdeckung %.3f", t2, d)
@@ -67,7 +62,7 @@ func TestKarteNachPasspunkten(t *testing.T) {
 	}
 }
 
-// hausMitRoboterkarte: the demo's plan with rk on the Erdgeschoss and without its plan photo's grundriss, in a folder
+// hausMitRoboterkarte: the demo's plan with rk on the Erdgeschoss (nil: none), in a folder
 func hausMitRoboterkarte(t *testing.T, rk *roboterkarte) string {
 	t.Helper()
 	var plan map[string]any
@@ -77,8 +72,10 @@ func hausMitRoboterkarte(t *testing.T, rk *roboterkarte) string {
 	}
 	for _, g := range plan["geschosse"].([]any) {
 		if gm := g.(map[string]any); gm["id"] == "erdgeschoss" {
-			delete(gm, "grundriss")
 			gm["roboterkarte"] = rk
+			if rk == nil {
+				delete(gm, "roboterkarte")
+			}
 		}
 	}
 	pfad := filepath.Join(t.TempDir(), "haus.json")
@@ -89,24 +86,24 @@ func hausMitRoboterkarte(t *testing.T, rk *roboterkarte) string {
 	return pfad
 }
 
-// a Homes whose Erdgeschoss has no plan photo and the maps karten put on it, the demo's picture for each
-func homesMitKarten(t *testing.T, karten string, gefragt *[]string) *httptest.Server {
+// homesNurHaus is a Homes that answers /intern/rundgang.json alone, the demo's Wohnzimmer on the Erdgeschoss and the
+// floor's old fields (a Homes from before its cleanup) the Rundgang never reads; every other path it is asked for is
+// noted in gefragt
+func homesNurHaus(t *testing.T, gefragt *[]string) *httptest.Server {
 	t.Helper()
 	ms, _ := json.Marshal(demoWohnzimmer)
-	svg := demoKarteMalen(t, false)
 	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case r.Header.Get("Authorization") != "Bearer k":
 			w.WriteHeader(401)
 		case r.URL.Path == "/intern/rundgang.json":
-			io.WriteString(w, `{"etagen":[{"id":"erdgeschoss","name":"Erdgeschoss","roboterkarten":`+karten+`,"geraete":[],"raeume":[{"id":"wohnzimmer","name":"Wohnzimmer","moebel":`+string(ms)+`}]}]}`)
-		case r.URL.Path == "/intern/rundgang/karte/erdgeschoss":
-			if gefragt != nil {
-				*gefragt = append(*gefragt, r.URL.RawQuery)
-			}
-			w.Header().Set("Content-Type", "image/svg+xml")
-			w.Write(svg)
+			io.WriteString(w, `{"etagen":[{"id":"erdgeschoss","name":"Erdgeschoss","grundriss_px":[800,800],"karte":{"typ":"image/svg+xml","s":1,"seite":1},`+
+				`"roboterkarten":[{"sauger":"vacuum.robert","karte":"4e6575","name":"Neu"}],"wlan":{"karte":"EG","stufen":{"gut":[[0,0,10,10]]}},`+
+				`"geraete":[],"raeume":[{"id":"wohnzimmer","name":"Wohnzimmer","moebel":`+string(ms)+`}]}]}`)
 		default:
+			if gefragt != nil {
+				*gefragt = append(*gefragt, r.URL.Path)
+			}
 			w.WriteHeader(404)
 		}
 	}))
@@ -114,7 +111,27 @@ func homesMitKarten(t *testing.T, karten string, gefragt *[]string) *httptest.Se
 	return s
 }
 
-const demoHomesKarte = `[{"sauger":"vacuum.robert","karte":"4547","name":"EG","typ":"image/svg+xml","stand":"2026-12-19T09:00:00Z","bild_px":[160,150]}]`
+// demoAblage keeps the demo's map in dir under each of Robert's names (its id: the name in hex; "EG" is "4547") on
+// HA's Erdgeschoss, as kartenablage.go keeps what Homes relays
+func demoAblage(t *testing.T, dir string, namen ...string) *kartenAblage {
+	t.Helper()
+	ab := &kartenAblage{b: &bilder{dir: dir}}
+	for _, n := range namen {
+		if err := ab.bewahren("vacuum.robert", n, demoKarteMalen(t, false), "image/svg+xml", time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := ab.aendern(func(m *modell) error {
+		m.Etagen["vacuum.robert"] = map[string]string{}
+		for _, n := range namen {
+			m.Etagen["vacuum.robert"][n] = "erdgeschoss"
+		}
+		return nil
+	}); err != nil && len(namen) > 0 {
+		t.Fatal(err)
+	}
+	return ab
+}
 
 type ebenenAntwort struct {
 	Etagen []struct {
@@ -130,18 +147,19 @@ type ebenenAntwort struct {
 	}
 }
 
-// Ablauf A-44: hat das Geschoss eine roboterkarte und gibt Homes genau diese Karte, stehen die Möbel auf Roberts
-// Flecken, ohne Plan-Foto; das Protokoll sagt treffer und abdeckung; die Räume des Plans, die Homes nicht kennt, sind
-// dabei. Eine andere Kennung desselben Saugers: neu gezeichnet, nicht benutzt, eine Zeile, der Admin liest es; keine
-// Karte bei Homes: „fehlt“. roboterkarte.json steht über haus.json. Jeder bekommt die Ebene und ihr Bild (seit 2026-12-21:
-// die Draufsicht zeigt sie allen).
+// Ablauf A-44: hat das Geschoss eine roboterkarte und behält der Rundgang genau diese Karte auf dem Geschoss, stehen
+// die Möbel auf Roberts Flecken; das Protokoll sagt treffer und abdeckung; die Räume des Plans, die Homes nicht kennt,
+// sind dabei. Eine andere Kennung desselben Saugers: neu gezeichnet, nicht benutzt, eine Zeile, der Admin liest es;
+// keine Karte: „fehlt“. roboterkarte.json steht über haus.json. Jeder bekommt die Ebene und ihr Bild (seit 2026-12-21:
+// die Draufsicht zeigt sie allen). Was Homes noch an Karten, Ausrichtung und WLAN schickt, liest der Rundgang nicht, und
+// nach einem Kartenbild fragt er Homes nie.
 func TestRoboterkarteImRundgang(t *testing.T) {
 	haus := hausMitRoboterkarte(t, demoRoboterkarte())
 	admin := map[string]string{proxyHeader: geheim, "Remote-User": "michael", "Remote-Groups": "admins"}
-	frage := func(karten string, hdr map[string]string, ueber string) (ebenenAntwort, []map[string]any, http.Handler, []string) {
+	frage := func(karten []string, hdr map[string]string, ueber string) (ebenenAntwort, []map[string]any, http.Handler, []string) {
 		var gefragt []string
-		hs := homes{url: homesMitKarten(t, karten, &gefragt).URL, token: "k", c: http.DefaultClient}
-		hs.platz = &platzer{haus: haus, ueber: ueber, eigen: &eigene{}, karteHole: hs.karte}
+		hs := homes{url: homesNurHaus(t, &gefragt).URL, token: "k", c: http.DefaultClient}
+		hs.platz = &platzer{haus: haus, ueber: ueber, eigen: &eigene{}, ablage: demoAblage(t, t.TempDir(), karten...)}
 		h := handler(geheim, haus, hs)
 		var a ebenenAntwort
 		zeilen := protokoll(t, func() {
@@ -152,10 +170,13 @@ func TestRoboterkarteImRundgang(t *testing.T) {
 		})
 		return a, zeilen, h, gefragt
 	}
-	a, zeilen, h, gefragt := frage(demoHomesKarte, admin, "")
+	a, zeilen, h, gefragt := frage([]string{"EG"}, admin, "")
 	eg := a.Etagen[0]
-	if eg.KarteGrund != "" || !finde1(t, eg.Raeume[0].Moebel, "Ecksofa").AusKarte || !slices.Equal(gefragt, []string{"karte=4547&sauger=vacuum.robert"}) {
+	if eg.KarteGrund != "" || !finde1(t, eg.Raeume[0].Moebel, "Ecksofa").AusKarte || len(gefragt) != 0 {
 		t.Fatalf("laid by the tie points: %+v %v", eg, gefragt)
+	}
+	if eg.WLAN != nil || eg.WLANGrund != "" {
+		t.Errorf("Homes' own wlan is read: %+v %q", eg.WLAN, eg.WLANGrund)
 	}
 	ids := []string{}
 	for _, r := range eg.Raeume {
@@ -179,29 +200,29 @@ func TestRoboterkarteImRundgang(t *testing.T) {
 			t.Errorf("%s for a family member: %d, want %d", p, code, want)
 		}
 	}
-	if a, _, _, _ := frage(demoHomesKarte, viaCaddy, ""); a.Etagen[0].RobertsKarte == nil {
+	if a, _, _, _ := frage([]string{"EG"}, viaCaddy, ""); a.Etagen[0].RobertsKarte == nil {
 		t.Errorf("a family member has no layer")
 	}
 
-	neu := `[{"sauger":"vacuum.robert","karte":"4e6575","name":"Neu","typ":"image/svg+xml","stand":"2026-12-20T09:00:00Z","bild_px":[160,150]}]`
-	a, zeilen, _, gefragt = frage(neu, admin, "")
-	if a.Etagen[0].KarteGrund != grundNeu || len(gefragt) != 0 || finde1(t, a.Etagen[0].Raeume[0].Moebel, "Ecksofa").AusKarte {
-		t.Errorf("drawn anew: %+v %v", a.Etagen[0], gefragt)
+	neu := []string{"Neu"}
+	a, zeilen, _, _ = frage(neu, admin, "")
+	if a.Etagen[0].KarteGrund != grundNeu || finde1(t, a.Etagen[0].Raeume[0].Moebel, "Ecksofa").AusKarte {
+		t.Errorf("drawn anew: %+v", a.Etagen[0])
 	}
 	if !slices.ContainsFunc(zeilen, func(z map[string]any) bool {
 		return z["ereignis"] == "karte" && strings.Contains(fmt.Sprint(z["grund"]), "Robert hat die Karte neu gezeichnet")
 	}) {
 		t.Errorf("no line: %v", zeilen)
 	}
-	if a, _, _, _ := frage(`[]`, admin, ""); a.Etagen[0].KarteGrund != grundFehlt {
-		t.Errorf("Homes has none: %+v", a.Etagen[0])
+	if a, _, _, _ := frage(nil, admin, ""); a.Etagen[0].KarteGrund != grundFehlt || a.Etagen[0].RobertsKarte != nil {
+		t.Errorf("none kept, whatever Homes names: %+v", a.Etagen[0])
 	}
 
 	ueber := filepath.Join(t.TempDir(), "roboterkarte.json")
 	b, _ := json.Marshal(map[string]any{"erdgeschoss": map[string]any{"sauger": "vacuum.robert", "karte": "4e6575", "bild_px": []int{160, 150}, "passpunkte": demoPasspunkte}})
 	os.WriteFile(ueber, b, 0o644)
-	if a, _, _, gefragt := frage(neu, admin, ueber); a.Etagen[0].KarteGrund != "" || !slices.Equal(gefragt, []string{"karte=4e6575&sauger=vacuum.robert"}) {
-		t.Errorf("roboterkarte.json over haus.json: %+v %v", a.Etagen[0], gefragt)
+	if a, _, _, _ := frage(neu, admin, ueber); a.Etagen[0].KarteGrund != "" || !finde1(t, a.Etagen[0].Raeume[0].Moebel, "Ecksofa").AusKarte {
+		t.Errorf("roboterkarte.json over haus.json: %+v", a.Etagen[0])
 	}
 }
 
@@ -211,8 +232,8 @@ func TestRoboterkarteImRundgang(t *testing.T) {
 func TestAusrichten(t *testing.T) {
 	ohne := hausMitRoboterkarte(t, nil)
 	ueber := filepath.Join(t.TempDir(), "roboterkarte.json")
-	hs := homes{url: homesMitKarten(t, demoHomesKarte, nil).URL, token: "k", c: http.DefaultClient}
-	hs.platz = &platzer{haus: ohne, ueber: ueber, eigen: &eigene{}, karteHole: hs.karte}
+	hs := homes{url: homesNurHaus(t, nil).URL, token: "k", c: http.DefaultClient}
+	hs.platz = &platzer{haus: ohne, ueber: ueber, eigen: &eigene{}, ablage: demoAblage(t, t.TempDir(), "EG")}
 	h := handler(geheim, ohne, hs)
 	admin := map[string]string{proxyHeader: geheim, "Remote-User": "michael", "Remote-Groups": "admins"}
 	if code, _, _ := get(t, h, "/ausrichten/erdgeschoss", viaCaddy); code != 403 {
@@ -277,8 +298,8 @@ func TestAusrichten(t *testing.T) {
 func TestAusrichtenVonHand(t *testing.T) {
 	ohne := hausMitRoboterkarte(t, nil)
 	ueber := filepath.Join(t.TempDir(), "roboterkarte.json")
-	hs := homes{url: homesMitKarten(t, demoHomesKarte, nil).URL, token: "k", c: http.DefaultClient}
-	hs.platz = &platzer{haus: ohne, ueber: ueber, eigen: &eigene{}, karteHole: hs.karte}
+	hs := homes{url: homesNurHaus(t, nil).URL, token: "k", c: http.DefaultClient}
+	hs.platz = &platzer{haus: ohne, ueber: ueber, eigen: &eigene{}, ablage: demoAblage(t, t.TempDir(), "EG")}
 	h := handler(geheim, ohne, hs)
 	admin := map[string]string{proxyHeader: geheim, "Remote-User": "michael", "Remote-Groups": "admins"}
 	var j struct {

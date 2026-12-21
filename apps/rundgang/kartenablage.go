@@ -13,12 +13,10 @@ package main
 //   - kartenetagen.json {vacuum: {map: floor}}: an admin's word („Einrichten › Ebenen“), "" for „keine Etage“;
 //   - kartenstand.json {vacuum: {map: {etage, am, fehlt}}}: what it decided itself, Homes' rule ported (a map whose
 //     name says a floor goes there, „EG“ ≈ Erdgeschoss; a robot's one map, none put, the floor of its own area); a
-//     map it judged is not decided again; fehlt: since the robot stopped reporting it;
-//   - kartenplaetze.json {entity: {x, y, etage, karte}}: a device's place Homes kept as fractions of a map picture,
-//     until that map is laid on its floor (roboterkarte.json), then in metres in platz.json (hausmodell.go).
+//     map it judged is not decided again; fehlt: since the robot stopped reporting it.
 //
-// A floor's maps (homesBild, as Homes' `roboterkarten` named them) and their pictures come from here first; Homes'
-// own only while it still has them. One '[rundgang]' line for each thing it keeps, decides, forgets or an admin does.
+// A floor's maps (etagenKarte) and their pictures come from here alone. One '[rundgang]' line for each thing it keeps,
+// decides, forgets or an admin does.
 
 import (
 	"bytes"
@@ -90,26 +88,16 @@ type kartenUrteil struct {
 	Fehlt time.Time `json:"fehlt,omitzero"`
 }
 
-// kartenPlatz is a device's place as Homes kept it: fractions of the picture of the map on its floor ("" etage: the
-// robot's own); karte, when known, the map's name
-type kartenPlatz struct {
-	X     float64 `json:"x"`
-	Y     float64 `json:"y"`
-	Etage string  `json:"etage,omitempty"`
-	Karte string  `json:"karte,omitempty"`
-}
-
-// modell is the four files, read and written together
+// modell is the three files, read and written together
 type modell struct {
-	Karten  map[string]map[string]kartenBild
-	Etagen  map[string]map[string]string
-	Stand   map[string]map[string]kartenUrteil
-	Plaetze map[string]kartenPlatz
+	Karten map[string]map[string]kartenBild
+	Etagen map[string]map[string]string
+	Stand  map[string]map[string]kartenUrteil
 }
 
-var modellDateien = []string{"karten.json", "kartenetagen.json", "kartenstand.json", "kartenplaetze.json"}
+var modellDateien = []string{"karten.json", "kartenetagen.json", "kartenstand.json"}
 
-func (m *modell) teile() []any { return []any{&m.Karten, &m.Etagen, &m.Stand, &m.Plaetze} }
+func (m *modell) teile() []any { return []any{&m.Karten, &m.Etagen, &m.Stand} }
 
 // etage is the floor map k of robot v is on and who said so (admin, selbst); "" none
 func (m modell) etage(v, k string) (string, string) {
@@ -150,7 +138,7 @@ func (a *kartenAblage) zeit() time.Time {
 }
 
 func (a *kartenAblage) lesen() (modell, error) {
-	m := modell{map[string]map[string]kartenBild{}, map[string]map[string]string{}, map[string]map[string]kartenUrteil{}, map[string]kartenPlatz{}}
+	m := modell{map[string]map[string]kartenBild{}, map[string]map[string]string{}, map[string]map[string]kartenUrteil{}}
 	if a == nil || a.b == nil || a.b.dir == "" {
 		return m, nil
 	}
@@ -180,7 +168,7 @@ func (a *kartenAblage) aendern(f func(m *modell) error) error {
 	if err != nil {
 		return err
 	}
-	vorher := [4][]byte{}
+	vorher := [3][]byte{}
 	for i, t := range m.teile() {
 		vorher[i], _ = json.Marshal(t)
 	}
@@ -271,16 +259,6 @@ func (a *kartenAblage) bild(v, id string) ([]byte, string, error) {
 	return nil, "", os.ErrNotExist
 }
 
-// karteHole is a floor's map picture: the one kept here, else Homes' (homes.go karte)
-func (a *kartenAblage) karteHole(homes func(etage, sauger, karte string) ([]byte, string, error)) func(etage, sauger, karte string) ([]byte, string, error) {
-	return func(etage, sauger, karte string) ([]byte, string, error) {
-		if b, typ, err := a.bild(sauger, karte); err == nil {
-			return b, typ, nil
-		}
-		return homes(etage, sauger, karte)
-	}
-}
-
 // kartenAblage is p's store of Robert's maps; nil for none
 func (p *platzer) kartenAblage() *kartenAblage {
 	if p == nil {
@@ -301,7 +279,7 @@ func (a *kartenAblage) schleife() {
 }
 
 // abgleichen asks Homes for the robots, keeps each active map drawn anew, decides the floors it can and forgets
-// what is gone; an older Homes (404) is no error
+// what is gone; a Homes without the relay (404) is no error
 func (a *kartenAblage) abgleichen() error {
 	res, err := a.hs.holen("GET", saugerPfad, nil)
 	if err != nil {
@@ -309,7 +287,7 @@ func (a *kartenAblage) abgleichen() error {
 	}
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusOK {
-		return nil // a Homes from before the move: the maps stay Homes' (homes.go karte)
+		return nil // a Homes without the relay: nothing new to keep
 	}
 	var q struct {
 		Sauger []saugerHA `json:"sauger"`
@@ -333,8 +311,7 @@ func (a *kartenAblage) abgleichen() error {
 		}
 		return nil
 	}))
-	_, err = a.plaetzeLegen()
-	return errors.Join(append(fehler, err)...)
+	return errors.Join(fehler...)
 }
 
 // neuesBild keeps s's active map's picture when HA drew it after the one kept
@@ -466,17 +443,17 @@ func etagenWort(s string) string {
 
 // ---- what the plan uses ----
 
-// auf are the maps on HA's floor etage whose picture is kept, as Homes named them in `roboterkarten`
-func (a *kartenAblage) auf(etage string) []homesBild {
+// auf are the maps on HA's floor etage whose picture is kept, each by its id (its name in hex)
+func (a *kartenAblage) auf(etage string) []etagenKarte {
 	m, err := a.lesen()
 	if err != nil || etage == "" {
 		return nil
 	}
-	var out []homesBild
+	var out []etagenKarte
 	for v, ks := range m.Karten {
 		for k, e := range ks {
 			if f, _ := m.etage(v, k); f == etage && !e.Weg {
-				out = append(out, homesBild{Sauger: v, Karte: hex.EncodeToString([]byte(k)), Name: k, Typ: e.Typ, Stand: e.Stand.Format(time.RFC3339), BildPx: [2]int{e.W, e.H}})
+				out = append(out, etagenKarte{Sauger: v, Karte: hex.EncodeToString([]byte(k)), Name: k, Typ: e.Typ, Stand: e.Stand.Format(time.RFC3339), BildPx: [2]int{e.W, e.H}})
 			}
 		}
 	}
@@ -484,49 +461,22 @@ func (a *kartenAblage) auf(etage string) []homesBild {
 	return out
 }
 
-// kartenDerEtage are a floor's maps: those kept here, then Homes' own `roboterkarten` not among them
-func (a *kartenAblage) kartenDerEtage(em map[string]any) []homesBild {
-	var hbs []homesBild
-	if b, _ := json.Marshal(em["roboterkarten"]); json.Unmarshal(b, &hbs) != nil {
-		hbs = nil
-	}
+// wlanVon is Robert's last Wi-Fi measurement from sauger.json whose map is one of the floor's maps hbs; nil for none
+func (a *kartenAblage) wlanVon(hbs []etagenKarte) map[string]any {
 	if a == nil {
-		return hbs
-	}
-	id, _ := em["id"].(string)
-	out := a.auf(id)
-	for _, hb := range hbs {
-		if !slices.ContainsFunc(out, func(x homesBild) bool { return x.Sauger == hb.Sauger && x.Karte == hb.Karte }) {
-			out = append(out, hb)
-		}
-	}
-	return out
-}
-
-// wlanAuf puts on floor em Robert's last Wi-Fi measurement from sauger.json when its map is one of the floor's
-func (a *kartenAblage) wlanAuf(em map[string]any, hbs []homesBild) {
-	if a == nil {
-		return
+		return nil
 	}
 	a.ml.Lock()
 	ss := a.letzte
 	a.ml.Unlock()
+	var w map[string]any
 	for _, s := range ss {
 		k, _ := s.WLAN["karte"].(string)
-		if k != "" && slices.ContainsFunc(hbs, func(hb homesBild) bool { return hb.Sauger == s.ID && hb.Name == k }) {
-			em["wlan"] = s.WLAN
+		if k != "" && slices.ContainsFunc(hbs, func(hb etagenKarte) bool { return hb.Sauger == s.ID && hb.Name == k }) {
+			w = s.WLAN
 		}
 	}
-}
-
-// eigeneEtage is the floor of the robots' own area a place without a floor is on (the first robot's)
-func (a *kartenAblage) eigeneEtage() string {
-	a.ml.Lock()
-	defer a.ml.Unlock()
-	if len(a.letzte) == 0 {
-		return ""
-	}
-	return a.letzte[0].Etage
+	return w
 }
 
 // ---- „Einrichten › Ebenen“ ----
@@ -650,4 +600,11 @@ func (a *kartenAblage) antworten(w http.ResponseWriter, ereignis, v, k, etage st
 	default:
 		satzAntwort(w, http.StatusOK, satz)
 	}
+}
+
+func fehlerText(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
 }

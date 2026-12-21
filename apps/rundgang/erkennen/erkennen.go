@@ -421,22 +421,6 @@ func (p *Probe) Umbenennen(raum, name, neu string) error {
 // ErrName: a name that is none (empty of words, over 80 letters, more than one line).
 var ErrName = errors.New("not a name")
 
-// Uebernehmen takes the answers of rooms the store does not have yet from alt (Homes' erkennen.json, once,
-// ADR 0008 step 3); a room already here is kept as it is, so taking the same again changes nothing. It
-// returns how many rooms it took.
-func (p *Probe) Uebernehmen(alt map[string][]Antwort) (int, error) {
-	n := 0
-	err := p.aendern(func(all map[string][]Antwort) error {
-		for raum, as := range alt {
-			if _, da := all[raum]; !da && len(as) > 0 {
-				all[raum], n = as, n+1
-			}
-		}
-		return nil
-	})
-	return n, err
-}
-
 // wort changes the owner's word on the thing name in raum (the Hand answer's, made when missing), the rest of it kept.
 func (p *Probe) wort(raum, name string, f func(*Ding)) error {
 	name = strings.TrimSpace(name)
