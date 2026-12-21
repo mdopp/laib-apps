@@ -1950,6 +1950,7 @@ test('ablauf:A-74 an admin sees Robert\'s kept maps in „Einrichten › Ebenen�
 // cleanup card E (the house's setup moved from Homes into the Rundgang): the small map of the walk draws the floor's
 // devices as the top view's symbols, small and live, and the layers the person switched on in the top view
 test('ablauf:A-78 the small map shows the floor\'s devices live, a lamp switched on and off, and the layers switched on in 2D', async ({ page }, info) => {
+  test.setTimeout(150_000); // the walk, the small map, three layers and four pictures: over a minute on a slow runner
   await geladen(page);
   await setze(page, { etage: 'erdgeschoss', x: 2.0, y: 1.5, blick: 40, neigung: 0 });
   const karte = () => page.evaluate(() => window.rundgang.karte);
@@ -2063,8 +2064,8 @@ test('ablauf:A-79 each floor\'s top view and small map draw that floor alone: it
     for (const w of g.waende) expect(von[id].waende).toContain(w);
   }
   await page.evaluate(() => window.rundgang.wechsle('keller'));
-  await page.waitForTimeout(300);
-  expect((await page.evaluate(() => window.rundgang.karteBei([5.0, 7.8])))[3]).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.rundgang.karte.gezeichnet && window.rundgang.karte.gezeichnet.etage)).toBe('keller');
+  await expect.poll(async () => (await page.evaluate(() => window.rundgang.karteBei([5.0, 7.8])))[3]).toBe(0); // drawn: a slow machine
 });
 
 // owner 2026-12-21: „Bessere Struktur der Seite, die weniger verwirrend ist“ — one calm order, as Homes' Hauskarte
