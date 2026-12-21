@@ -61,9 +61,9 @@ class Ablauf(unittest.TestCase):
         stueck = {"mid": "8", "type": "st", "totalWidth": 800, "totalHeight": 800, "pixel": 50, "startX": 400, "startY": 400,
                   "width": 2, "height": 2, "crc": "5", "totalCount": 1, "index": 0, "value": ecovacs(bytes([15, 15, 45, 1]))}
         self.m.nachricht(ATR.format("onMapInfo"), json.dumps({"body": {"data": stueck | {"type": "ol"}}}).encode())
-        self.assertFalse((self.ordner / "wlan.json").exists(), "the outline is not the Wi-Fi")
+        self.assertEqual(server.messungen(self.ordner), [], "the outline is not the Wi-Fi")
         self.m.nachricht(ATR.format("onMapInfo"), json.dumps({"body": {"data": stueck}}).encode())
-        e = json.loads((self.ordner / "wlan.json").read_text())
+        e = json.loads((self.ordner / "wlan" / "8.json").read_text())
         self.assertEqual((e["mid"], e["gemessen"], e["pixel"]), ("8", "2027-01-15T08:00:31Z", {"gut": 2, "mittel": 0, "schwach": 1}))
         self.assertEqual(e["stufen"]["gut"], [[0, -2, 1, 2]])
         self.assertEqual(self.m.takt(), [], "once stored, nothing until the next clean")
@@ -91,7 +91,7 @@ class Ablauf(unittest.TestCase):
         _, rid, _ = self.frage()
         self.assertEqual(self.m.nachricht(*antwort("getCachedMapInfo", rid, {}, code=20011)), [])
         self.assertIsNone(self.m.warte)
-        self.assertFalse((self.ordner / "wlan.json").exists())
+        self.assertEqual(server.messungen(self.ordner), [])
 
     def test_an_answer_to_another_question_is_not_taken(self):
         self.m.nachricht(ATR.format("reportStats"), b"{}")
@@ -130,8 +130,20 @@ class Tuer(unittest.TestCase):
         self.assertEqual(self.holen("/wlan")[0], 401)
         self.assertEqual(self.holen("/wlan", "falsch")[0], 401)
         self.assertEqual(self.holen("/wlan", "geheim"), (404, b'{"grund":"noch nicht gemessen"}'))
-        (self.ordner / "wlan.json").write_text('{"mid":"8"}')
-        self.assertEqual(self.holen("/wlan", "geheim"), (200, b'{"mid":"8"}'))
+        (self.ordner / "wlan").mkdir()
+        (self.ordner / "wlan" / "8.json").write_text('{"mid":"8"}')
+        self.assertEqual(self.holen("/wlan", "geheim"), (200, b'{"mid":"8","karten":[{"mid":"8"}]}'))
+
+    def test_every_maps_measurement_beside_the_newest(self):  # Ablauf A-81
+        server.behalten(self.ordner, {"mid": "31415926", "gemessen": "2027-01-15T08:00:00Z", "stufen": {"gut": [[1, 2, 3, 4]]}})
+        server.behalten(self.ordner, {"mid": "27182818", "gemessen": "2027-01-15T09:00:00Z", "stufen": {"schwach": [[5, 6, 7, 8]]}})
+        (self.ordner / "wlan" / "kaputt.json").write_text("{")      # not a measurement: left out
+        status, body = self.holen("/wlan", "geheim")
+        e = json.loads(body)
+        self.assertEqual((status, e["mid"], e["gemessen"], e["stufen"]), (200, "27182818", "2027-01-15T09:00:00Z", {"schwach": [[5, 6, 7, 8]]}),
+                         "today's fields: the newest, so a Homes of before reads what it read")
+        self.assertEqual([(k["mid"], k["gemessen"]) for k in e["karten"]], [("27182818", "2027-01-15T09:00:00Z"), ("31415926", "2027-01-15T08:00:00Z")])
+        self.assertEqual(e["karten"][1]["stufen"], {"gut": [[1, 2, 3, 4]]})
 
 
 def sauber(zustand, ausloeser="none"):
@@ -160,7 +172,7 @@ class Reinigungsende(unittest.TestCase):
         d = tempfile.TemporaryDirectory()
         self.addCleanup(d.cleanup)
         self.ordner, self.uhr = Path(d.name), Uhr()
-        (self.ordner / "wlan.json").write_text('{"mid":"1"}')     # a map is stored: only a clean makes it ask
+        server.behalten(self.ordner, {"mid": "1"})                  # a map is stored: only a clean makes it ask
         self.m = server.Messer(self.ordner, self.uhr)
         self.m.nachricht(ATR.format("onBattery"), b"{}")
         self.start, self.ende, self.fragen = self.uhr.t, [], []
@@ -224,3 +236,106 @@ class Reinigungsende(unittest.TestCase):
         self.assertEqual(len(self.fragen), 1)
         self.uhr.t += 3600
         self.assertEqual(self.m.takt(), [], "nothing more after the one end")
+
+
+def gemessen(m, uhr, mid, werte, name=None):
+    """a clean's end on map mid, the robot's answers to both questions, the one piece of its Wi-Fi (made-up values)"""
+    m.nachricht(ATR.format("reportStats"), b"{}")
+    uhr.t += server.NACH_REINIGUNG
+    (thema, _), = m.takt()
+    info = [{"mid": "999", "using": 0}, {"mid": mid, "using": 1} | ({"name": name} if name else {})]
+    (thema, _), = m.nachricht(*antwort("getCachedMapInfo", thema.split("/")[10], {"info": info}))
+    stueck = {"mid": mid, "type": "st", "totalWidth": 800, "totalHeight": 800, "pixel": 50, "startX": 400, "startY": 400,
+              "width": 2, "height": 2, "crc": mid, "totalCount": 1, "index": 0, "value": ecovacs(bytes(werte))}
+    m.nachricht(ATR.format("onMapInfo"), json.dumps({"body": {"data": stueck}}).encode())
+    uhr.t += 3600
+
+
+class ProKarte(unittest.TestCase):
+    """One measurement per map (the coordinator, 2026-12-21: the robot cleaned upstairs, map 1, then downstairs, map
+    2, and the upstairs measurement was gone). Recorded sequences, the mids and values made up."""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.ordner, self.uhr = Path(d.name), Uhr()
+        self.m = server.Messer(self.ordner, self.uhr)
+        self.m.nachricht(ATR.format("onBattery"), b"{}")
+        self.uhr.t += 31
+        self.m.takt()                                    # its first question, unanswered
+        self.uhr.t += server.WARTEN + 1
+        self.m.takt()
+
+    def test_two_maps_measured_one_after_the_other_are_both_kept(self):  # Ablauf A-81
+        gemessen(self.m, self.uhr, "31415926", [15, 15, 15, 15], name="1.OG")
+        gemessen(self.m, self.uhr, "27182818", [45, 45, 45, 45])
+        alle = server.messungen(self.ordner)
+        self.assertEqual([(e["mid"], e["pixel"]["gut"], e["pixel"]["schwach"]) for e in alle], [("27182818", 0, 4), ("31415926", 4, 0)])
+        self.assertEqual([e.get("name") for e in alle], [None, "1.OG"], "the map's name, where the robot says one")
+        self.assertLess(alle[1]["gemessen"], alle[0]["gemessen"])
+
+    def test_the_same_map_measured_again_replaces_its_own(self):  # Ablauf A-81
+        gemessen(self.m, self.uhr, "31415926", [15, 15, 15, 15])
+        gemessen(self.m, self.uhr, "27182818", [45, 45, 45, 45])
+        vorher = server.messungen(self.ordner)[1]["gemessen"]
+        gemessen(self.m, self.uhr, "31415926", [35, 35, 35, 35])
+        alle = server.messungen(self.ordner)
+        self.assertEqual([(e["mid"], e["pixel"]["mittel"]) for e in alle], [("31415926", 4), ("27182818", 0)])
+        self.assertGreater(alle[0]["gemessen"], vorher)
+        self.assertEqual(sorted(f.name for f in (self.ordner / "wlan").iterdir()), ["27182818.json", "31415926.json"])
+
+    def test_past_the_most_maps_the_longest_unmeasured_goes(self):
+        for i in range(server.MAX_KARTEN + 1):
+            server.behalten(self.ordner, {"mid": f"{i:03d}", "gemessen": f"2027-01-15T08:{i:02d}:00Z"})
+        alle = server.messungen(self.ordner)
+        self.assertEqual((len(alle), alle[-1]["mid"]), (server.MAX_KARTEN, "001"))
+
+    def test_a_map_id_that_is_no_file_name_is_not_kept(self):
+        self.m.nachricht(ATR.format("reportStats"), b"{}")
+        self.uhr.t += server.NACH_REINIGUNG
+        (thema, _), = self.m.takt()
+        self.assertEqual(self.m.nachricht(*antwort("getCachedMapInfo", thema.split("/")[10], {"info": [{"mid": "../x", "using": 1}]})), [])
+        self.assertFalse((self.ordner / "wlan").exists())
+
+
+class Umzug(unittest.TestCase):
+    """the one wlan.json of before becomes its map's measurement once, at start"""
+
+    def setUp(self):
+        d = tempfile.TemporaryDirectory()
+        self.addCleanup(d.cleanup)
+        self.ordner = Path(d.name)
+        self.alt = {"mid": "31415926", "gemessen": "2027-01-15T08:00:00Z", "stufen": {"gut": [[1, 2, 3, 4]]}}
+        self.zeilen = []
+        patch = unittest.mock.patch.object(server, "log", lambda e, **kv: self.zeilen.append((e, kv.get("mid"))))
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def test_it_moves_once_and_logs_it(self):  # Ablauf A-81
+        (self.ordner / "wlan.json").write_text(json.dumps(self.alt))
+        server.umziehen(self.ordner)
+        self.assertEqual(server.messungen(self.ordner), [self.alt])
+        self.assertFalse((self.ordner / "wlan.json").exists())
+        server.umziehen(self.ordner)
+        self.assertEqual(server.messungen(self.ordner), [self.alt], "a second start changes nothing")
+        self.assertEqual(self.zeilen, [("umgezogen", "31415926")])
+        self.assertEqual(server.Messer(self.ordner).faellig, None, "moved, it is stored: no question at start")
+
+    def test_a_newer_measurement_of_that_map_stays(self):  # Ablauf A-81
+        neu = self.alt | {"gemessen": "2027-01-16T08:00:00Z"}
+        server.behalten(self.ordner, neu)
+        (self.ordner / "wlan.json").write_text(json.dumps(self.alt))
+        server.umziehen(self.ordner)
+        self.assertEqual(server.messungen(self.ordner), [neu])
+        self.assertFalse((self.ordner / "wlan.json").exists())
+        self.assertEqual(self.zeilen, [("umzug-schon-da", "31415926")])
+
+    def test_an_unreadable_or_mapless_file(self):
+        (self.ordner / "wlan.json").write_text("{")
+        server.umziehen(self.ordner)
+        self.assertTrue((self.ordner / "wlan.json").exists(), "unreadable: left for a person to look at")
+        (self.ordner / "wlan.json").write_text('{"stufen":{}}')
+        server.umziehen(self.ordner)
+        self.assertFalse((self.ordner / "wlan.json").exists())
+        self.assertEqual(server.messungen(self.ordner), [])
+        self.assertEqual([e for e, _ in self.zeilen], ["umzug-unlesbar", "umzug-ohne-karte"])
