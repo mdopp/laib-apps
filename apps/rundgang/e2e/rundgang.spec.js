@@ -1217,7 +1217,8 @@ async function zweiFinger(page, von, nach, schritte = 6) {
 test('ablauf:A-58 the top view zooms with two fingers and the wheel, pans, „Ganzes Geschoss“ resets; labels keep their size; a drag still places while zoomed', async ({ page }, info) => {
   await admin(page);
   await zweiD(page);
-  const box = await page.locator('#draufsicht canvas').boundingBox(), mx = box.x + box.width / 2, my = box.y + box.height / 2;
+  // the fingers round the Stehlampe: its name is there before and after (the family's view names devices only)
+  const lampe = await page.evaluate(() => window.rundgangDraufsicht.symbol('light.stehlampe')), mx = lampe.x, my = lampe.y - 30;
   const vorher = await draufsicht(page);
   expect(vorher.zoom.z).toBe(1);
   await expect(page.locator('#draufsicht [data-ganz]')).toBeHidden();
@@ -2164,7 +2165,7 @@ test('ablauf:A-79 a room two floors write (a half floor\'s garage) is drawn on t
 });
 
 // owner 2026-12-21, „radikal einfach“: a new device starts calm, says its hint once, cuts no label, hides the rare
-test('ablauf:A-80 a new device: the plan and its devices only, the hint once, no label cut, the rare buttons behind „Mehr …“, a light Wi-Fi', async ({ page }, info) => {
+test('ablauf:A-80 a new device: the plan and its devices only, no hint, only devices named and never cut, the rare buttons behind „Mehr …“, a light Wi-Fi', async ({ page }, info) => {
   await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
   await page.reload();
   await geladen(page);
@@ -2174,26 +2175,40 @@ test('ablauf:A-80 a new device: the plan and its devices only, the hint once, no
   await expect(page.locator('#draufsicht [data-ebene]')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#draufsicht [data-wlan]')).toHaveAttribute('aria-pressed', 'false');
   await expect(page.locator('#draufsicht [data-legende]')).toBeHidden();
-  // the hint: said the first time, not again (also after a reload)
+  // no hint at all: the plan speaks for itself
   const status = page.locator('#draufsicht [role=status]');
-  await expect(status).toHaveText('Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.');
-  await page.locator('#etagen button[data-etage="keller"]').click();
-  await page.locator('#etagen button[data-etage="erdgeschoss"]').click();
-  await expect(status).toHaveText('Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.'); // still the one said
-  await page.reload();
-  await geladen(page);
-  await zweiD(page);
   await expect(status).toHaveText('');
   // no heading repeats the floor's chip
   await expect(page.locator('#draufsicht h2')).toBeHidden();
-  // labels: never „…“, in every floor
+  // labels: devices' only (never a piece of furniture), never „…“; no ceiling spot or sensor of the plan as an empty
+  // ring or dot (the 1 OG's bath has four spots, one with no device, and a motion sensor)
+  const moebel = await page.evaluate(() => window.rundgangDinge.liste.map((m) => m.name));
   for (const id of ['keller', 'erdgeschoss', '1_og']) {
     await page.locator(`#etagen button[data-etage="${id}"]`).click();
     await page.waitForTimeout(300);
     const e = await page.evaluate(() => window.rundgangDraufsicht.etiketten.map((x) => x.text));
+    const formen = await page.evaluate(async (f) => {
+      const g = await import('./geraete.js');
+      return window.rundgangDinge.geraeteListe.filter((d) => d.etage === f).flatMap((d) => g.kurzFormen(d.name, d.raumName));
+    }, id);
     expect(e.length).toBeGreaterThan(0);
-    for (const t of e) expect(t).not.toContain('…');
+    for (const t of e) { expect(t).not.toContain('…'); expect(formen, t).toContain(t); }
+    const gemalt = await page.evaluate(() => window.rundgangDraufsicht.gezeichnet.dinge);
+    expect(gemalt.filter((m) => m.form === 'sensor' || (m.form === 'spot' && !m.an))).toEqual([]); // a spot only while its lamp is on
+    expect(gemalt.length).toBeGreaterThan(0); // the furniture is there, as shapes
   }
+  expect(moebel.length).toBeGreaterThan(0);
+  // „Einrichten › Möbel & Geräte“ names the furniture and shows the spots and the sensor
+  await page.locator('#stellen').click();
+  await page.locator('#etagen button[data-etage="1_og"]').click();
+  await page.waitForTimeout(300);
+  const ein = await page.evaluate(() => ({ e: window.rundgangDraufsicht.etiketten.map((x) => x.text), d: window.rundgangDraufsicht.gezeichnet.dinge }));
+  expect(ein.d.filter((m) => m.form === 'spot').length).toBeGreaterThanOrEqual(4);
+  expect(ein.d.some((m) => m.form === 'sensor')).toBe(true);
+  expect(ein.e.some((t) => /Badewanne|Wanne|Waschtisch|Tisch/.test(t))).toBe(true);
+  await page.locator('#draufsicht [data-fertig]').click();
+  await page.locator('#ansicht').click();
+  await zweiD(page);
   await page.locator('#etagen button[data-etage="erdgeschoss"]').click();
   await page.screenshot({ path: info.outputPath('ruhig-2d.png') });
   // the Wi-Fi light: the plan's walls stay dark under it

@@ -113,8 +113,10 @@ einblenden“), a drag anywhere else to look around; on a computer W A S D too, 
   floors write (a half floor's garage) is drawn only on the floor whose height band holds its floor, its walls with it
   (`fremd`); a room one cannot walk into outside the house (a shed) is ground with its name, no wall frame
   (`draussen`, `rundgang.js` `planTeilen`). Radically simple (owner's rule „radikal einfaches UI und UX“): a new
-  device has only „Geräte“ on, the hint „Tippe ein Gerät an …“ is said once (`rundgang.tipp` in the device's storage),
-  no heading repeats the floor, a label on the plan is never cut (`geraete.js` `kurzFormen`: the name, the word naming the thing or
+  device has only „Geräte“ on, no hint sentence, no heading repeats the floor; in the family's view only devices are
+  named (furniture is its shape; its names in „Einrichten › Möbel & Geräte“), a ceiling spot or sensor of the plan
+  is no empty ring (a spot glows while its lamp is on, a sensor is left out; the device's symbol switches); a label on
+  the plan is never cut (`geraete.js` `kurzFormen`: the name, the word naming the thing or
   that word's thing part, else none), the Wi-Fi is laid lightly (30 %), and „Einrichten“ shows only the tab's buttons,
   the rare ones („Zurücksetzen“, „Als 3D-Datei speichern“) behind „Mehr …“. The devices are live on it (a lamp
   glows in its colour, a blind's slats say open or shut, what plays has a ring), a tap switches as in the walk

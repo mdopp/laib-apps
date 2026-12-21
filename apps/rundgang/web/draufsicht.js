@@ -146,9 +146,6 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   const mehrKnopf = feld.querySelector('[data-mehr]'), mehrFeld = feld.querySelector('[data-mehr-feld]'); // the rare ones
   const mehr = (auf) => { mehrFeld.hidden = !auf; mehrKnopf.setAttribute('aria-expanded', String(auf)); };
   mehrKnopf.addEventListener('click', () => { mehr(mehrFeld.hidden); erzaehle('mehr', { auf: !mehrFeld.hidden, etage: E.id }); });
-  // „Tippe ein Gerät an …“: said once on this device, then the screen speaks for itself
-  const TIPP = 'Tippe ein Gerät an, um es zu schalten. Zwei Finger zoomen.';
-  const tipp = () => { try { if (localStorage.getItem('rundgang.tipp') === '1') return ''; localStorage.setItem('rundgang.tipp', '1'); } catch { /* no storage: say it */ } return TIPP; };
   // the layers, their legend and „Einrichten“ (#bedienung): one block, under the top view's map while it is open, at
   // the bottom right of the walk otherwise
   const bedienung = document.getElementById('bedienung'), bedienungPlatz = feld.querySelector('[data-bedienung-platz]');
@@ -170,7 +167,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   const geraeteKnopf = feld.querySelector('[data-geraete]'), geraeteFeld = feld.querySelector('[data-geraete-feld]');
   const sucheEl = feld.querySelector('[data-suche]'), listeEl = feld.querySelector('[data-geraete-liste]');
   const masseFeld = feld.querySelector('[data-masse]'), hoeheWert = feld.querySelector('[data-hoehe-wert]'), hoeheKnoepfe = feld.querySelectorAll('[data-hoehe]');
-  let geraeteAn = false, symbole = [], etiketten = []; // the list open; the symbols and labels as last drawn (screen px)
+  let geraeteAn = false, symbole = [], etiketten = [], gemalt = []; // the list open; the symbols and labels as last drawn (screen px)
   let vorschlag = null; // the server's proposal {px_zu_m, vorschlag, karte_bild, …}
   const laden = bilderLader(() => zeichnen()); // a picture by its address, once loaded (zeichnen again when it is)
   const ui = getComputedStyle(document.documentElement), tok = (n) => ui.getPropertyValue(n).trim();
@@ -185,6 +182,9 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   // the floor's devices, each as a thing of the top view (key g:<id>, dragged like one, saved under its id)
   const geraete = () => (dinge.geraeteListe || []).filter((d) => d.etage === E.id)
     .map((d) => ({ ...d, geraet: true, ding: d.id, ziehbar: !d.amDing, k: 'g:' + d.id, w: 0, ...(lokal.get('g:' + d.id) || {}) }));
+  // the family's view (not „Einrichten“): a ceiling spot or a sensor of the plan is no thing to tap — a spot shows
+  // only while its lamp is on (its glow), a sensor never; the device's own symbol is the control
+  const ruhig = (m) => !einrichten && (m.form === 'sensor' || (m.form === 'spot' && !(m.mitGeraet && live(m.mitGeraet).an)));
   const sage = (text, art = '') => { status.textContent = text; status.dataset.art = art; };
 
   // ---- the picture: metres ↔ the canvas, the floor fitted, then zoomed and panned ----
@@ -259,7 +259,10 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     }
     if (dinge.ebenen.wlan) wlanMalen(cx, (dinge.wlan || {})[E.id], mass, tok);
     const ms = liste().sort((a, b) => b.b * b.t - a.b * a.t); // the small ones on top
+    gemalt = [];
     for (const m of ms) {
+      if (ruhig(m)) continue;
+      gemalt.push({ name: m.name, form: m.form || null, an: !!(m.mitGeraet && live(m.mitGeraet).an) });
       const sel = gewaehlt && schluessel(m) === gewaehlt, z = m.mitGeraet ? live(m.mitGeraet) : {};
       if (m.form === 'sensor') { // a sensor: a dot
         const [x, y] = px([m.x, m.y]);
@@ -300,7 +303,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     const R = SYMBOL * dpr, gs = dinge.ebenen.geraete || bearbeiten ? geraete().sort((a, b) => (b.k === gewaehlt) - (a.k === gewaehlt)) : [];
     symbole = symboleLegen(gs, px, R);
     symboleMalen(cx, symbole, R, { tok, dpr, live, gewaehlt, bearbeiten });
-    etikettenMalen(ms);
+    etikettenMalen(ms.filter((m) => !ruhig(m)), bearbeiten); // furniture's names only where one places it
     ichMalen();
   }
 
@@ -328,7 +331,8 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
   // the labels: the chosen thing's always (on a pill), then the furniture's inside its piece and the devices' under
   // their symbol, each only where it overlaps neither another label nor a symbol; never cut: a shorter form or none. Their size is
   // the screen's, whatever the zoom: zoomed in, more of them fit
-  function etikettenMalen(ms) {
+  // (mitMoebel false, the family's view: devices' names only, and only where they cover no piece of furniture)
+  function etikettenMalen(ms, mitMoebel) {
     const { px, dpr } = mass, h = 13 * dpr, frei = [];
     cx.font = `${12 * dpr}px ${tok('--font') || 'sans-serif'}`;
     cx.textAlign = 'center'; cx.textBaseline = 'middle';
@@ -344,7 +348,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     const draussen = [], stuecke = ms.map((m) => { const xs = ecken(m).map((p) => px(p)); return { m, x0: Math.min(...xs.map((p) => p[0])),
       x1: Math.max(...xs.map((p) => p[0])), y0: Math.min(...xs.map((p) => p[1])), y1: Math.max(...xs.map((p) => p[1])) }; });
     for (const m of ms) { // the big ones first (ms is by size, biggest first)
-      if (m === mg || !m.name) continue;
+      if (m === mg || !m.name || !mitMoebel) continue;
       const xs = ecken(m).map((p) => px(p)), w = Math.max(...xs.map((p) => p[0])) - Math.min(...xs.map((p) => p[0]));
       const hh = Math.max(...xs.map((p) => p[1])) - Math.min(...xs.map((p) => p[1]));
       const [x, y] = px([m.x, m.y]), rand = Math.max(0, (hh - h) / 2 - 2 * dpr);
@@ -356,14 +360,15 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
       // its middle, else its upper or lower part (a lamp's symbol may sit on a table's middle)
       kandidaten.push({ text: kurzFormen(m.name), x, y, breite: w - 4 * dpr, orte: [0, -rand, rand] });
     }
-    for (const s of symbole) if (s !== sym) kandidaten.push({ text: kurzFormen(s.d.name, s.d.raumName), x: s.x, y: s.y + mass.dpr * SYMBOL + h / 2 + 2 * dpr, breite: 90 * dpr, eigen: s });
+    for (const s of symbole) if (s !== sym) kandidaten.push({ text: kurzFormen(s.d.name, s.d.raumName), x: s.x, y: s.y + mass.dpr * SYMBOL + h / 2 + 2 * dpr, breite: 90 * dpr, eigen: s, frei: !mitMoebel });
     kandidaten.push(...draussen);
     etiketten = [];
     for (const k of kandidaten) {
       const t = passend(k.text, k.breite, messen);
       if (!t) continue;
       const ok = (b) => !kollidiert(b, k.eigen) && b.x0 >= 0 && b.x1 <= leinwand.width && b.y0 >= 0 && b.y1 <= leinwand.height
-        && (!k.meiden || !stuecke.some((q) => q.m !== k.meiden && b.x0 < q.x1 && q.x0 < b.x1 && b.y0 < q.y1 && q.y0 < b.y1));
+        && (!k.meiden || !stuecke.some((q) => q.m !== k.meiden && b.x0 < q.x1 && q.x0 < b.x1 && b.y0 < q.y1 && q.y0 < b.y1))
+        && (!k.frei || !stuecke.some((q) => b.x0 < q.x1 && q.x0 < b.x1 && b.y0 < q.y1 && q.y0 < b.y1 && !(q.x0 <= b.x0 && b.x1 <= q.x1 && q.y0 <= b.y0 && b.y1 <= q.y1)));
       const y = (k.orte || [0]).map((d) => k.y + d).find((yy) => k.sel || ok(box(k.x, yy, messen(t))));
       if (y == null) continue;
       k.y = y;
@@ -687,7 +692,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     return ding || d || null;
   };
   // the thing under a point: the smallest; a small one (a spot, a sensor) also a little beside it, for a thumb
-  const getroffen = (p) => liste().filter((m) => innen(p, ecken(m)) || Math.hypot(p[0] - m.x, p[1] - m.y) < Math.max(m.b, m.t) / 2 + (14 * mass.dpr) / mass.s && Math.max(m.b, m.t) < 0.3)
+  const getroffen = (p) => liste().filter((m) => !ruhig(m)).filter((m) => innen(p, ecken(m)) || Math.hypot(p[0] - m.x, p[1] - m.y) < Math.max(m.b, m.t) / 2 + (14 * mass.dpr) / mass.s && Math.max(m.b, m.t) < 0.3)
     .sort((a, b) => a.b * a.t - b.b * b.t)[0] || null;
   const amGriff = (sx, sy) => {
     const m = bearbeiten && gewaehlt && liste().find((x) => schluessel(x) === gewaehlt);
@@ -719,7 +724,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     gewaehlt = m ? schluessel(m) : null;
     masseZeigen(m);
     zurueck.hidden = !(bearbeiten && m && m.vonHand);
-    if (!m) sage(bearbeiten ? 'Tippe ein Möbel oder Gerät an – „Gerät suchen“ findet eines.' : status.textContent === TIPP ? TIPP : tipp());
+    if (!m) sage(bearbeiten ? 'Tippe ein Möbel oder Gerät an – „Gerät suchen“ findet eines.' : '');
     else if (m.geraet && m.amDing) sage(`${m.name} (${m.raumName}) ist im Plan „${m.moebel}“ – es steht, wo das steht.`);
     else if (m.geraet) sage(`${m.name} (${m.raumName})${m.ohnePlatz ? ', noch ohne Platz' : m.fenster ? ', am Fenster' : ''}: ziehen zum Verschieben.`);
     else if (!m.ziehbar) sage(m.art === 'unbekannt' ? 'Das ist, wo Robert nicht hinkommt – niemand hat es benannt; es lässt sich nicht verschieben.' : `${m.name} steht mehrmals da und lässt sich hier nicht einzeln verschieben.`);
@@ -1119,7 +1124,7 @@ export function draufsichtStarten({ haus, ich, dinge, erzaehle, innen, knoepfeZe
     // what the plan drew last (plan.js: the floor, its rooms, walls, stairs), the layers on it and its devices
     get gezeichnet() {
       return { ...(leinwand.gezeichnet || {}), karte: !!(dinge.ebenen.karte && roberts()), wlan: !!(dinge.ebenen.wlan && (dinge.wlan || {})[E.id]),
-        geraete: symbole.map((q) => q.d.id) };
+        geraete: symbole.map((q) => q.d.id), dinge: gemalt };
     },
     // where a metre point is on the screen (css px), and how many screen px a metre is now
     aufSchirm(p) { const [x, y] = mass.px(p); return { x: mass.rect.left + x / mass.dpr, y: mass.rect.top + y / mass.dpr, mPx: mass.s / mass.dpr }; },
