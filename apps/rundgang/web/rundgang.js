@@ -1320,7 +1320,7 @@ async function los() {
       }
       if (h) {
         const jetzt = performance.now();
-        if ((gemeldet.get(h) || 0) < jetzt - 1000) {
+        if (!(gemeldet.get(h) > jetzt - 1000)) { // once a second a wall, also in the page's first second
           gemeldet.set(h, jetzt);
           erzaehle('wand', { wand: h, etage: ich.e.id, x: +ich.x.toFixed(2), y: +ich.y.toFixed(2) });
         }
