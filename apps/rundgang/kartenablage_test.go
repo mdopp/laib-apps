@@ -283,71 +283,6 @@ func TestKartenEinrichten(t *testing.T) {
 	}
 }
 
-// Ablauf A-75: Homes' Hauskarte fragt den Rundgang (nur mit seinem Schlüssel, nie über die Anmeldung): je Geschoss
-// jede Karte darauf mit ihrem Bild und jedes Gerät, das ein Admin gestellt hat, als Anteil des Kartenbilds; ein Gerät,
-// das der Rundgang nur schätzt, und ein Möbel sind nicht dabei; ein Platz, der noch auf eine gelegte Karte wartet
-// (kartenplaetze.json), kommt so, wie er dort steht.
-func TestHauskarteFuerHomes(t *testing.T) {
-	haus := hausMitRoboterkarte(t, demoRoboterkarte())
-	jetzt := time.Now()
-	f := &saugerHomes{aktiv: "EG", sauger: strings.Replace(robertHA, "STAND", "2026-12-21T08:00:00Z", 1)}
-	h, ab := mitAblage(t, f, haus, &jetzt)
-	ab.abgleichen()
-	l := ab.lage(modellVon(t, ab), etagenPaar{em: map[string]any{"id": "erdgeschoss"}, g: demoMitKarte(t, ab.p)})
-	if l == nil {
-		t.Fatal("the Erdgeschoss' map is not laid")
-	}
-	// (2, 3) m is Robert's pixel (70, 60) by the demo's tie points: 70/160 and 60/150 of his picture
-	ab.p.eigen.setzen("erdgeschoss/wohnzimmer", "light.stehlampe", &eigenPlatz{X: 2, Y: 3})
-	ab.p.eigen.setzen("erdgeschoss/wohnzimmer", "Ecksofa", &eigenPlatz{X: 2, Y: 3})
-	ab.aendern(func(m *modell) error {
-		m.Plaetze["light.wartet"] = kartenPlatz{X: 0.1, Y: 0.2, Etage: "erdgeschoss"}
-		return nil
-	})
-	vonHomes := map[string]string{"Authorization": "Bearer k"}
-	for _, c := range []struct {
-		hdr  map[string]string
-		code int
-	}{{viaCaddy, 403}, {map[string]string{"Authorization": "Bearer k", "X-Forwarded-For": "1.2.3.4"}, 403}, {map[string]string{"Authorization": "Bearer x"}, 401}} {
-		if code, _, _ := get(t, h, "/intern/hauskarte.json", c.hdr); code != c.code {
-			t.Errorf("%v: %d, want %d", c.hdr, code, c.code)
-		}
-	}
-	code, body, _ := get(t, h, "/intern/hauskarte.json", vonHomes)
-	var j struct {
-		Etagen []hkEtage
-	}
-	if code != 200 || json.Unmarshal([]byte(body), &j) != nil || len(j.Etagen) != 3 {
-		t.Fatalf("%d %s", code, body)
-	}
-	// Ablauf A-86: every floor of the plan that is an HA floor, bottom up with the Rundgang's names, also without a map
-	for i, want := range [][2]string{{"keller", "Keller"}, {"erdgeschoss", "Erdgeschoss"}, {"1_og", "1 OG"}} {
-		if e := j.Etagen[i]; e.ID != want[0] || e.Name != want[1] || e.Karten == nil || e.Zeichnung != nil {
-			t.Errorf("floor %d: %+v, want %v", i, e, want)
-		}
-	}
-	eg := j.Etagen[1]
-	// its laid map says how its picture lies on the plan: Robert's pixel (70, 60) of 160 × 150 is (2, 3) m
-	if lg := eg.Karten[0].Lage; lg == nil {
-		t.Errorf("no lage: %+v", eg.Karten[0])
-	} else if x, y := lg.an(pt{70.0 / 160, 60.0 / 150}); !nahe(x, 2, 1e-6) || !nahe(y, 3, 1e-6) {
-		t.Errorf("lage %v: (%v, %v), want (2, 3)", *lg, x, y)
-	}
-	p := eg.Plaetze["light.stehlampe"]
-	if eg.ID != "erdgeschoss" || len(eg.Karten) != 1 || eg.Karten[0].Bild != "/intern/hauskarte/karte/vacuum.robert/4547" || eg.Karten[0].Px != [2]int{kartenB, kartenH} || !nahe(p.X, 0.4375, 1e-3) || !nahe(p.Y, 0.4, 1e-3) || p.Karte != "EG" {
-		t.Errorf("the Erdgeschoss: %+v", eg)
-	}
-	if _, da := eg.Plaetze["Ecksofa"]; da || len(eg.Plaetze) != 2 || eg.Plaetze["light.wartet"] != (hkPlatz{X: 0.1, Y: 0.2, Karte: "EG"}) {
-		t.Errorf("only devices, and the one waiting: %+v", eg.Plaetze)
-	}
-	if code, body, hdr := get(t, h, eg.Karten[0].Bild, vonHomes); code != 200 || hdr.Get("Content-Type") != "image/svg+xml" || !strings.HasPrefix(body, "<svg") {
-		t.Errorf("the picture: %d %.40s", code, body)
-	}
-	if code, _, _ := get(t, h, eg.Karten[0].Bild, viaCaddy); code != 403 {
-		t.Errorf("the picture through Caddy: %d", code)
-	}
-}
-
 func modellVon(t *testing.T, ab *kartenAblage) modell {
 	t.Helper()
 	m, err := ab.lesen()
@@ -399,10 +334,6 @@ func TestPlatzWartetAufKarte(t *testing.T) {
 	x, y := l.inM(0.5, 0.4)
 	if !da || !nahe(p.X, x, 1e-3) || !nahe(p.Y, y, 1e-3) || len(modellVon(t, ab).Plaetze) != 0 || len(ereignisse(zeilen, "plaetze_gelegt")) != 1 {
 		t.Errorf("in metres once laid: %+v %v %v %v", p, x, y, zeilen)
-	}
-	// and back through the Hauskarte: the same fraction of the picture
-	if fx, fy, ok := l.anteil(x, y); !ok || !nahe(fx, 0.5, 1e-3) || !nahe(fy, 0.4, 1e-3) {
-		t.Errorf("as a fraction again: %v %v %v", fx, fy, ok)
 	}
 }
 

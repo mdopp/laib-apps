@@ -327,7 +327,7 @@ Wenn jemand die Karte eines Geschosses sieht,
 Dann steht jedes Gerät des Geschosses als rundes Zeichen seiner Art da (Lampe, Fernseher, Lautsprecher, Rollo, Schalter, Fühler, Schloss), keines auf einem anderen, und ein Gerät ohne Platz steht mit den anderen seines Raums um die Raummitte verteilt, nie auf einem Fleck,
 Und den Namen eines Geräts zeigt ein Tippen darauf, ohne den Raumnamen davor und nie über einem anderen (A-80),
 Und die Lupe findet nach Name, Raum oder Art („TV“ oder „Fernseher“ findet die Fernseher, Soundbars und Lautsprecher, „Lampe“ die Lampen, „Ofen“ den Kaminofen) (A-90),
-Und ein Admin tippt im Blatt eines Geräts „Verschieben“, zieht es und tippt „Fertig“: sofort „Speichert …“, danach „Gespeichert“, und es steht dort, auch im Rundgang, vor dem Platz aus Homes' Hauskarte.
+Und ein Admin tippt im Blatt eines Geräts „Verschieben“, zieht es und tippt „Fertig“: sofort „Speichert …“, danach „Gespeichert“, und es steht dort, auch im Rundgang, vor dem Platz, den Homes nennt.
 
 ### A-52 Der Kaminofen und der Fernseher sehen aus wie sie
 Wenn im Raum ein Kaminofen steht (die Form `kamin`, schmal und niedriger als die Decke) oder ein Fernseher auf einer Kiste,
@@ -479,28 +479,19 @@ Dann steht für einen Admin unten auf der Karte eine einzige Frage: „Robert ha
 Und weiß der Rundgang ihr Geschoss nicht, fragt „Auflegen“ erst „Auf welchem Geschoss hat Robert sie gezeichnet?“ mit einem Knopf je Geschoss: ein Tipp sagt sofort „Speichert …“, und danach liegt die Karte auf diesem Geschoss zum Auflegen von Hand (A-67); geht es schief, sagt ein Satz warum und die Knöpfe sind wieder da,
 Und „Später“ nimmt die Frage für diese Karte auf diesem Gerät weg; ein Familienmitglied sieht sie nie.
 
-### A-75 Homes' Hauskarte fragt das Hausmodell des Rundgangs
-Wenn Homes mit seinem Schlüssel `GET /intern/hauskarte.json` fragt (nie über die Anmeldung),
-Dann bekommt es je Geschoss jede Karte darauf mit ihrem Bild (`/intern/hauskarte/karte/<sauger>/<hex>`) und jedes Gerät, das ein Admin gestellt hat, als Anteil des Kartenbilds,
-Und ein Gerät, dessen Platz der Rundgang nur schätzt, und ein Möbel sind nicht dabei,
-Und ein Platz, der noch auf eine gelegte Karte wartet (`kartenplaetze.json`, als Anteil des Kartenbilds), kommt so, wie er dort steht; legt ein Admin die Karte des Geschosses, steht er in der nächsten Minute in Metern in `platz.json`.
+### A-75 Ein Platz, der auf Roberts Karte wartet, kommt in Metern auf den Plan
+Wenn ein Gerät noch einen Platz als Anteil eines Kartenbilds hat (`kartenplaetze.json`, aus der Zeit vor dem Umzug der Karte in den Rundgang) und die Karte seines Geschosses noch nicht gelegt ist,
+Dann bleibt der Platz dort stehen,
+Und legt ein Admin die Karte des Geschosses, steht das Gerät in der nächsten Minute in Metern in `platz.json` (wo ein Admin es noch nicht gestellt hat), und der wartende Platz ist weg.
 
-### A-85 Ein Admin legt die Zeichnung jedes Geschosses für Homes ab
-Wenn ein Admin den Rundgang öffnet und die Geräte geladen sind,
-Dann zeichnet seine Seite jedes Geschoss so, wie die Karte der Familie es auf einem Telefon ganz zeigt, und schickt jede Zeichnung, die anders ist als die abgelegte,
-Und der Rundgang prüft sie streng und behält sie ganz oder gar nicht; eine falsche lässt die alte stehen,
-Und öffnet er die Seite wieder, ohne dass sich etwas geändert hat, schickt sie nichts,
-Und die Seite eines Familienmitglieds schickt nie eine Zeichnung, und der Rundgang nähme sie nicht.
-
-### A-86 Homes' Hauskarte bekommt die Geschosse des Rundgangs mit ihrer Zeichnung
-Wenn Homes mit seinem Schlüssel `GET /intern/hauskarte.json` fragt,
-Dann steht jedes Geschoss des Plans, das ein Geschoss in Home Assistant ist, darin, auch ohne Karte von Robert, von unten nach oben (Keller, Erdgeschoss, 1 OG), mit dem Namen, den der Rundgang zeigt, und seiner abgelegten Zeichnung,
-Und danach die Geschosse, die nur eine Karte haben,
-Und die gelegte Karte eines Geschosses sagt, wie ihr Bild auf dem Plan liegt (Anteile des Bilds → Meter), so dass Homes sie unter die Zeichnung legen kann.
+### A-85 Nichts von der Karte geht mehr an Homes
+Wenn ein Admin den Rundgang öffnet,
+Dann schickt seine Seite keine Zeichnung mehr, und der Rundgang hat keine Tür mehr dafür (`POST zeichnung/…`, `GET /intern/hauskarte.json`: 404),
+Und die Zeichnungen, die früher für Homes' Hauskarte abgelegt wurden (`zeichnungen/`), löscht der Rundgang beim ersten Start einmal und sagt es in einer Zeile; beim nächsten Start ist nichts mehr da.
 
 ### A-87 Die Karte der Familie malt die Zeichnung
 Wenn jemand die Karte öffnet,
-Dann malt sie das Geschoss aus derselben Zeichnung, die Homes bekommt: jede Wand, jedes Gerät da, wo die Zeichnung es hinlegt (beiseitegeschoben mit einem dünnen Strich zu seinem Platz), jeden Raumnamen an seiner Stelle.
+Dann malt sie das Geschoss aus einer Liste, der Zeichnung: jede Wand, jedes Gerät da, wo die Zeichnung es hinlegt (beiseitegeschoben mit einem dünnen Strich zu seinem Platz), jeden Raumnamen an seiner Stelle.
 
 ### A-88 Die Hilfe im Rundgang kommt einmal, klein und unten
 Wenn jemand auf einem Gerät zum ersten Mal in einen Raum hineingeht,

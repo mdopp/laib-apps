@@ -1,7 +1,7 @@
 // rundgang: walk through the house in first person, in the browser (laib-apps#37).
 // One page (three.js, embedded: nothing is loaded from elsewhere) and the house's
-// plan as GET haus.json, read from one file (RUNDGANG_HAUS). The source becomes
-// Homes' Hauskarte later: that is one change, in hausLesen. What is in it comes from Homes (homes.go).
+// plan as GET haus.json, read from one file (RUNDGANG_HAUS). What is in it comes
+// from Homes (homes.go).
 //
 // Everything but /healthz answers only with the proxy secret, which Caddy adds
 // after Authelia's check (ADR 0012 §3): the plan of the house is the family's.
@@ -34,8 +34,7 @@ var web embed.FS
 // errKeinHaus: the plan is not there yet (the page says so in German)
 var errKeinHaus = errors.New("kein Haus hinterlegt")
 
-// hausLesen is the house's plan, as JSON with its floors ("geschosse"). Today
-// one file; later Homes' Hauskarte, service to service.
+// hausLesen is the house's plan, as JSON with its floors ("geschosse"), from one file.
 // bilderOrdner is where the house's pictures and the rooms' words are kept: RUNDGANG_BILDER, else beside the plan
 func bilderOrdner(pfad string) string {
 	if d := os.Getenv("RUNDGANG_BILDER"); d != "" {
@@ -109,7 +108,6 @@ func routen(hausPfad string, hs homes) []route {
 		add(admin, "POST /foto/{raum}", b.fotoHochladen)
 		add(admin, "DELETE /foto/{raum}/{id}", b.fotoLoeschen)
 		add(admin, "POST /raum", b.raumSetzen)
-		add(admin, "POST /zeichnung/{etage}", b.zeichnungSetzen(hausPfad)) // a floor's list for Homes (zeichnung.go)
 	}
 	if hs.platz != nil {
 		a := ausrichter{hs}
@@ -117,13 +115,11 @@ func routen(hausPfad string, hs homes) []route {
 		add(admin, "GET /ausrichten/{etage}", a.vorschlagen)
 		add(admin, "POST /ausrichten/{etage}", a.uebernehmen)
 	}
-	if ab := hs.platz.kartenAblage(); ab != nil { // „Einrichten › Ebenen“, and Homes' Hauskarte (hausmodell.go)
+	if ab := hs.platz.kartenAblage(); ab != nil { // Robert's kept maps, the layers sheet's „Roberts Karten verwalten“
 		add(admin, "GET /karten", ab.liste)
 		add(person, "GET /karten/{sauger}/{id}", ab.bildSenden)
 		add(admin, "POST /karten/{sauger}/{id}", ab.etageSetzen)
 		add(admin, "DELETE /karten/{sauger}/{id}", ab.loeschen)
-		add(intern, "GET /intern/hauskarte.json", ab.hauskarte)
-		add(intern, "GET /intern/hauskarte/karte/{sauger}/{id}", ab.bildSenden)
 	}
 	if e := hs.erk; e != nil {
 		add(intern, "GET /intern/erkennen", e.sicht)
@@ -191,6 +187,7 @@ func main() {
 	hs.platz = &platzer{haus: pfad, ueber: ueber, eigen: &eigene{pfad: platzPfad}}
 	if pfad != "" { // the house's pictures beside the plan, the recognition's results, Robert's maps
 		hs.bild = &bilder{dir: bilderOrdner(pfad)}
+		hs.bild.zeichnungenWeg()
 		hs.erk = &erkennung{p: erkennen.Open(filepath.Dir(pfad), ki.Neu(os.Getenv("MODEL_URL"), os.Getenv("MODEL_LEASE"), os.Getenv("MODEL_KEY"))),
 			hs: hs, frisch: 10 * time.Second}
 		if hs.erk.p.KI == nil {

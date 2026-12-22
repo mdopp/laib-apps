@@ -1,20 +1,14 @@
-// One picture of the house (owner 2026-12-21, asking whether it is really radically simple: Homes' Hauskarte drew
-// Robert's pixel map while the Rundgang drew the plan, „two pictures of one house“). A floor from above is one list,
-// the „Zeichnung“: what the family's top view draws (rooms by kind with their names where they fit, stairs, the solid
-// walls, the furniture's shapes, each device's symbol where the view puts it, pushed aside from the others, and its
-// place). The family's 2D canvas paints from that list (karte.js), and an admin's page keeps it on the server for
-// every floor, built for a phone's whole-floor view (390 css px wide), whenever it changed (POST zeichnung/<floor>,
-// zeichnung.go): Homes draws the same list as its Hauskarte. One drawing, two painters of the same list.
-//
-// It tells what it does: '[rundgang]' lines `zeichnung` {etage, ergebnis: neu|gleich|fehler, satz}.
+// One picture of the house (owner 2026-12-21: „two pictures of one house“ were one too many; since 2026-12-22 the one
+// map is the Rundgang's, Homes ADR 0008). A floor from above is one list, the „Zeichnung“: what the family's top view
+// draws (rooms by kind with their names where they fit, stairs, the solid walls, the furniture's shapes, each
+// device's symbol where the view puts it, pushed aside from the others, and its place). The map's canvas is painted
+// from that list (karte.js); window.rundgangKarte.zeichnung shows it (zeichnungJson).
 
 import { grundListe, draussenEtikett, raumName } from './plan.js';
 import { symbolArt, symboleLegen, kurzFormen } from './geraete.js';
 
 export const SYMBOL = 13; // css px: a device symbol's radius
-const BREITE = 390; // css px: the phone's view the kept list is built for
 const RAND = 16; // css px round the floor when it is fitted
-const ZEIT = 10000; // ms a save waits for its answer
 
 // passend: the first of texte (a text, or its shorter forms, geraete.js kurzFormen) that fits breite pixels (messen: a
 // text's width), '' when none does: a label is never cut (owner 2026-12-21: „Die Texte sind abgeschnitten“)
@@ -118,17 +112,15 @@ function raumKandidaten(liste, e, { mass, cx, innen }) {
 }
 
 // zeichnungBauen: floor e as the family's top view draws it on a canvas measured by mass (massVon's, with font: the
-// page's), the one list (metres) its canvas paints and Homes gets: grundListe's rooms with their name, HA area
-// (bereich(i): the plan room's index → HA's area id) and where their name stands (etikett, null where left out), the
+// page's), the one list (metres) its canvas paints: grundListe's rooms with their name and where it stands (etikett,
+// null where left out), the
 // stairs (the one named „Treppe“ with its etikett), the walls; moebel [{m, umriss}] the furniture as drawn (umriss:
 // its outline now), geraete the devices in the order they are laid (the chosen one first: gewaehlt, its key);
 // namen: the rooms' and stairs' labels are placed (the family's view; „Einrichten“ labels its own way). Beside the
 // list: symbole (geraete.js symboleLegen's, canvas px) and etiketten (placed, canvas px), what the canvas needs
-export function zeichnungBauen(e, { mass, cx, innen, tok, moebel = [], geraete = [], gewaehlt = null, bereich = () => '', haEtage = '', namen = true }) {
+export function zeichnungBauen(e, { mass, cx, innen, tok, moebel = [], geraete = [], gewaehlt = null, namen = true }) {
   const { px, dpr } = mass, liste = grundListe(e);
-  // area: HA's area id of the room; a room only the plan names (einrichtung.go, „flur oben“) has none
-  const area = (id) => (/^[a-z0-9_]{1,100}$/.test(id || '') ? id : '');
-  for (const r of liste.raeume) Object.assign(r, { name: raumName(r.r.anzeige || r.r.name), area: area(bereich(r.i)), etikett: null });
+  for (const r of liste.raeume) Object.assign(r, { name: raumName(r.r.anzeige || r.r.name), etikett: null });
   for (const t of liste.treppen) t.etikett = null;
   for (const r of liste.raeume.filter((x) => x.art === 'draussen')) {
     const at = draussenEtikett(cx, r.umriss, r.name, px, dpr, tok);
@@ -146,76 +138,21 @@ export function zeichnungBauen(e, { mass, cx, innen, tok, moebel = [], geraete =
     for (const g of etiketten) if (g.raum) Object.assign(g.k.ziel, { etikett: mass.inM(g.x, g.y) }, g.k.ziel.r ? { name: g.text } : {});
   }
   const [x0, y1] = mass.inM(0, 0), [x1, y0] = mass.inM(mass.w, mass.h);
-  return { etage: e.id, ha_etage: haEtage || '', name: e.name, rahmen: [x0, y0, x1, y1], raeume: liste.raeume, treppen: liste.treppen,
+  return { etage: e.id, name: e.name, rahmen: [x0, y0, x1, y1], raeume: liste.raeume, treppen: liste.treppen,
     waende: liste.waende, moebel, symbole, etiketten,
     geraete: symbole.map((q) => { const [x, y] = mass.inM(q.x, q.y); return { entity: q.d.id, art: symbolArt(q.d), x, y, ax: q.d.x, ay: q.d.y }; }) };
 }
 
-// zeichnungJson: the list as it is kept and sent, without what only the canvas needs, in its fixed order, numbers to
-// the centimetre (outlines of fewer than three points left out)
+// zeichnungJson: the list without what only the canvas needs, in its fixed order, numbers to the centimetre (outlines
+// of fewer than three points left out)
 export function zeichnungJson(z) {
   const c = (v) => Math.round(v * 100) / 100 + 0, p = (q) => q && [c(q[0]), c(q[1])], u = (pts) => pts.map(p), voll = (x) => x.umriss.length > 2;
   return {
-    etage: z.etage, ha_etage: z.ha_etage, name: z.name, rahmen: z.rahmen.map(c),
-    raeume: z.raeume.filter(voll).map((r) => ({ umriss: u(r.umriss), art: r.art, name: r.name, area: r.area, etikett: p(r.etikett) })),
+    etage: z.etage, name: z.name, rahmen: z.rahmen.map(c),
+    raeume: z.raeume.filter(voll).map((r) => ({ umriss: u(r.umriss), art: r.art, name: r.name, etikett: p(r.etikett) })),
     treppen: z.treppen.filter(voll).map((t) => ({ umriss: u(t.umriss), etikett: p(t.etikett) })),
     waende: z.waende.map((w) => ({ a: p(w.a), b: p(w.b), d: c(w.d) })),
     moebel: z.moebel.filter(voll).map((m) => ({ umriss: u(m.umriss) })),
-    // a lock is drawn as a sensor in the list Homes reads (its kinds, zeichnung.go geraetArten, have no lock yet)
-    geraete: z.geraete.map((g) => ({ entity: g.entity, art: g.art === 'schloss' ? 'sensor' : g.art, x: c(g.x), y: c(g.y), ax: c(g.ax), ay: c(g.ay) })),
+    geraete: z.geraete.map((g) => ({ entity: g.entity, art: g.art, x: c(g.x), y: c(g.y), ax: c(g.ax), ay: c(g.ay) })),
   };
-}
-
-// hashVon: sha256 (hex) of the list as JSON without its hash
-export async function hashVon(j) {
-  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(j)));
-  return [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, '0')).join('');
-}
-
-// familienMoebel: the floor's furniture as the family's view draws it with nothing on: no sensor, no ceiling spot
-// (they show only while their lamp is on), biggest first
-export const familienMoebel = (ms) => ms.filter((m) => m.form !== 'sensor' && m.form !== 'spot').sort((a, b) => b.b * b.t - a.b * a.t)
-  .map((m) => ({ m, umriss: eckenVon(m) }));
-
-// ablageStarten: an admin's page keeps each floor's list on the server (all floors, built offscreen for the phone's
-// whole-floor view), whenever what it built differs from the hash the server has (geraete.json `zeichnungen`). A family
-// member's page never sends one (the server would refuse it too)
-export function ablageStarten({ haus, dinge, erzaehle, innen, tok }) {
-  const gesendet = {}, leinwand = document.createElement('canvas'), cx = leinwand.getContext('2d');
-  let gebaut = -1, laeuft = false;
-  async function ablegen() {
-    if (laeuft || !dinge.darfStellen || dinge.erreichbar !== true || dinge.bau === gebaut) return;
-    laeuft = true;
-    gebaut = dinge.bau;
-    try {
-      if (document.fonts) await document.fonts.ready; // a label's width is the page's font's
-      for (const e of haus.etagen) await etageAblegen(e);
-    } finally { laeuft = false; }
-  }
-  async function etageAblegen(e) {
-    const p = [...e.raeume.filter((x) => !x.fremd).flatMap((x) => x.umriss), ...e.waende.filter((x) => !x.fremd).flatMap((x) => [x.a, x.b])];
-    if (!p.length) return;
-    const dx = Math.max(...p.map((q) => q[0])) - Math.min(...p.map((q) => q[0])), dy = Math.max(...p.map((q) => q[1])) - Math.min(...p.map((q) => q[1]));
-    const hoch = Math.ceil((dy * (BREITE - 2 * RAND)) / dx + 2 * RAND); // the width fits: as tall as the floor needs
-    leinwand.width = BREITE; leinwand.height = hoch;
-    const mass = { ...massVon(e, BREITE, hoch), font: tok('--font') || 'sans-serif' };
-    const he = dinge.homesEtage(e.id);
-    const geraete = (dinge.geraeteListe || []).filter((d) => d.etage === e.id);
-    const z = zeichnungBauen(e, { mass, cx, innen, tok, moebel: familienMoebel(dinge.liste.filter((m) => m.etage === e.id)), geraete,
-      bereich: (i) => (dinge.raumVonPlan(e.id, i) || {}).id, haEtage: he && he.id });
-    const j = zeichnungJson(z), hash = await hashVon(j);
-    if (hash === (dinge.zeichnungen || {})[e.id] || hash === gesendet[e.id]) { erzaehle('zeichnung', { etage: e.id, ergebnis: 'gleich' }); return; }
-    const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), ZEIT);
-    try {
-      const r = await fetch('zeichnung/' + encodeURIComponent(e.id), { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...j, hash }), signal: ab.signal });
-      const a = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(a.satz || `HTTP ${r.status}`);
-      gesendet[e.id] = hash;
-      erzaehle('zeichnung', { etage: e.id, ergebnis: 'neu', hash });
-    } catch (err) {
-      erzaehle('zeichnung', { etage: e.id, ergebnis: 'fehler', satz: String(err.message || err) });
-    } finally { clearTimeout(uhr); }
-  }
-  setInterval(ablegen, 1000);
-  return { ablegen };
 }

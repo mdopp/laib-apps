@@ -122,4 +122,8 @@
 # 11,220: one table of the Rundgang's routes with who may ask each and one guard before them (wache.go), nine lines more
 #   in all: the admin and login checks in ten handlers are gone (security review; owner 2026-12-22: „Ja, die Sicherheit
 #   muss gewährleistet sein. Bitte umsetzen.“; need + 1)
-11220 apps
+# 10,818: Homes reads nothing of the Hauskarte any more (homes#542, Homes ADR 0008: the one map is the Rundgang's), so
+#   its doors went, 402 lines: zeichnung.go (a floor's list kept for Homes), /intern/hauskarte.json and its pictures'
+#   door (hausmodell.go), the lists' hashes in geraete.json; a one-time cleanup of the kept zeichnungen/ came in (the
+#   coordinator, 2026-12-22; need + 1)
+10818 apps

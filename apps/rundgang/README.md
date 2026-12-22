@@ -9,8 +9,7 @@ A small help line says so on the way into the walk once a device, at the bottom 
 looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand: gezeigt|weg, grund}; Ablauf A-88).
 
 - `main.go`: one page and `GET haus.json`, the house's plan, read from one file (`RUNDGANG_HAUS`,
-  `/data/haus.json` on the box). Later the plan comes from Homes' Hauskarte (laib-apps#37): that is
-  one change, in `hausLesen`. Without the file the page says „Noch kein Haus hinterlegt“.
+  `/data/haus.json` on the box). Without the file the page says „Noch kein Haus hinterlegt“.
   Everything but `/healthz` answers only through the box's login (the proxy secret). Every route has a class (person,
   admin, intern, offen) in one table (`routen`, main.go) behind one guard (wache.go): a change only from the Rundgang's own
   page, an admin's only by an admin; `testdata/routen.golden` is the list, and the handlers check none of it.
@@ -152,24 +151,18 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
   `gefunden`, `ebene`, `frage`, `hineingehen`, `stellen`; `window.rundgangKarte` for tests. The rooms, stairs, walls,
   the arrow and the layers are drawn by `web/plan.js` for the map and for the walk's small map alike, the devices on
   both by `web/geraete.js`.
-- `web/zeichnung.js`, `zeichnung.go`: one picture of the house (owner 2026-12-21: Homes' Hauskarte drew Robert's pixel
-  map while the Rundgang drew the plan, „two pictures of one house“). A floor from above is one list, the „Zeichnung“,
-  built by one function (`zeichnungBauen`) as the family's map draws it, in plan metres: `{etage, ha_etage, name,
-  rahmen [x0, y0, x1, y1], raeume [{umriss, art: raum|zu|draussen, name, area, etikett [x, y]|null}], treppen [{umriss,
-  etikett}] (the biggest stairwell's „Treppe“), waende [{a, b, d}] (the solid, non-glass pieces), moebel [{umriss}],
-  geraete [{entity, art (geraete.js symbolArt), x, y (the symbol, pushed aside), ax, ay (its place)}], hash}`, numbers
-  to the centimetre. The family's map paints from it (and `plan.js` `grundMalen` paints every plan, also the
-  small map's, from `grundListe`); `window.rundgangKarte.zeichnung` is the list as painted (Ablauf A-87). An
-  admin's page builds every floor's list offscreen for a phone's whole-floor view (390 css px wide) and sends each that
-  differs from the hash the server keeps (`geraete.json` `zeichnungen`, for admins): `POST zeichnung/<floor>` (admins
-  only, else 403; checked strictly: a floor of the plan, numbers within ±1000 m, at most 400 rooms, 2000 wall pieces,
-  2000 things, 500 devices, 200 points an outline, names of at most 80 letters, entity and area ids, the fixed kinds,
-  a sha256 hash) keeps it as sent in `zeichnungen/<floor>.json` beside the pictures, replaced whole (Ablauf A-85). Logs
-  `zeichnung` {etage, ergebnis: neu|gleich|fehler} on the page, `zeichnung` {etage, hash, raeume, waende, moebel,
-  geraete} or {etage, fehler} on the server. Homes gets the lists with its Hauskarte (below, Ablauf A-86).
+- `web/zeichnung.js`: one picture of the house (owner 2026-12-21: „two pictures of one house“ were one too many; since
+  2026-12-22 the one map is the Rundgang's, Homes ADR 0008). A floor from above is one list, the „Zeichnung“, built by
+  one function (`zeichnungBauen`) as the family's map draws it, in plan metres: `{etage, name, rahmen [x0, y0, x1, y1],
+  raeume [{umriss, art: raum|zu|draussen, name, etikett [x, y]|null}], treppen [{umriss, etikett}] (the biggest
+  stairwell's „Treppe“), waende [{a, b, d}] (the solid, non-glass pieces), moebel [{umriss}], geraete [{entity, art
+  (geraete.js symbolArt), x, y (the symbol, pushed aside), ax, ay (its place)}]}`, numbers to the centimetre. The
+  family's map paints from it (and `plan.js` `grundMalen` paints every plan, also the small map's, from `grundListe`);
+  `window.rundgangKarte.zeichnung` is the list as painted (Ablauf A-87). Nothing of it goes to Homes any more: the
+  floors' lists an admin's page kept for Homes' Hauskarte until 2026-12-22 (`zeichnungen/` beside the pictures) are
+  deleted once at start, logged `aufgeraeumt` {ordner, dateien} (Ablauf A-85).
 - `bilder.go`, `web/blatt.js`, `web/raeume.js`, `web/ebenen.js`: the house's setup, in an admin's sheets (owner
-  2026-12-21, „Ja, dann mach weiter.“; Homes ADR 0008: the house's setup lives here, Homes keeps switching on its
-  Hauskarte and links „Im Haus einrichten“ to `?raum=<area>`, its old `?einrichten=raeume&raum=<area>` too: that
+  2026-12-21, „Ja, dann mach weiter.“; Homes ADR 0008: the house's setup lives here, Homes links „Im Haus einrichten“ to `?raum=<area>`, its old `?einrichten=raeume&raum=<area>` too: that
   room's sheet on its floor, for everyone). Kept beside the plan, or in `RUNDGANG_BILDER`:
   - The plan picture (the layers' sheet: „Grundriss hochladen“, „Grundriss ausrichten“, „Grundriss löschen“): `POST grundriss/<floor>` a floor's plan picture (JPEG or PNG, at most 20 MB and 60 MP; made anew,
     3072 px at most, nothing of the file kept; the page makes a JPEG first, a phone's HEIC too) →
@@ -211,22 +204,13 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
     hour; a robot's one map, none put: its area's floor), once a map. A map Bumper's robot made new has no name, only
     its number (`496172622`): no name tells its floor, the new-map card asks for it;
   - `kartenplaetze.json {entity: {x, y, etage, karte}}`: a device's place as fractions of a map picture (what Homes
-    kept before the move; live data on the box), served to Homes' Hauskarte as it is until that floor's map is laid
-    (`roboterkarte.json`), then put into `platz.json` in metres by the minute's loop (`plaetzeLegen`).
+    kept before the move; live data on the box), waiting until that floor's map is laid (`roboterkarte.json`), then
+    put into `platz.json` in metres by the minute's loop (`plaetzeLegen`, Ablauf A-75).
 
   A floor's maps, the Wi-Fi from `sauger.json` on its map's floor, and their pictures come only from here (Ablauf A-73).
   `GET karten` (admins) lists them `{karten: [{sauger, sauger_name, karte, id, etage, von: admin|selbst|"", stand, px,
   fehlt, bild}]}`, `GET karten/<vacuum>/<id>` serves a picture, `POST karten/<vacuum>/<id> {etage}` puts it on a floor,
-  `DELETE karten/<vacuum>/<id>` deletes it (Ablauf A-74). Homes' Hauskarte asks with its key (`HOMES_TOKEN`; 403 with
-  the proxy header or `X-Forwarded-For`): `GET /intern/hauskarte.json` `{etagen: [{id, name, karten: [{sauger, karte,
-  typ, stand, px, bild, lage}], plaetze: {entity: {x, y, karte}}, zeichnung}]}`, each device an admin placed as a
-  fraction of the floor's laid map's picture (a place still waiting in `kartenplaetze.json` as it is there; an estimated
-  one left out), and `GET /intern/hauskarte/karte/<vacuum>/<hex>` (Ablauf A-75). First come the plan's floors that are HA
-  floors (by Homes' floors' id or name; when Homes does not answer, by the `ha_etage` of a floor's kept list), bottom up
-  as the Rundgang's chips, also without a map, each with the chip's `name` and its kept `zeichnung` (absent while none is
-  kept); then the HA floors that only have a map. The floor's laid map carries `lage` [a0 … a5]: metres = (a0·fx + a1·fy
-  + a2, a3·fx + a4·fy + a5) for fx, fy the fractions of its picture as served (an SVG's viewBox), `kartenLage.bruch`, the
-  same way as the places' fractions (Ablauf A-86).
+  `DELETE karten/<vacuum>/<id>` deletes it (Ablauf A-74).
   Lines `karte_bewahrt`, `karte_entschieden {warum: name|einzige}`, `karte_vergessen`, `karte_etage`, `karte_weg`,
   `plaetze_gelegt`; the page logs `karten`, `karte_etage`, `karte_weg`.
 - `eigen.go`, `web/karte.js`, `web/blatt.js`: an admin places by hand (owner 2026-12-19), in the thing's or the

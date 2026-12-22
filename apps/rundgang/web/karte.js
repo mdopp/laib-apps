@@ -19,7 +19,7 @@
 // `einrasten` {ja, grund, treffer, vorher, weg_m, grad, abdeckung, abstand}, `uebernommen` {gut, satz}, `grundriss_gelegt` {gut, satz};
 // window.rundgangKarte for tests.
 
-import { SYMBOL, massVon, eckenVon, etikettenLegen, etikettenMalen, zeichnungBauen, zeichnungJson, ablageStarten, passend } from './zeichnung.js';
+import { SYMBOL, massVon, eckenVon, etikettenLegen, etikettenMalen, zeichnungBauen, zeichnungJson, passend } from './zeichnung.js';
 import { grundMalen, pfeilMalen, bilderLader, karteVon, grundrissVon, bildMalen, aufBild, wlanMalen } from './plan.js';
 import { suchWorte, kurzFormen, symboleMalen, glimmen, farbeCss } from './geraete.js';
 import { blattStarten } from './blatt.js';
@@ -174,8 +174,7 @@ export function karteStarten({ haus, ich, dinge, erzaehle, innen, mitte, hinein,
     const ms = liste().sort((a, b) => b.b * b.t - a.b * a.t).filter((m) => !ruhig(m)).map((m) => ({ m, umriss: ecken(m) }));
     const gk = wahl && wahl.art === 'geraet' ? wahl.k : null;
     const gs = hand ? [] : geraete().sort((a, b) => (b.k === gk) - (a.k === gk));
-    zeichnung = zeichnungBauen(E, { mass, cx, innen, tok, moebel: ms, geraete: gs, gewaehlt: gk, namen: true,
-      bereich: (i) => (dinge.raumVonPlan(E.id, i) || {}).id, haEtage: (dinge.homesEtage(E.id) || {}).id });
+    zeichnung = zeichnungBauen(E, { mass, cx, innen, tok, moebel: ms, geraete: gs, gewaehlt: gk, namen: true });
     symbole = zeichnung.symbole;
     const pfad = grundMalen(cx, E, { px, s, d: dpr, tok, alpha: unter || gb ? 0.45 : 1, wand: hand ? '--ink' : '--muted', liste: zeichnung });
     if (hand) return handMalen(hand);
@@ -630,7 +629,6 @@ export function karteStarten({ haus, ich, dinge, erzaehle, innen, mitte, hinein,
     blatt.takt();
     if (!zug && !(modus && modus.pose && zeiger.size)) zeichnen();
   }, 500);
-  ablageStarten({ haus, dinge, erzaehle, innen, tok }); // an admin's page keeps each floor's list for Homes
   chipsZeigen();
 
   // a link from Homes (?raum=<Homes' area>, its old ?einrichten=raeume&raum=… too): that room's sheet on its floor,
