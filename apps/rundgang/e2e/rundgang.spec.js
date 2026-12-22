@@ -1603,6 +1603,30 @@ test('ablauf:A-67 an admin lays Robert\'s map by hand: drag, twist, pinch when f
   }
 });
 
+// owner 2026-12-22: „Ich richte es aus und es bleibt falsch“: saved, but where no furniture followed the map (his Keller)
+// the page kept drawing the old lay until it was loaded again; and the tabs slid under the floors' buttons
+test('ablauf:A-67 a map laid anew shows at once, also where nothing else of the floor changed; the tabs scroll below the head', async ({ page }) => {
+  await admin(page);
+  await setze(page, { etage: 'erdgeschoss', x: 3, y: 3, blick: 0, neigung: 0 });
+  const alt = await page.evaluate(() => window.rundgangDinge.robertsKarte.erdgeschoss.px_zu_m);
+  const neu = alt.map((x, i) => (i === 2 ? x + 1 : x));
+  await page.route('**/geraete.json', async (route) => { // the same floor, only Robert's map lies one metre on
+    const r = await route.fetch(), j = await r.json();
+    for (const e of j.etagen) if (e.roberts_karte) e.roberts_karte.px_zu_m = e.id === 'erdgeschoss' ? neu : e.roberts_karte.px_zu_m;
+    await route.fulfill({ response: r, json: j });
+  });
+  await page.evaluate(() => window.rundgangDinge.holen());
+  expect(await page.evaluate(() => window.rundgangDinge.robertsKarte.erdgeschoss.px_zu_m)).toEqual(neu);
+  await page.locator('#stellen').click();
+  await page.locator('#draufsicht [data-tab="ebenen"]').click();
+  const oben = await page.evaluate(() => {
+    const d = document.querySelector('#draufsicht'), k = document.querySelector('#kopf');
+    d.scrollTop = d.scrollHeight;
+    return { feld: d.getBoundingClientRect().top, kopf: k.getBoundingClientRect().bottom };
+  });
+  expect(oben.feld).toBeGreaterThanOrEqual(oben.kopf);
+});
+
 // owner 2026-12-21, on „Möbel stellen“: „Die Deckenspots kann ich nicht verschieben“; „Der Schrank … sollte von mir in
 // der Größe veränderbar sein“; the TV many times over in HA; a stereo pair on one device
 test('ablauf:A-68 every thing of the plan moves (a spot of four), a cupboard is sized and made taller; one TV of three entries; a stereo pair is one device, each speaker on its own', async ({ page }, info) => {
