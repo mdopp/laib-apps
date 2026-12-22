@@ -1320,7 +1320,7 @@ async function los() {
       }
       if (h) {
         const jetzt = performance.now();
-        if ((gemeldet.get(h) || 0) < jetzt - 1000) {
+        if (!(gemeldet.get(h) > jetzt - 1000)) { // once a second a wall, also in the page's first second
           gemeldet.set(h, jetzt);
           erzaehle('wand', { wand: h, etage: ich.e.id, x: +ich.x.toFixed(2), y: +ich.y.toFixed(2) });
         }
@@ -1339,10 +1339,35 @@ async function los() {
     if (st.e && st.e !== ich.e) etageSetzen(st.e, 'treppe');
   }
   let letzt = performance.now(), sek = letzt, bilder = 0;
+  const warten = []; // tests: who waits for how many more frames (window.rundgang.bilder, e2e only)
   function schritt(jetzt) {
+    for (let i = warten.length - 1; i >= 0; i--) if (--warten[i].n <= 0) warten.splice(i, 1)[0].fertig();
     if (document.body.dataset.ansicht !== '3d') { letzt = jetzt; sek = jetzt; bilder = 0; return; } // on the map nothing of the walk runs
     const dt = Math.min(0.2, (jetzt - letzt) / 1000); // a step stays shorter than a wall is thick
     letzt = jetzt;
+    bewegen(dt);
+    kamera.position.set(ich.x, ich.boden + AUGE, -ich.y);
+    himmel.position.copy(kamera.position);
+    kamera.rotation.y = (-ich.blick * Math.PI) / 180;
+    kamera.rotation.x = ich.neigung;
+    const t = jetzt / 1000;
+    schilder.forEach((sp, i) => {
+      sp.position.y = sp.userData.y + Math.sin(t * 0.9 + i) * 0.04;
+      const d = Math.hypot(sp.position.x - ich.x, -sp.position.z - ich.y);
+      sp.material.opacity = 0.9 * Math.max(0, Math.min(1, (d - 1.5) / 1.5));
+    });
+    dinge();
+    renderer.render(szene, kamera);
+    karte();
+    bilder++;
+    if (jetzt - sek >= 1000) {
+      erzaehle('stand', { x: +ich.x.toFixed(2), y: +ich.y.toFixed(2), boden: +ich.boden.toFixed(2), blick: Math.round(ich.blick),
+        etage: ich.e.id, raum: ich.raum ? ich.raum.name : null, lauf: +ich.lauf.toFixed(2), bilder: Math.round((bilder * 1000) / (jetzt - sek)) });
+      sek = jetzt; bilder = 0;
+    }
+  }
+  // a step of the walk: the keys and the stick move you dt seconds on, the eye follows what you stand on
+  function bewegen(dt) {
     let fw = stick.f, sw = stick.s;
     if (tasten.has('w') || tasten.has('arrowup')) fw += 1;
     if (tasten.has('s') || tasten.has('arrowdown')) fw -= 1;
@@ -1378,25 +1403,6 @@ async function los() {
     const ziel = ich.flaeche, rate = ich.teil ? 14 : 6, d = (ziel - ich.boden) * Math.min(1, dt * rate);
     ich.boden += Math.sign(d) * Math.min(Math.abs(d), HEBEN * dt);
     if (Math.abs(ziel - ich.boden) < 0.002) ich.boden = ziel;
-    kamera.position.set(ich.x, ich.boden + AUGE, -ich.y);
-    himmel.position.copy(kamera.position);
-    kamera.rotation.y = (-ich.blick * Math.PI) / 180;
-    kamera.rotation.x = ich.neigung;
-    const t = jetzt / 1000;
-    schilder.forEach((sp, i) => {
-      sp.position.y = sp.userData.y + Math.sin(t * 0.9 + i) * 0.04;
-      const d = Math.hypot(sp.position.x - ich.x, -sp.position.z - ich.y);
-      sp.material.opacity = 0.9 * Math.max(0, Math.min(1, (d - 1.5) / 1.5));
-    });
-    dinge();
-    renderer.render(szene, kamera);
-    karte();
-    bilder++;
-    if (jetzt - sek >= 1000) {
-      erzaehle('stand', { x: +ich.x.toFixed(2), y: +ich.y.toFixed(2), boden: +ich.boden.toFixed(2), blick: Math.round(ich.blick),
-        etage: ich.e.id, raum: ich.raum ? ich.raum.name : null, lauf: +ich.lauf.toFixed(2), bilder: Math.round((bilder * 1000) / (jetzt - sek)) });
-      sek = jetzt; bilder = 0;
-    }
   }
 
   // ---- the small map, in the page's own theme (owner 2026-12-21): the floor you are on as the top view draws it, the
@@ -1452,6 +1458,23 @@ async function los() {
     // for tests and pictures: into the walk where you stand; stand somewhere (boden: near which height, on a stair:
     // which tread or landing), which is inside too
     drinnen: () => drinnen('test'),
+    // tests only (the e2e's init script sets window.RUNDGANG_E2E): walk on the test's clock, not the machine's (a key
+    // held for at most sekunden, in steps of 1/60 s, until bis() holds; each step's ms, eye, floor and tread), and
+    // wait until n more frames are drawn — so a slow machine walks as far and shows the same picture, only later
+    ...(window.RUNDGANG_E2E ? {
+      gehen(taste, sekunden, bis) {
+        tasten.add(taste);
+        const spur = [];
+        try {
+          for (let n = 0; n < sekunden * 60 && !(bis && bis()); n++) {
+            bewegen(1 / 60);
+            spur.push({ t: ((n + 1) * 1000) / 60, auge: ich.boden + AUGE, flaeche: ich.flaeche, stufe: ich.teil && ich.teil.art === 'lauf' ? ich.teil.stufe : null });
+          }
+        } finally { tasten.delete(taste); }
+        return spur;
+      },
+      bilder: (n = 2) => new Promise((fertig) => warten.push({ n: n + 1, fertig })),
+    } : {}),
     setze({ x = ich.x, y = ich.y, etage, blick, neigung, boden } = {}) {
       drinnen('setze');
       const e = (etage && haus.etage(etage)) || ich.e;

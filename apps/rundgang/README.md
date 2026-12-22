@@ -362,7 +362,11 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
 - `e2e/karte-erdgeschoss.svg`: a made-up Robert under the demo's Erdgeschoss (an L sofa, a cupboard, a coffee table, a
   block, a table's legs), written by `UPDATE=1 go test -run TestDemoKarteDatei`; the made-up Homes serves it.
 - Tests: `go test ./...`; in a browser on a phone viewport: `cd e2e && npm ci && npx playwright
-  install chromium && npx playwright test`.
+  install chromium && npx playwright test`. The tests wait for what the page says, never for a time:
+  under `window.RUNDGANG_E2E` (set only by the e2e's init script) the page walks on the test's clock
+  (`rundgang.gehen(key, seconds, until)`, steps of 1/60 s, each step's eye and tread back) and says when
+  more frames are drawn (`rundgang.bilder(n)`), so a slow machine walks as far and shows the same
+  picture, only later. The phone is drawn at 1 pixel per CSS pixel (SwiftShader draws on the CPU).
 - Image: `ghcr.io/mdopp/rundgang`, built by CI on every push to main. Template:
   `../../templates/rundgang/` (route `<sites.host>.<domain>/rundgang/`, the family's login).
 
