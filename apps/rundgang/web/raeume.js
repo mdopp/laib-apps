@@ -1,6 +1,7 @@
-// „Einrichten › Räume“ (owner 2026-12-21: all setup of the house in the Rundgang's one top view, Homes ADR 0008): a
-// tapped room of the plan shows here what it is — the name it is shown by and the area of Home Assistant it is (POST
-// raum, kept over the plan in raeume.json), its photos and panoramas (POST foto/<area>, a photo taken or chosen, made
+// A room's sheet on the map (blatt.js; owner 2026-12-22: everything at one place, the map in the middle): under its
+// devices, for everyone its photos (a tap shows one big), and for an admin what the room is — the name it is shown by
+// and the area of Home Assistant it is (POST raum, kept over the plan in raeume.json), adding and deleting its photos
+// and panoramas (POST foto/<area>, a photo taken or chosen, made
 // a JPEG of at most 4096 pixels in the browser first; DELETE foto/<area>/<id> one of the Rundgang's; Homes' own until
 // they came over are shown, not deleted here), and „Möbel erkennen“ on its newest photos (POST erkennen/start, the
 // step while it runs from GET erkennen, then one list: each thing „Stimmt“ / „Stimmt nicht“ / „Umbenennen“, a lamp
@@ -49,22 +50,20 @@ export async function fragen(knopf, laeuftText, zeile, url, init = {}) {
   return { ok, j };
 }
 
-export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
-  const el = feld.querySelector('[data-raum-feld]');
-  let E = null, i = -1, hr = null, laeuft = null;
+export function raeumeStarten({ dinge, erzaehle, alsJpeg, foto, benannt = () => {} }) {
+  let el = null, E = null, i = -1, hr = null, laeuft = null, admin = false;
 
-  function zeigen(etage, index) {
-    E = etage; i = index;
+  // zeigen: room index of floor etage into the element ziel (null: nothing); darf: an admin's parts too
+  function zeigen(etage, index, ziel = el, darf = admin) {
+    E = etage; i = index; el = ziel; admin = darf;
     clearTimeout(laeuft);
+    if (!el) return;
     el.replaceChildren();
-    el.hidden = !E;
-    if (!E) return;
-    if (i < 0) { el.append(h('p', { class: 'leise', text: 'Tippe auf dem Plan einen Raum an.' })); return; }
+    if (!E || i < 0) return;
     const r = E.raeume[i], roh = E.roh.raeume[i] || {};
     hr = dinge.raumVonPlan(E.id, i);
-    const name = roh.anzeige || (hr && hr.name) || r.name;
-    erzaehle('raum', { etage: E.id, raum: r.name, bereich: hr ? hr.id : null });
-    el.append(h('h3', { text: name }));
+    erzaehle('raum', { etage: E.id, raum: r.name, bereich: hr ? hr.id : null, admin });
+    if (!admin) { if (hr) fotosZeigen(); return; }
     // the name and the area
     const nameEl = h('input', { 'data-raum-name': true, value: roh.anzeige || '', placeholder: (hr && hr.name) || r.name, maxlength: 60, 'aria-label': 'Name des Raums' });
     const wahl = h('select', { 'data-raum-bereich': true, 'aria-label': 'Bereich in Home Assistant' },
@@ -80,16 +79,22 @@ export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
       roh.anzeige = q.anzeige || undefined; r.anzeige = q.anzeige || null; // the walk's names follow; the plan's own after a reload
       if (q.bereich === '-') delete roh.bereich; else if (q.bereich) roh.bereich = q.bereich;
       await dinge.neu(); // Homes' room for it again: its devices and photos
+      benannt(E, i); // the sheet's title says the new name
       zeigen(E, i);
       el.querySelector('[data-raum-satz]').textContent = j.satz; el.querySelector('[data-raum-satz]').dataset.art = 'fertig';
     } });
-    el.append(h('div', { class: 'felder' }, h('label', {}, 'Name ', nameEl), h('label', {}, 'Bereich in Home Assistant ', wahl), speichern), satz);
+    const felder = h('div', { class: 'felder' }, h('label', {}, 'Name ', nameEl), h('label', {}, 'Bereich in Home Assistant ', wahl), h('div', { class: 'tun' }, speichern), satz);
     if (!hr) {
-      el.append(h('p', { class: 'leise', 'data-ohne-bereich': true, text: 'Dieser Raum gehört noch zu keinem Bereich in Home Assistant – wähl oben einen, dann bekommt er Fotos und Geräte.' }));
+      el.append(felder);
+      const geteilt = roh.bereich && dinge.homesRaeume(E.id).find((x) => x.id === roh.bereich);
+      el.append(h('p', { class: 'unter', 'data-ohne-bereich': true, text: geteilt
+        ? `Den Bereich „${geteilt.name}“ hat schon ein anderer Raum dieses Geschosses – dort stehen seine Fotos und „Möbel erkennen“.`
+        : 'Dieser Raum gehört noch zu keinem Bereich in Home Assistant – wähl oben einen, dann bekommt er Fotos und Geräte.' }));
       return;
     }
     fotosZeigen();
     erkennenZeigen();
+    el.append(h('h3', { text: 'Name und Bereich' }), felder);
   }
 
   // ---- the photos ----
@@ -97,7 +102,8 @@ export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
     const fotos = hr.fotos || []; // the Rundgang's own, each may be deleted
     const satz = h('p', { class: 'satz', 'aria-live': 'polite', 'data-foto-satz': true });
     const liste = h('div', { class: 'fotos', 'data-fotos': true }, ...fotos.map((id) => {
-      const bild = h('img', { src: `foto/${encodeURIComponent(hr.id)}/${encodeURIComponent(id)}?klein=1`, alt: 'Foto des Raums', loading: 'lazy' });
+      const bild = h('img', { src: `foto/${encodeURIComponent(hr.id)}/${encodeURIComponent(id)}?klein=1`, alt: 'Foto des Raums', loading: 'lazy', onclick: () => foto(hr, fotos.indexOf(id)) });
+      if (!admin) return h('figure', { 'data-foto': id }, bild);
       const weg = h('button', { class: 'weg', 'aria-label': 'Foto löschen', 'data-foto-weg': id, text: '×', onclick: async () => {
         if (!confirm('Dieses Foto löschen?')) return;
         const { ok } = await fragen(weg, '…', satz, `foto/${encodeURIComponent(hr.id)}/${encodeURIComponent(id)}`, { method: 'DELETE' });
@@ -121,7 +127,8 @@ export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
       erzaehle('foto_hoch', { gut: ok, satz: j.satz, raum: hr.id, panorama: !!j.panorama });
       if (ok) await neuZeigen(j.panorama ? 'Panorama gespeichert.' : 'Foto gespeichert.');
     });
-    el.append(h('h4', { text: `Fotos (${fotos.length})` }), liste, h('div', { class: 'knoepfe' }, knopf), satz);
+    if (!admin) { if (fotos.length) el.append(h('h3', { text: `Fotos (${fotos.length})` }), liste); return; }
+    el.append(h('h3', { text: `Fotos (${fotos.length})` }), liste, h('div', { class: 'tun' }, knopf), satz);
   }
   async function neuZeigen(satz) {
     await dinge.neu();
@@ -141,7 +148,7 @@ export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
       erzaehle('erkennen', { gut: ok, satz: j.satz, raum: hr.id, fotos: ids.length });
       if (ok) verfolgen(start, satz, liste);
     } });
-    teil.append(h('h4', { text: 'Möbel erkennen' }), h('p', { class: 'leise', text: fotos.length ? 'Die Modelle der Box schauen sich die neuesten Fotos an und sagen, was im Raum steht.' : 'Mach erst ein Foto des Raums.' }), start, satz, liste);
+    teil.append(h('h3', { text: 'Möbel erkennen' }), h('p', { class: 'unter', text: fotos.length ? 'Die Modelle der Box schauen sich die neuesten Fotos an und sagen, was im Raum steht.' : 'Mach erst ein Foto des Raums.' }), h('div', { class: 'tun' }, start), satz, liste);
     el.append(teil);
     lesen(start, satz, liste);
   }
@@ -166,7 +173,7 @@ export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
   }
   async function verfolgen(start, satz, liste) {
     const j = await lesen(start, satz, liste);
-    if (!E || !hr) return;
+    if (!E || !hr || !el || !el.isConnected) return;
     if (j && j.stand) { laeuft = setTimeout(() => verfolgen(start, satz, liste), TAKT); return; }
     start.disabled = false;
     const n = ((j && j.raeume && j.raeume[hr.id]) || { dinge: [] }).dinge.length;
@@ -183,7 +190,7 @@ export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
   function listeZeigen(liste, raum) {
     liste.replaceChildren();
     if (!raum) return;
-    for (const m of raum.modelle || []) if (m.fehler) liste.append(h('p', { class: 'leise', text: `${m.name}: ${{ fehlt: 'auf der Box nicht da', besetzt: `die Grafikkarte war besetzt${m.wer ? ` (${m.wer})` : ''}`, zeit: 'hat zu lange gebraucht', kaputt: 'gab keine lesbare Liste' }[m.fehler] || m.fehler}.` }));
+    for (const m of raum.modelle || []) if (m.fehler) liste.append(h('p', { class: 'unter', text: `${m.name}: ${{ fehlt: 'auf der Box nicht da', besetzt: `die Grafikkarte war besetzt${m.wer ? ` (${m.wer})` : ''}`, zeit: 'hat zu lange gebraucht', kaputt: 'gab keine lesbare Liste' }[m.fehler] || m.fehler}.` }));
     for (const d of raum.dinge || []) {
       const zeile = h('p', { class: 'satz', 'aria-live': 'polite' });
       const wort = async (knopf, tun, extra = {}) => {
@@ -198,7 +205,7 @@ export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
         if (neu != null && neu.trim() && neu.trim() !== d.name) wort(um, 'umbenennen', { neu: neu.trim() });
       } });
       const von = d.sicher ? 'beide Modelle' : (d.von || []).join(', ') || 'von Hand';
-      liste.append(h('div', { class: 'ding', 'data-ding': d.name }, h('span', {}, h('b', { text: d.name }), h('small', { text: ` ${d.sicher ? '' : 'vermutet · '}${von}` })), h('span', { class: 'knoepfe' }, ja, nein, um), zeile));
+      liste.append(h('div', { class: 'ding', 'data-ding': d.name }, h('span', {}, h('b', { text: d.name }), h('small', { text: ` ${d.sicher ? '' : 'vermutet · '}${von}` })), h('span', { class: 'chips' }, ja, nein, um), zeile));
     }
     for (const v of (raum.verbindungen || []).filter((x) => x.frage && !x.still)) { // which device a lamp or blind is
       const zeile = h('p', { class: 'satz', 'aria-live': 'polite' });
@@ -209,7 +216,7 @@ export function raeumeStarten({ feld, dinge, erzaehle, alsJpeg }) {
       };
       const chips = [...v.wahl.map((k) => { const b = h('button', { text: k.name, onclick: () => wahl(b, k.id) }); return b; })];
       const keine = h('button', { text: 'keine davon', onclick: () => wahl(keine, 'keine') });
-      liste.append(h('div', { class: 'frage', 'data-frage': v.ding }, h('p', { text: `Welches Gerät ist ${v.artikel || ''} ${v.ding}?`.replace(/\s+/g, ' ') }), h('span', { class: 'knoepfe' }, ...chips, keine), zeile));
+      liste.append(h('div', { class: 'frage', 'data-frage': v.ding }, h('p', { text: `Welches Gerät ist ${v.artikel || ''} ${v.ding}?`.replace(/\s+/g, ' ') }), h('span', { class: 'chips' }, ...chips, keine), zeile));
     }
   }
 

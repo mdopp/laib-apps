@@ -1,5 +1,5 @@
 // A device, one way in every view (owner 2026-12-21: „Man hat mit Editieren und so weiter viele gleiche Darstellungen
-// und Wege. Führst du die zusammen?“): the 3D walk (dinge.js, its mesh), the top view (draufsicht.js, its symbol) and
+// und Wege. Führst du die zusammen?“): the 3D walk (dinge.js, its mesh), the map (karte.js, its symbol) and
 // the small map of the walk (rundgang.js) take from here what kind a device is and how high it stands, which shape it
 // takes from the thing of the plan it is, which entities are one device, the symbol it wears and the words it is
 // called and found by, its live state (only HA's: on, its colour, its words, whether a tap switches it) and how that
@@ -20,6 +20,8 @@ const ARTEN = {
   lautsprecher: { hoehe: 0.9, wort: 'Lautsprecher', suche: ['tv', 'fernseher', 'fernsehen', 'soundbar', 'lautsprecher', 'musik', 'radio', 'box'] },
   sauger: { hoehe: 0.05, wort: 'Sauger', suche: ['sauger', 'staubsauger', 'roboter'] },
   heizung: { hoehe: 0.45, wort: 'Heizung', suche: ['heizung', 'thermostat'] },
+  sensor: { hoehe: 1.5, wort: 'Sensor', suche: ['sensor', 'temperatur', 'feuchte', 'messer'] },
+  schloss: { hoehe: 1.05, wort: 'Schloss', suche: ['schloss', 'tuer', 'tuerschloss'] },
 };
 
 // hoeheVon: how high a device of kind art stands in 3D, sonst for a kind with none
@@ -32,7 +34,7 @@ export const artWort = (d) => (symbolArt(d) === 'tv' ? 'TV' : (ARTEN[d.art] && A
 // symbolArt: which symbol a device wears
 export function symbolArt(d) {
   if (d.art === 'lautsprecher') return d.form === 'tv' || /tv|fernseh|soundbar|beam/i.test(`${d.name} ${d.moebel || ''}`) ? 'tv' : 'lautsprecher';
-  return { licht: 'licht', rollo: 'rollo', schalter: 'schalter', heizung: 'heizung', sauger: 'sauger' }[d.art] || 'sensor';
+  return { licht: 'licht', rollo: 'rollo', schalter: 'schalter', heizung: 'heizung', sauger: 'sauger', schloss: 'schloss' }[d.art] || 'sensor';
 }
 
 // the shape a linked device takes from its thing's name: hanging from the ceiling (and how far), a strip,
@@ -86,10 +88,14 @@ export function geraeteGruppen(ds, istDing = () => false, hatPlatz = () => false
 }
 
 // ---- the live state: only what HA says now, never a place or a guess of Homes' ----
-// liveVon: of Homes' device d, the fields that change while the house is lived in (those it sends)
+// liveVon: of Homes' device d, the fields that change while the house is lived in (those it sends): on, its words, its
+// colour, whether it switches, and what a Homes with the grown relay adds (its section A1): how a tap acts (`tippen`),
+// a light's brightness and whether it dims, the colours it offers, a blind's height and whether it is set, a sensor's
+// value, a vacuum's battery. A field Homes does not send is not there (a Homes of before: the tap toggles, no slider)
+const LIVE = ['an', 'zustand', 'farbe', 'schaltbar', 'tippen', 'hell', 'dimmbar', 'farben', 'farbwahl', 'position', 'positionierbar', 'wert', 'akku'];
 export function liveVon(d) {
   const z = {};
-  for (const k of ['an', 'zustand', 'farbe', 'schaltbar']) if (d && k in d) z[k] = d[k];
+  for (const k of LIVE) if (d && k in d) z[k] = d[k];
   return z;
 }
 // farbeCss: a lamp's own colour as HA says it (sRGB), as css; sonst when it says none
@@ -197,6 +203,7 @@ export function symbolMalen(cx, d, x, y, R, { tok, dpr = 1, sel = false, z = {},
   else if (art === 'schalter') { cx.strokeRect(x - 4 * u, y - 7 * u, 8 * u, 14 * u); kreis(0, z.an ? -3 : 3, 2, true); }
   else if (art === 'heizung') { for (const a of [-5, -1.7, 1.7, 5]) linie(a, -6, a, 6); }
   else if (art === 'sauger') { kreis(0, 0, 6, false); kreis(0, -2, 1.5, true); }
+  else if (art === 'schloss') { cx.strokeRect(x - 5 * u, y - 1 * u, 10 * u, 8 * u); cx.beginPath(); cx.arc(x, y - 1 * u, 3.5 * u, Math.PI, 0); cx.stroke(); }
   else { kreis(0, 0, 2, true); cx.beginPath(); cx.arc(x, y, 6 * u, -0.8, 0.8); cx.stroke(); }
 }
 

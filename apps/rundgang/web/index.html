@@ -2,205 +2,158 @@
 <html lang="de">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>Rundgang</title>
 <link rel="stylesheet" href="gestaltung.css">
 <style>
+  /* One map (owner 2026-12-22: „Ich möchte an einem Ort alles machen können. Die Karte im Zentrum.“): the floor's plan
+     fills the screen; on top the floors, the search and the layers; a tap opens one sheet at the bottom; the 3D walk
+     is entered from a room's sheet and left by its one control */
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--ink); font-family: var(--font); }
-  #welt { position: fixed; inset: 0; touch-action: none; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  button, input, select { font: inherit; color: inherit; }
+  button { min-height: 44px; border: 1px solid var(--edge); border-radius: var(--radius-pill); background: var(--panel);
+    padding: 0 var(--space-4); cursor: pointer; }
+  button:active { transform: scale(.97); }
+  button[disabled] { opacity: .55; }
+  button[aria-busy="true"] { background: var(--accent-soft); }
+  [hidden] { display: none !important; }
+  #plan { position: fixed; left: 0; top: 70px; width: 100%; height: calc(100% - 70px); touch-action: none; display: block; } /* karte.js KOPF */
+  #kopf { position: fixed; top: calc(var(--space-3) + env(safe-area-inset-top)); left: var(--space-3); right: var(--space-3); z-index: 4;
+    display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-2); pointer-events: none; }
+  #kopf > * { pointer-events: auto; }
+  #etagen { display: flex; overflow-x: auto; max-width: calc(100% - 108px); background: var(--panel); border: 1px solid var(--edge);
+    border-radius: var(--radius-pill); scrollbar-width: none; }
+  #etagen button { border: 0; background: none; white-space: nowrap; padding: 0 var(--space-3); }
+  #etagen button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .rechts { display: flex; gap: var(--space-2); }
+  .rund { width: 46px; height: 46px; padding: 0; display: grid; place-items: center; }
+  .rund svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .rund[aria-expanded="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+  /* the sheet: one at a time, only what fits the thing chosen */
+  #blatt { position: fixed; left: 0; right: 0; bottom: 0; z-index: 5; max-width: 560px; margin: 0 auto; max-height: 52vh; overflow-y: auto;
+    background: var(--panel); border: 1px solid var(--edge); border-bottom: 0; border-radius: var(--radius-m) var(--radius-m) 0 0;
+    padding: var(--space-3) var(--space-4) calc(var(--space-4) + env(safe-area-inset-bottom)); }
+  #blatt h2 { margin: 0; font-size: var(--text-l); font-weight: 600; }
+  #blatt h3 { margin: var(--space-4) 0 var(--space-1); font-size: var(--text-m); }
+  #blatt p { margin: 2px 0 0; }
+  .unter { color: var(--muted); }
+  .zeile { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+  .tun { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-3); }
+  .tun button, .tun label.knopf { background: var(--accent-soft); border-color: transparent; }
+  .tun .haupt { background: var(--accent); color: var(--accent-ink); }
+  .tun button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  label.knopf { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--space-4); border-radius: var(--radius-pill); cursor: pointer; }
+  label.knopf[aria-busy="true"] { opacity: .7; }
+  .satz { min-height: 1.3em; color: var(--muted); font-size: var(--text-s); }
+  .satz[data-art="fehler"] { color: var(--bad); }
+  .satz[data-art="fertig"] { color: var(--ok); }
+  input[type=range] { width: 100%; accent-color: var(--accent); margin: var(--space-3) 0 0; min-height: 32px; }
+  .regler { display: block; margin-top: var(--space-2); font-size: var(--text-s); color: var(--muted); }
+  input[type=search], input[type=text], input:not([type]), select { width: 100%; min-height: 46px; border-radius: var(--radius-s); border: 1px solid var(--edge);
+    background: var(--bg); padding: 0 var(--space-3); }
+  .eintrag { display: flex; justify-content: space-between; align-items: center; gap: var(--space-2); width: 100%; background: none; border: 0;
+    border-bottom: 1px solid var(--line); border-radius: 0; padding: 0 2px; min-height: 50px; text-align: left; }
+  .eintrag > span:last-child { color: var(--muted); font-size: var(--text-s); text-align: right; }
+  .eintrag[aria-busy="true"] { background: var(--accent-soft); }
+  .schalt { width: 52px; height: 30px; min-height: 30px; border-radius: 15px; background: var(--line); position: relative; flex: none; padding: 0; border: 1px solid var(--edge); }
+  .schalt i { position: absolute; width: 24px; height: 24px; border-radius: 50%; background: var(--muted); top: 2px; left: 3px; transition: left .15s; }
+  .schalt[aria-checked="true"] { background: var(--accent); border-color: var(--accent); }
+  .schalt[aria-checked="true"] i { left: 23px; background: var(--accent-ink); }
+  .chips { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: var(--space-2); }
+  .masse { display: grid; grid-template-columns: 1fr auto auto; gap: var(--space-2); align-items: center; margin-top: var(--space-3); }
+  .masse button { min-width: 52px; padding: 0; }
+  .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-1); margin-top: var(--space-2); }
+  .fotos figure { margin: 0; position: relative; }
+  .fotos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-s); display: block; cursor: pointer; }
+  .fotos .weg { position: absolute; top: 2px; right: 2px; min-width: 2rem; min-height: 2rem; padding: 0; }
+  .ding, .frage, .karte { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1); align-items: center;
+    border-top: 1px solid var(--line); padding-top: var(--space-2); margin-top: var(--space-2); }
+  .ding small, .karte small { color: var(--muted); }
+  .ding button { min-height: 38px; padding: 0 var(--space-3); }
+  .ding button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+  .karte img { width: 4.5rem; aspect-ratio: 1; object-fit: contain; border-radius: var(--radius-s); background: var(--bg); }
+  .karte > div { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+  .felder label { display: block; font-size: var(--text-s); color: var(--muted); margin-top: var(--space-2); }
+  /* Robert's Wi-Fi: a traffic light, data colours (the household's design has no yellow) */
+  :root { --wlan-gut: var(--ok); --wlan-mittel: #eab308; --wlan-schwach: var(--bad); }
+  .legende { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: var(--space-1) 0 var(--space-2); font-size: var(--text-s); color: var(--muted); }
+  .legende ul { display: flex; gap: var(--space-3); list-style: none; margin: 0; padding: 0; }
+  .legende li { display: flex; align-items: center; gap: var(--space-1); }
+  .legende li::before { content: ""; width: 12px; height: 12px; border-radius: 3px; opacity: .7; }
+  .legende .gut::before { background: var(--wlan-gut); } .legende .mittel::before { background: var(--wlan-mittel); } .legende .schwach::before { background: var(--wlan-schwach); }
+  /* Robert's new map: one card at the bottom */
+  #frage { position: fixed; left: var(--space-3); right: var(--space-3); bottom: calc(var(--space-4) + env(safe-area-inset-bottom)); z-index: 4;
+    max-width: 536px; margin: 0 auto; background: var(--panel); border: 1px solid var(--accent);
+    border-radius: var(--radius-m); padding: var(--space-3) var(--space-4); }
+  #frage b { display: block; }
+  /* the 3D walk: shown only inside, its one way back at the top left */
+  #drinnen { position: fixed; inset: 0; z-index: 6; }
+  #welt { position: absolute; inset: 0; touch-action: none; }
   #welt canvas { display: block; width: 100%; height: 100%; }
-  .leiste { position: fixed; left: var(--space-2); right: var(--space-2); display: flex; gap: var(--space-2); flex-wrap: wrap; pointer-events: none; }
-  /* one calm order, phone first, as Homes' Hauskarte (owner 2026-12-21: „Bessere Struktur der Seite, die weniger
-     verwirrend ist“): on top the one 2D/3D switch and the floors; then the view; under it the layers, their legend
-     while one is on, and an admin's „Einrichten“ */
-  #kopf { top: var(--space-2); z-index: 6; align-items: center; }
-  #oben { top: calc(var(--space-2) + 52px); }
-  .leiste > * { pointer-events: auto; }
-  button { font: inherit; font-size: var(--text-s); border: 1px solid var(--edge); border-radius: var(--radius-s);
-    background: var(--panel); color: var(--ink); padding: var(--space-2) var(--space-3); min-height: 40px; opacity: .92; }
-  button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
-  button:active { transform: scale(.96); }
-  #ort { font-size: var(--text-s); background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s);
-    padding: var(--space-2) var(--space-3); opacity: .92; }
-  #karte { position: fixed; right: var(--space-2); top: calc(var(--space-2) + 52px); width: 112px; height: 150px;
+  #welt::after { content: ""; position: absolute; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%;
+    background: var(--panel); border: 1px solid var(--muted); opacity: .7; pointer-events: none; }
+  #zurKarte { position: absolute; top: calc(var(--space-3) + env(safe-area-inset-top)); left: var(--space-3); z-index: 2; font-weight: 600; }
+  #ort { position: absolute; top: calc(var(--space-3) + 56px + env(safe-area-inset-top)); left: var(--space-3); font-size: var(--text-s); background: var(--panel);
+    border: 1px solid var(--edge); border-radius: var(--radius-pill); padding: var(--space-1) var(--space-3); opacity: .92; }
+  #karte { position: absolute; right: var(--space-3); top: calc(var(--space-3) + env(safe-area-inset-top)); width: 112px; height: 150px;
     background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s); opacity: .9; pointer-events: none; }
   /* the help: once a device, small, at the bottom above the joystick, never over the middle of the view */
-  #hilfe { position: fixed; left: 50%; bottom: calc(var(--space-3) + 122px); transform: translateX(-50%); max-width: calc(100% - 2 * var(--space-3));
+  #hilfe { position: absolute; left: 50%; bottom: calc(var(--space-3) + 122px); transform: translateX(-50%); max-width: calc(100% - 2 * var(--space-3));
     width: max-content; text-align: center; background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-pill);
     padding: var(--space-1) var(--space-3); font-size: calc(var(--text-s) * .9); color: var(--muted); opacity: .92; pointer-events: none; transition: opacity .8s; }
   #hilfe.weg { opacity: 0; }
-  /* the joystick: always at the bottom left, above the floors' buttons, thumb-sized, see-through */
-  #stick { position: fixed; left: var(--space-3); bottom: var(--space-3); width: 110px; height: 110px; border-radius: 50%;
+  /* the joystick: always at the bottom left, thumb-sized, see-through */
+  #stick { position: absolute; left: var(--space-3); bottom: calc(var(--space-3) + env(safe-area-inset-bottom)); width: 110px; height: 110px; border-radius: 50%;
     border: 2px solid var(--edge); background: var(--line); opacity: .6; touch-action: none; z-index: 2; cursor: grab; }
   #stick i { position: absolute; left: 50%; top: 50%; width: 46px; height: 46px; margin: -23px 0 0 -23px; pointer-events: none;
     border-radius: 50%; background: var(--accent-soft); border: 2px solid var(--accent); transition: transform .12s ease-out; }
   #stick:active { opacity: .85; }
   #stick:active i { transition: none; }
-  #hinweis { position: fixed; left: var(--space-2); top: calc(var(--space-2) + 100px); max-width: calc(100% - 140px); display: flex; align-items: center;
+  #hinweis { position: absolute; left: var(--space-3); top: calc(var(--space-3) + 96px); max-width: calc(100% - 140px); display: flex; align-items: center;
     gap: var(--space-1); background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s);
     padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3); font-size: var(--text-s); opacity: .94; }
   #hinweis button { min-height: 32px; min-width: 32px; padding: 0; border: 0; background: none; color: var(--muted); }
   #hinweis button::before { content: "×"; font-size: var(--text-l); }
   /* the thing you look at: one small line beside it, never wider than most of the screen */
-  #schild { position: fixed; left: 0; top: 0; max-width: 70vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  #schild { position: fixed; left: 0; top: 0; max-width: 70vw; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; z-index: 7;
     font-size: calc(var(--text-m) * .9); line-height: 1.3; padding: 2px var(--space-2); background: var(--panel); color: var(--ink);
     border: 1px solid var(--edge); border-radius: var(--radius-pill); pointer-events: none; opacity: 0; transition: opacity .15s; }
   #schild small { font-size: var(--text-s); color: var(--muted); margin-left: var(--space-1); }
-  #ziel { position: fixed; left: 50%; top: 58%; transform: translateX(-50%); border-color: var(--accent); }
+  #ziel { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); border-color: var(--accent); }
   #ziel[aria-busy="true"] { background: var(--accent-soft); }
-  #welt::after { content: ""; position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px; border-radius: 50%;
-    background: var(--panel); border: 1px solid var(--muted); opacity: .7; pointer-events: none; }
   #foto { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; align-items: center;
-    justify-content: center; gap: var(--space-2); padding: var(--space-3); z-index: 3; }
-  #foto[hidden], #hinweis[hidden], #ziel[hidden], #schild[hidden] { display: none; }
+    justify-content: center; gap: var(--space-2); padding: var(--space-3); z-index: 9; }
   #foto img { width: 100%; max-height: 78vh; object-fit: contain; border-radius: var(--radius-s); }
-  .legende[hidden], .legende ul[hidden], #bedienung [hidden] { display: none; }
-  /* the switch 2D | 3D: one control, the view you are in marked */
-  .umschalter, .ebenen-wahl { display: inline-flex; padding: 0; overflow: hidden; border-radius: var(--radius-pill); border: 1px solid var(--edge);
-    background: var(--panel); opacity: 1; }
-  .umschalter span { display: flex; align-items: center; padding: 0 var(--space-3); min-height: 38px; font-weight: 600; }
-  body[data-ansicht="2d"] .umschalter [data-seite="2d"], body[data-ansicht="3d"] .umschalter [data-seite="3d"] { background: var(--accent); color: var(--accent-ink); }
-  #etagen { display: flex; gap: var(--space-1); flex-wrap: wrap; }
-  #etagen button { border-radius: var(--radius-pill); min-height: 40px; }
-  /* the layers: one segmented row, each segment on or off (Homes' „Geräte | WLAN“) */
-  .ebenen-wahl button { border: 0; border-radius: 0; background: none; min-height: 38px; padding: 0 var(--space-3); font-weight: 600; opacity: 1; }
-  .ebenen-wahl button + button { border-left: 1px solid var(--edge); }
-  .ebenen-wahl button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-  #bedienung { position: fixed; right: var(--space-2); bottom: var(--space-3); z-index: 2; display: flex; flex-direction: column;
-    align-items: flex-end; gap: var(--space-1); max-width: calc(100% - 150px); }
-  #bedienung .legende { background: var(--panel); border: 1px solid var(--edge); border-radius: var(--radius-s); padding: var(--space-1) var(--space-2); }
-  #draufsicht #bedienung { position: static; max-width: none; align-items: flex-start; }
-  #draufsicht #bedienung .legende { background: none; border: 0; padding: 0; }
-  #draufsicht[data-einrichten="true"] #stellen { display: none; } /* „Fertig“ leaves it */
-  /* Robert's Wi-Fi: a traffic light, data colours (the household's design has no yellow) */
-  :root { --wlan-gut: var(--ok); --wlan-mittel: #eab308; --wlan-schwach: var(--bad); }
-  body[data-ansicht="2d"] #stick, body[data-ansicht="2d"] #ziel { display: none; }
-  .legende { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-3); margin: 0; font-size: var(--text-s); }
-  .legende ul { display: flex; gap: var(--space-3); list-style: none; margin: 0; padding: 0; }
-  .legende li { display: flex; align-items: center; gap: var(--space-1); }
-  .legende li::before { content: ""; width: 12px; height: 12px; border-radius: 3px; opacity: .7; }
-  .legende .gut::before { background: var(--wlan-gut); } .legende .mittel::before { background: var(--wlan-mittel); } .legende .schwach::before { background: var(--wlan-schwach); }
-  #stellen[hidden], #draufsicht[hidden], #draufsicht [data-hand-feld][hidden],  [data-hinweis][hidden], #draufsicht .knoepfe button[hidden] { display: none; }
-  /* it scrolls below the head (#kopf), never under it; the shadow is the head's ground */
-  #draufsicht { position: fixed; inset: calc(var(--space-2) + 52px) 0 0; box-shadow: 0 -80px 0 var(--bg); background: var(--bg); display: flex; flex-direction: column;
-    gap: var(--space-2); padding: 0 var(--space-2) var(--space-2); z-index: 5; overflow-y: auto; }
-  #draufsicht .zeile { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
-  #draufsicht .zeile h2 { margin-right: auto; }
-  #draufsicht[data-bearbeiten="false"] [data-nur-bearbeiten], #draufsicht[data-einrichten="false"] [data-nur-einrichten] { display: none; }
-  #draufsicht[data-einrichten="false"] [data-teil], #draufsicht[data-tab="grundriss"] [data-teil]:not([data-teil="grundriss"]),
-  #draufsicht[data-tab="raeume"] [data-teil]:not([data-teil="raeume"]), #draufsicht[data-tab="moebel"] [data-teil],
-  #draufsicht[data-tab="ebenen"] [data-teil]:not([data-teil="ebenen"]), #draufsicht [data-raum-feld][hidden], #draufsicht [data-karten-feld][hidden] { display: none; }
-  #draufsicht .reiter { display: flex; gap: 2px; overflow-x: auto; border-bottom: 1px solid var(--edge); }
-  #draufsicht .reiter button { flex: 1 0 auto; border-radius: var(--radius-s) var(--radius-s) 0 0; border-bottom: 0; }
-  #draufsicht .reiter button[aria-selected="true"] { background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
-  #draufsicht label.knopf { display: inline-flex; align-items: center; cursor: pointer; padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--edge); border-radius: var(--radius-s); background: var(--panel); font-size: var(--text-s); min-height: 40px; box-sizing: border-box; }
-  #draufsicht label.knopf[aria-busy="true"] { background: var(--accent-soft); }
-  #draufsicht[data-hand="karte"] [data-karten-feld] { display: none; } /* laying the map by hand: the plan has the room */
-  #draufsicht [data-karten-feld] { height: 34vh; flex: none; overflow-y: auto; /* its size fixed: the plan never jumps when the list comes */ display: flex; flex-direction: column; gap: var(--space-2); }
-  #draufsicht [data-karten-feld] h3, #draufsicht [data-karten-feld] h4 { margin: 0; font-size: var(--text-m); }
-  #draufsicht [data-karten-feld] h4 { font-size: var(--text-s); color: var(--muted); }
-  #draufsicht .karte { display: flex; gap: var(--space-2); align-items: flex-start; border-top: 1px solid var(--line); padding-top: var(--space-2); }
-  #draufsicht .karte img { width: 5.5rem; aspect-ratio: 1; object-fit: contain; border-radius: var(--radius-s); background: var(--panel); flex: none; }
-  #draufsicht .karte > div { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
-  #draufsicht .karte small { color: var(--muted); font-size: var(--text-s); }
-  #draufsicht .neue-karte { display: flex; gap: var(--space-2); align-items: flex-start; padding: var(--space-2); margin-bottom: var(--space-2); border-radius: var(--radius-s);
-    background: var(--accent-soft); border: 1px solid var(--accent); }
-  #draufsicht .neue-karte img { width: 4.5rem; aspect-ratio: 1; object-fit: contain; border-radius: var(--radius-s); background: var(--panel); flex: none; }
-  #draufsicht .neue-karte > div { display: flex; flex-direction: column; gap: var(--space-1); flex: 1; min-width: 0; }
-  #draufsicht .neue-karte small { color: var(--muted); font-size: var(--text-s); }
-  #draufsicht .neue-karte .chips { display: flex; flex-wrap: wrap; gap: var(--space-1); }
-  #draufsicht .neue-karte .chip { min-height: 40px; padding: 0 var(--space-3); border-radius: var(--radius-pill); }
-  #draufsicht .neue-karte .chip[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
-  #draufsicht .karte .knoepfe { justify-content: flex-start; align-items: center; }
-  #draufsicht .karte select { font: inherit; font-size: var(--text-m); padding: var(--space-1) var(--space-2); min-height: 40px;
-    border: 1px solid var(--edge); border-radius: var(--radius-s); background: var(--bg); color: var(--ink); }
-  #draufsicht .karte select[aria-busy="true"] { background: var(--accent-soft); }
-  #draufsicht .satz[data-art="laeuft"] { color: var(--muted); }
-  #draufsicht [data-raum-feld] { max-height: 38vh; overflow-y: auto; display: flex; flex-direction: column; gap: var(--space-2); }
-  #draufsicht [data-raum-feld] h3, #draufsicht [data-raum-feld] h4 { margin: 0; font-size: var(--text-m); }
-  #draufsicht [data-raum-feld] h4 { font-size: var(--text-s); color: var(--muted); }
-  #draufsicht [data-raum-feld] .felder { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: end; }
-  #draufsicht [data-raum-feld] label { display: flex; flex-direction: column; font-size: var(--text-s); color: var(--muted); }
-  #draufsicht [data-raum-feld] input, #draufsicht [data-raum-feld] select { font: inherit; font-size: var(--text-m); padding: var(--space-1) var(--space-2);
-    border: 1px solid var(--edge); border-radius: var(--radius-s); background: var(--bg); color: var(--ink); }
-  #draufsicht .fotos { display: grid; grid-template-columns: repeat(auto-fill, minmax(5.5rem, 1fr)); gap: var(--space-1); }
-  #draufsicht .fotos figure { margin: 0; position: relative; }
-  #draufsicht .fotos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--radius-s); display: block; }
-  #draufsicht .fotos .weg { position: absolute; top: 2px; right: 2px; min-width: 2rem; min-height: 2rem; padding: 0; }
-  #draufsicht .leise { color: var(--muted); }
-  #draufsicht .satz { min-height: 1.2em; }
-  #draufsicht .satz[data-art="fehler"] { color: var(--warn); }
-  #draufsicht .ding, #draufsicht .frage { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-1); align-items: center;
-    border-top: 1px solid var(--line); padding-top: var(--space-1); }
-  #draufsicht .ding small { color: var(--muted); }
-  #draufsicht .ding button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
-  #draufsicht h2 { margin: 0; font-size: var(--text-m); }
-  #draufsicht > * { flex-shrink: 0; } /* the page scrolls; nothing above or under the map is squeezed away */
-  #draufsicht .kartenfeld { position: relative; flex: 1 0 45vh; min-height: 0; display: flex; }
-  #draufsicht .kartenfeld [data-ganz] { position: absolute; right: var(--space-2); top: var(--space-2); }
-  #draufsicht canvas { flex: 1; min-height: 0; width: 100%; touch-action: none; background: var(--panel); border: 1px solid var(--edge);
-    border-radius: var(--radius-s); }
-  #draufsicht p { margin: 0; font-size: var(--text-s); }
-  #draufsicht [role=status] { min-height: 2.8em; } /* two lines kept: a sentence that wraps never moves the plan */
-  #draufsicht [role=status][data-art="fehler"] { color: var(--warn); }
-  #draufsicht [data-masse][data-leer] { visibility: hidden; } /* kept in place: the plan never jumps when a thing is chosen */
-  #draufsicht [data-hinweis] { background: var(--warn-soft); border-radius: var(--radius-s); padding: var(--space-2); }
-  #draufsicht .knoepfe { display: flex; flex-wrap: wrap; gap: var(--space-2); justify-content: flex-end; }
-  #draufsicht button[disabled] { opacity: .5; }
-  #draufsicht button[aria-busy="true"] { background: var(--accent-soft); }
-  #draufsicht [data-mehr] { margin-right: auto; }
-  #draufsicht [data-mehr-feld][hidden] { display: none; } /* the rare ones, behind „Mehr …“ */
-  #draufsicht[data-einrichten="true"][data-tab="grundriss"] .ebenen-wahl, #draufsicht[data-einrichten="true"][data-tab="raeume"] .ebenen-wahl { display: none; } /* one task at a time */
-  #draufsicht [data-geraete-feld] { max-height: 42vh; display: flex; flex-direction: column; gap: var(--space-1); }
-  #draufsicht [data-geraete-feld][hidden] { display: none; }
-  #draufsicht [data-suche] { font: inherit; font-size: var(--text-m); padding: var(--space-2); border: 1px solid var(--edge);
-    border-radius: var(--radius-s); background: var(--panel); color: var(--ink); }
-  #draufsicht [data-geraete-liste] { overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
-  #draufsicht [data-geraete-liste] h3 { margin: var(--space-2) 0 0; font-size: var(--text-s); color: var(--muted); font-weight: 600; }
-  #draufsicht [data-geraete-liste] p { color: var(--muted); }
-  #draufsicht [data-geraete-liste] button { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2);
-    text-align: left; min-height: 44px; }
-  #draufsicht [data-geraete-liste] button small { color: var(--muted); font-size: var(--text-s); white-space: nowrap; }
-  #draufsicht [data-geraete-liste] button[aria-current="true"] { border-color: var(--accent); }
-  #fehler { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: var(--space-5); text-align: center; }
+  body[data-ansicht="karte"] #schild { display: none; }
+  #fehler { position: fixed; inset: 0; z-index: 10; display: none; align-items: center; justify-content: center; padding: var(--space-5);
+    text-align: center; background: var(--bg); }
 </style>
 </head>
-<body data-ansicht="3d">
-<div id="welt"></div>
-<div id="kopf" class="leiste"><button id="ansicht" class="umschalter" aria-label="Draufsicht (2D) mit den Geräten"><span data-seite="2d">2D</span><span data-seite="3d">3D</span></button><span id="etagen"></span></div>
-<div id="oben" class="leiste"><span id="ort">Lädt das Haus …</span></div>
-<div id="bedienung">
-  <div class="ebenen-wahl" role="group" aria-label="Ebenen"><button data-ebene-geraete aria-pressed="true">Geräte</button><button data-ebene aria-pressed="false" hidden>Roberts Karte</button><button data-wlan aria-pressed="false" hidden>WLAN</button><button data-grundriss-ebene aria-pressed="false" hidden>Grundriss</button></div>
-  <div data-legende class="legende" hidden><span></span><ul><li class="gut">gut</li><li class="mittel">mittel</li><li class="schwach">schwach</li></ul></div>
-  <button id="stellen" hidden aria-pressed="false">Einrichten</button>
+<body data-ansicht="karte">
+<canvas id="plan" aria-label="Das Geschoss von oben mit seinen Räumen, Möbeln und Geräten; antippen zeigt, was es ist und was es kann"></canvas>
+<div id="kopf">
+  <div id="etagen" role="group" aria-label="Geschosse"></div>
+  <span class="rechts">
+    <button id="suche" class="rund" aria-label="Suchen" aria-expanded="false"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5 21 21"/></svg></button>
+    <button id="ebenen" class="rund" aria-label="Was die Karte zeigt" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5zM3 13l9 5 9-5"/></svg></button>
+  </span>
 </div>
-<canvas id="karte" width="224" height="300" aria-label="Grundriss mit deinem Standort"></canvas>
-<div id="hilfe" class="weg">Kreis unten links: gehen · sonst ziehen: umsehen<br>Tastatur: W A S D oder Pfeile</div>
-<div id="stick" role="application" aria-label="Gehen: den Knopf in die Richtung ziehen"><i></i></div>
-<button id="ziel" hidden></button>
-<div id="hinweis" role="status" aria-live="polite" hidden><span></span><button type="button" aria-label="Hinweis schließen"></button></div>
+<div id="frage" role="group" aria-label="Neue Karte von Robert" hidden></div>
+<section id="blatt" role="dialog" aria-label="Was gewählt ist" hidden></section>
+<div id="drinnen" hidden>
+  <div id="welt"></div>
+  <button id="zurKarte">Zur Karte</button>
+  <span id="ort">Lädt das Haus …</span>
+  <canvas id="karte" width="224" height="300" aria-label="Grundriss mit deinem Standort"></canvas>
+  <div id="hilfe" class="weg">Kreis unten links: gehen · sonst ziehen: umsehen<br>Tastatur: W A S D oder Pfeile</div>
+  <div id="stick" role="application" aria-label="Gehen: den Knopf in die Richtung ziehen"><i></i></div>
+  <button id="ziel" hidden></button>
+  <div id="hinweis" role="status" aria-live="polite" hidden><span></span><button type="button" aria-label="Hinweis schließen"></button></div>
+</div>
 <div id="schild" aria-hidden="true"></div>
 <div id="foto" hidden role="dialog" aria-label="Foto des Raums"><img alt=""><p></p>
   <span><button data-weiter>Nächstes Foto</button> <button data-zu>Schließen</button></span></div>
-<div id="draufsicht" hidden role="dialog" aria-label="Das Geschoss von oben, mit den Geräten" data-bearbeiten="false">
-  <div class="zeile" data-nur-einrichten><h2>Draufsicht</h2></div>
-  <div class="reiter" role="tablist" aria-label="Was einrichten" data-nur-einrichten><button role="tab" data-tab="grundriss" aria-selected="false">Grundriss</button><button role="tab" data-tab="raeume" aria-selected="false">Räume</button><button role="tab" data-tab="moebel" aria-selected="true">Möbel &amp; Geräte</button><button role="tab" data-tab="ebenen" aria-selected="false">Ebenen</button></div>
-  <p data-hinweis hidden></p>
-  <div class="kartenfeld"><canvas aria-label="Das Geschoss von oben mit den Möbeln und Geräten; ein Gerät antippen schaltet es"></canvas><button data-ganz hidden>Ganzes Geschoss</button></div>
-  <div data-bedienung-platz></div>
-  <p role="status" aria-live="polite"></p>
-  <div data-geraete-feld hidden><input data-suche type="search" autocomplete="off" placeholder="Suchen: Name, Raum, Lampe, TV, Ofen …" aria-label="Gerät oder Möbel suchen"><div data-geraete-liste></div></div>
-  <div class="knoepfe" data-teil="grundriss"><label class="knopf" data-grundriss-hoch>Grundriss hochladen<input data-grundriss-datei type="file" accept="image/*" hidden></label><button data-grundriss-legen hidden aria-pressed="false">Grundriss ausrichten</button><button data-grundriss-weg hidden>Löschen</button></div>
-  <div data-raum-feld data-teil="raeume" hidden></div>
-  <div data-karten-feld data-teil="ebenen" hidden></div>
-  <div class="knoepfe" data-nur-bearbeiten><button data-geraete aria-pressed="false">Gerät suchen</button></div>
-  <div class="knoepfe" data-nur-einrichten><button data-hand hidden aria-pressed="false">Karte ausrichten</button><button data-suchen hidden>Vorschlag suchen</button><button data-uebernehmen hidden>Übernehmen</button><button data-verwerfen hidden>Verwerfen</button></div>
-  <div class="knoepfe" data-hand-feld hidden><button data-drehen="1" aria-label="Karte 1 Grad nach links drehen">↺ 1°</button><button data-drehen="-1" aria-label="Karte 1 Grad nach rechts drehen">↻ 1°</button><button data-spiegeln>Spiegeln</button><button data-fest aria-pressed="true">Maßstab fest: 5 cm</button><button data-groesser="-1" hidden aria-label="Karte 1 Prozent kleiner">− 1 %</button><button data-groesser="1" hidden aria-label="Karte 1 Prozent größer">+ 1 %</button></div>
-  <div class="knoepfe" data-masse data-nur-bearbeiten data-leer><span data-hoehe-wert></span><button data-hoehe="-1" aria-label="5 Zentimeter niedriger">− 5 cm</button><button data-hoehe="1" aria-label="5 Zentimeter höher">+ 5 cm</button></div>
-  <div class="knoepfe" data-nur-einrichten><button data-mehr data-nur-bearbeiten aria-expanded="false">Mehr …</button><button data-fertig>Fertig</button></div>
-  <div class="knoepfe" data-mehr-feld data-nur-bearbeiten hidden><button data-zurueck hidden>Zurücksetzen</button><button data-glb>Als 3D-Datei speichern</button></div>
-</div>
 <div id="fehler"><p></p></div>
 <script type="module" src="rundgang.js"></script>
 </body>

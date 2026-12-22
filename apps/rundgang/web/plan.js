@@ -1,6 +1,6 @@
 // The floor's plan from above, one drawing for every top view (owner 2026-12-21: „Man hat mit Editieren und so weiter
 // viele gleiche Darstellungen und Wege. Führst du die zusammen?“): the 2D view (looking, switching, placing, laying
-// Robert's map by hand, draufsicht.js) and the small map in the 3D walk (rundgang.js) draw the rooms, the stairs, the
+// Robert's map by hand, karte.js) and the small map in the 3D walk (rundgang.js) draw the rooms, the stairs, the
 // walls, where you stand and the layers the person switched on (Robert's map, the plan picture, his Wi-Fi) with these,
 // each on its own canvas and scale; the devices on them are geraete.js'.
 

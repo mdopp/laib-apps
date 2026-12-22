@@ -94,6 +94,51 @@ func TestHomesDevicesAndSwitch(t *testing.T) {
 	}
 }
 
+// Ablauf A-89: the sheet's brightness, colour, blind and robot buttons reach Homes as its `tun` with `wert`, for the
+// person the login named; an unknown tun or a wert that does not fit it never leaves the Rundgang (400); Homes'
+// refusal comes back as it said it
+func TestHomesTun(t *testing.T) {
+	s, gefragt := fakeHomes(t, "k")
+	h := handler(geheim, "demo/haus.json", homes{url: s.URL, token: "k", c: s.Client()})
+	gut := map[string]string{
+		`{"geraet":"light.stehlampe","tun":"hell","wert":40}`:            `{"geraet":"light.stehlampe","person":"anna","tun":"hell","wert":40}`,
+		`{"geraet":"light.stehlampe","tun":"hell","wert":0}`:             `{"geraet":"light.stehlampe","person":"anna","tun":"hell","wert":0}`,
+		`{"geraet":"light.stehlampe","tun":"farbe","wert":"warm"}`:       `{"geraet":"light.stehlampe","person":"anna","tun":"farbe","wert":"warm"}`,
+		`{"geraet":"cover.wohnzimmer","tun":"position","wert":100}`:      `{"geraet":"cover.wohnzimmer","person":"anna","tun":"position","wert":100}`,
+		`{"geraet":"cover.wohnzimmer","tun":"stopp"}`:                    `{"geraet":"cover.wohnzimmer","person":"anna","tun":"stopp"}`,
+		`{"geraet":"vacuum.robert","tun":"saugen","wert":null}`:          `{"geraet":"vacuum.robert","person":"anna","tun":"saugen"}`,
+		`{"geraet":"vacuum.robert","tun":"hier_saugen","wert":"kueche"}`: `{"geraet":"vacuum.robert","person":"anna","tun":"hier_saugen","wert":"kueche"}`,
+		`{"geraet":"vacuum.robert","tun":"station","person":"mallory"}`:  `{"geraet":"vacuum.robert","person":"anna","tun":"station"}`,
+	}
+	for rein, raus := range gut {
+		vorher := len(*gefragt)
+		if code, body := post(t, h, "/schalten", rein, viaCaddy); code != 200 {
+			t.Errorf("%s: %d %s", rein, code, body)
+			continue
+		}
+		var a, b map[string]any
+		json.Unmarshal([]byte((*gefragt)[vorher][strings.Index((*gefragt)[vorher], "{"):]), &a)
+		json.Unmarshal([]byte(raus), &b)
+		if ja, _ := json.Marshal(a); string(ja) != func() string { x, _ := json.Marshal(b); return string(x) }() {
+			t.Errorf("%s: Homes got %s, want %s", rein, ja, raus)
+		}
+	}
+	for _, rein := range []string{`{"geraet":"light.stehlampe","tun":"explodieren"}`, `{"geraet":"light.stehlampe","tun":"hell","wert":101}`,
+		`{"geraet":"light.stehlampe","tun":"hell","wert":-1}`, `{"geraet":"light.stehlampe","tun":"hell","wert":"50"}`, `{"geraet":"light.stehlampe","tun":"hell"}`,
+		`{"geraet":"light.stehlampe","tun":"farbe","wert":"../x"}`, `{"geraet":"cover.wohnzimmer","tun":"auf","wert":5}`, `{"geraet":"vacuum.robert","tun":"hier_saugen","wert":12}`} {
+		vorher := len(*gefragt)
+		if code, body := post(t, h, "/schalten", rein, viaCaddy); code != 400 || !strings.Contains(body, "satz") {
+			t.Errorf("%s: %d %s", rein, code, body)
+		}
+		if len(*gefragt) != vorher {
+			t.Errorf("%s reached Homes", rein)
+		}
+	}
+	if code, body := post(t, h, "/schalten", `{"geraet":"cover.garage","tun":"auf"}`, viaCaddy); code != 403 || !strings.Contains(body, "Tore und Türen") {
+		t.Errorf("refusal: %d %s", code, body)
+	}
+}
+
 // Ablauf A-32: Homes away, its key wrong, or none set: the walk goes on, the devices say why not
 func TestHomesAway(t *testing.T) {
 	s, _ := fakeHomes(t, "k")

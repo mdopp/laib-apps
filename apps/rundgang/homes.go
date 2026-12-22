@@ -99,15 +99,54 @@ func (h homes) geraete(w http.ResponseWriter, r *http.Request) {
 	w.Write(b)
 }
 
-// schalten: one device, for the person signed in.
+// tunArten: what the map's sheet may ask Homes to do beyond the tap (Homes' relay, section A2), and what its wert is:
+// a share 0–100, one of the colours Homes offers, an area of HA, or none
+var tunArten = map[string]string{"hell": "zahl", "position": "zahl", "farbe": "name", "hier_saugen": "name",
+	"auf": "", "zu": "", "stopp": "", "saugen": "", "station": "", "pause": ""}
+
+// schalten: one device, for the person signed in: a tap, or a `tun` with its `wert` (the sheet's slider, colour, blind
+// and robot buttons). Homes checks each as on its own pages and answers in German; here only the shape is checked.
 func (h homes) schalten(w http.ResponseWriter, r *http.Request) {
-	var q struct{ Geraet string }
+	var q struct {
+		Geraet, Tun string
+		Wert        json.RawMessage
+	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&q) != nil || !geraetRE.MatchString(q.Geraet) {
-		http.Error(w, `{"satz":"Das lässt sich im Rundgang nicht schalten."}`, http.StatusBadRequest)
+		satzAntwort(w, http.StatusBadRequest, "Das lässt sich im Rundgang nicht schalten.")
 		return
 	}
-	b, _ := json.Marshal(map[string]string{"geraet": q.Geraet, "person": r.Header.Get("Remote-User")})
+	aus := map[string]any{"geraet": q.Geraet, "person": r.Header.Get("Remote-User")}
+	if q.Tun != "" {
+		wert, ok := tunWert(q.Tun, q.Wert)
+		if !ok {
+			satzAntwort(w, http.StatusBadRequest, "Das kann der Rundgang so nicht schalten.")
+			return
+		}
+		aus["tun"] = q.Tun
+		if wert != nil {
+			aus["wert"] = wert
+		}
+	}
+	b, _ := json.Marshal(aus)
 	h.frage(w, "POST", "/intern/rundgang/schalten", b)
+}
+
+// tunWert: a tun's wert as Homes gets it (nil for none); false for an unknown tun or a wert that does not fit it
+func tunWert(tun string, roh json.RawMessage) (any, bool) {
+	art, da := tunArten[tun]
+	var zahl float64
+	var name string
+	switch {
+	case !da:
+		return nil, false
+	case art == "zahl":
+		ok := json.Unmarshal(roh, &zahl) == nil && zahl >= 0 && zahl <= 100
+		return zahl, ok
+	case art == "name":
+		ok := json.Unmarshal(roh, &name) == nil && nameRE.MatchString(name)
+		return name, ok
+	}
+	return nil, len(roh) == 0 || string(roh) == "null"
 }
 
 // foto: a room's photo the Rundgang keeps, ?klein=1 its thumbnail

@@ -2,7 +2,7 @@
 // Robert's pixel map while the Rundgang drew the plan, „two pictures of one house“). A floor from above is one list,
 // the „Zeichnung“: what the family's top view draws (rooms by kind with their names where they fit, stairs, the solid
 // walls, the furniture's shapes, each device's symbol where the view puts it, pushed aside from the others, and its
-// place). The family's 2D canvas paints from that list (draufsicht.js), and an admin's page keeps it on the server for
+// place). The family's 2D canvas paints from that list (karte.js), and an admin's page keeps it on the server for
 // every floor, built for a phone's whole-floor view (390 css px wide), whenever it changed (POST zeichnung/<floor>,
 // zeichnung.go): Homes draws the same list as its Hauskarte. One drawing, two painters of the same list.
 //
@@ -161,7 +161,8 @@ export function zeichnungJson(z) {
     treppen: z.treppen.filter(voll).map((t) => ({ umriss: u(t.umriss), etikett: p(t.etikett) })),
     waende: z.waende.map((w) => ({ a: p(w.a), b: p(w.b), d: c(w.d) })),
     moebel: z.moebel.filter(voll).map((m) => ({ umriss: u(m.umriss) })),
-    geraete: z.geraete.map((g) => ({ entity: g.entity, art: g.art, x: c(g.x), y: c(g.y), ax: c(g.ax), ay: c(g.ay) })),
+    // a lock is drawn as a sensor in the list Homes reads (its kinds, zeichnung.go geraetArten, have no lock yet)
+    geraete: z.geraete.map((g) => ({ entity: g.entity, art: g.art === 'schloss' ? 'sensor' : g.art, x: c(g.x), y: c(g.y), ax: c(g.ax), ay: c(g.ay) })),
   };
 }
 

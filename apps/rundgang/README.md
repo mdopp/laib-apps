@@ -1,9 +1,11 @@
 # rundgang
 
-For the family: walk through your own house in first person, in the browser — with the joystick that is always at the
+For the family: the house as one map on the phone (owner 2026-12-22: „Ich möchte an einem Ort alles machen können.
+Die Karte im Zentrum.“): each floor from above, its devices live on it, a tap switches or opens one sheet with all
+that fits the thing; and from a room's sheet „Hineingehen“, a walk through your own house in first person — with the joystick that is always at the
 bottom left (its knob's push is the way and the speed; owner 2026-12-20: „lass uns einen Joystick bitte permanent
 einblenden“), a drag anywhere else to look around; on a computer W A S D too, and the joystick works with the mouse.
-A small help line says so once a device, at the bottom above the joystick, and fades after 4 s; once one walked or
+A small help line says so on the way into the walk once a device, at the bottom above the joystick, and fades after 4 s; once one walked or
 looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand: gezeigt|weg, grund}; Ablauf A-88).
 
 - `main.go`: one page and `GET haus.json`, the house's plan, read from one file (`RUNDGANG_HAUS`,
@@ -14,8 +16,12 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
   box, never through Caddy; `HOMES_TOKEN`, the bearer the box generates for the Rundgang alone): `GET
   geraete.json` (Homes' `/intern/rundgang.json`: per floor the devices, live, and HA's rooms; the furniture, the
   photos and the maps are the Rundgang's own: `erkennung.go`, `bilder.go`, `kartenablage.go`) and `POST schalten
-  {geraet}` (switched by Homes for the person the box's login named, `Remote-User`; never a person the page names). Of
-  a device the page takes only what HA says now (`an`, `zustand`, `farbe`, `schaltbar`). Homes
+  {geraet, tun?, wert?}` (switched by Homes for the person the box's login named, `Remote-User`; never a person the
+  page names). A sheet's action is Homes' `tun` (`hell` and `position` with a number 0–100, `farbe` and `hier_saugen`
+  with a name, `auf`, `zu`, `stopp`, `saugen`, `station`, `pause` with none), checked before it goes out (else 400 „Das
+  kann der Rundgang so nicht schalten.“); none is the plain toggle, as a Homes of before knows it. Of a device the page
+  takes only what HA says now (`an`, `zustand`, `farbe`, `schaltbar`, and as far as Homes sends them `tippen`, `hell`,
+  `dimmbar`, `farben`, `farbwahl`, `position`, `positionierbar`, `wert`, `akku`; a room's `hier_saugen`). Homes
   away, its key wrong or no `HOMES_URL`: 503 „Geräte gerade nicht erreichbar“, and the walk goes on.
 - `erkennung.go`, `erkennen/`, `ki/`: „Möbel erkennen“ (Homes ADR 0008 step 3, moved here from Homes on 2026-12-20;
   owner 2026-12-19: Inkling 2 Mini + Qwen 3.6). Homes asks on `/intern/erkennen` with the same key (`HOMES_TOKEN`, the
@@ -81,8 +87,8 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
   werden.“); none kept: `fehlt`. A line `{"ereignis":"karte","quelle":"passpunkte","treffer","abdeckung"}`: the share
   of Robert's floor inside the rooms, of the rooms under his floor. For everyone in the family (owner 2026-12-21: „wenn
   wir Karten übereinander legen, sieht man das nur beim Editieren statt immer“) `geraete.json` carries per floor
-  `roberts_karte {bild, w, h, px_zu_m, quelle}` and `GET karte/<floor>.png` the picture: the top view's layer „Roberts
-  Karte“ draws it under the plan, on or off as this device last had it (`localStorage`). Robert's Wi-Fi measurement
+  `roberts_karte {bild, w, h, px_zu_m, quelle}` and `GET karte/<floor>.png` the picture: the map's layer „Wo Robert
+  war“ draws it under the plan, on or off as this device last had it (`localStorage`). Robert's Wi-Fi measurement
   (owner 2026-12-21: „Wäre cool, wenn man Roberts WLAN-Abdeckung auch beim Haus begehen sieht“; `wlan.go`): Homes relays
   each robot's measurement of every map, `wlan_karten: [{karte, name?, gemessen, stufen: {gut, mittel, schwach: [[x, y, w,
   h] in the map's viewBox]}}]` (bumper-wlan keeps one per map; `wlan`, the newest alone, from a Homes of before) in
@@ -90,57 +96,64 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
   map's id (`karte`) or the robot's name of it (`name`), never another floor's (2026-12-21: Robert measured the 1 OG,
   then the EG, Ablauf A-82). Only the one of the map that floor is laid on (`roboterkarte.karte`, or its name, or that
   in hex) goes into `roberts_karte.wlan` in the picture's pixels (`px`,
-  `w`, `h`, `gemessen`); else `wlan_grund` says why (`andere_karte`, `keine_karte`) and the top view says it in a
+  `w`, `h`, `gemessen`); else `wlan_grund` says why (`andere_karte`, `keine_karte`) and the layers' sheet says it in a
   sentence. The layer „WLAN“ draws the three levels over the plan with the day measured; in the walk the same layer
   tints the floor of each room softly. `GET ausrichten/<floor>` (admins) searches the turn (3° steps, both mirrors), the scale
   (4.5–5.5 cm a pixel) and the shift that maximise treffer + abdeckung, coarse then refined (a few seconds), and answers
-  `{vorschlag (a roboterkarte), px_zu_m, jetzt?, anders_gespiegelt, karte_bild (Robert's picture; the top view draws it over the plan itself),
+  `{vorschlag (a roboterkarte), px_zu_m, jetzt?, anders_gespiegelt, karte_bild (Robert's picture; the map draws it over the plan itself),
   ms}`; it writes nothing, and keeps the mirror of the map as it lies (a house built twice side by side fits both ways).
-  `POST ausrichten/<floor> {vorschlag}` („Übernehmen“) keeps it in `roboterkarte.json`. By hand (owner 2026-12-21: „Die
-  Karte von Robert kann ich nicht manuell ausrichten“): „Karte ausrichten“ in „Einrichten › Ebenen“ lays the map half through
-  over the plan where it lies; one finger drags it, two turn it (and, with „Maßstab frei“, size it within 4.5–5.5 cm a
-  pixel), „↺ 1°“, „↻ 1°“, „Spiegeln“, arrows, Q/E. The fit is counted live in the page on a sample of Robert's floor
-  pixels (`GET ausrichten/<floor>?nur=jetzt` adds `boden` [u, v, …] (at most 4000), `boden_alle`, `bild_px`), as the
-  server counts it; `GET ausrichten/<floor>?von=<turn>,<m a px>,<x>,<y>,<0|1>` searches only near the hand's pose (every
-  turn within 6°, shift within 1 m, then step by step), so a house built twice keeps the half the hand chose;
-  „Übernehmen“ sends the pose as three tie points (`hinweis` „von Hand ausgerichtet …“).
-- `web/draufsicht.js`: the top view (2D) for everyone (owner 2026-12-21: „zwischen 3D und Draufsicht (2D) mit den
-  Geräten drauf einfach hin und her schalten“). One calm order, phone first, as Homes' Hauskarte (owner 2026-12-21:
-  „Bessere Struktur der Seite, die weniger verwirrend ist“; Ablauf A-80): on top the one switch „2D | 3D“ (the view
-  one is in marked) and the floors' chips; then the map as wide as the page; directly under it one segmented row of
-  layers („Geräte“ · „Roberts Karte“ · „WLAN“, „Grundriss“ once one is laid; each on or off, kept on the device), the
-  legend right under it only while „WLAN“ is on; then an admin's one „Einrichten“. In the walk the same block
-  (`#bedienung`) stands at the bottom right, beside the joystick. „3D“ goes back to where one stood and looked; the
-  floors' chips switch the floor in 2D too. A floor's plan, here and on the small map, is that floor alone, fitted to
-  it alone (owner 2026-12-21: „Die Linien aus der anderen Etage“; Ablauf A-79): its rooms, walls, stairs, things,
-  devices, its laid map and its Wi-Fi, never anything of another floor (`plan.js` keeps what it drew in the canvas'
-  `gezeichnet`, `window.rundgangDraufsicht.gezeichnet` and `window.rundgang.karte.gezeichnet` for tests). A room two
-  floors write (a half floor's garage) is drawn only on the floor whose height band holds its floor, its walls with it
-  (`fremd`); a room one cannot walk into outside the house (a shed) is ground with its name, no wall frame
-  (`draussen`, `rundgang.js` `planTeilen`). Radically simple (owner's rule „radikal einfaches UI und UX“): a new
-  device has only „Geräte“ on, no hint sentence, no heading repeats the floor; the family's view names each room once,
-  faint in its middle (never on a symbol, not at all where it does not fit; the stairwell „Treppe“), a device only on
-  its tap, furniture never (its names in „Einrichten › Möbel & Geräte“; the small map stays without words), a ceiling spot or sensor of the plan
-  is no empty ring (a spot glows while its lamp is on, a sensor is left out; the device's symbol switches); a label on
-  the plan is never cut (`geraete.js` `kurzFormen`: the name, the word naming the thing or
-  that word's thing part, else none), the Wi-Fi is laid lightly (30 %), and „Einrichten“ shows only the tab's buttons,
-  the rare ones („Zurücksetzen“, „Als 3D-Datei speichern“) behind „Mehr …“. The devices are live on it (a lamp
-  glows in its colour, a blind's slats say open or shut, what plays has a ring), a tap switches as in the walk
-  („… schaltet …“, then Homes' sentence), one's place and heading are the arrow. Two fingers pinch and pan, the mouse
-  wheel zooms where it points, a drag on empty space pans, „Ganzes Geschoss“ shows the whole floor again; labels keep
-  their size. Logs `draufsicht`, `zoom`, `ebene`, `tippen`, `stellen`. One plan surface
-  (owner 2026-12-21: „Man hat mit Editieren und so weiter viele gleiche Darstellungen und Wege. Führst du die
-  zusammen?“): looking, switching and all setup of the house („Einrichten“) are modes of this one view, and the rooms,
-  stairs, walls, the arrow and the layers (Robert's map, the plan picture, the Wi-Fi) are drawn by `web/plan.js` for it
-  and for the walk's small map alike, the devices on both by `web/geraete.js`.
+  `POST ausrichten/<floor> {vorschlag}` keeps it in `roboterkarte.json`. By hand (owner 2026-12-21: „Die Karte von
+  Robert kann ich nicht manuell ausrichten“; Ablauf A-67): an admin's „Roberts Karte ausrichten“ (the layers' sheet),
+  „Seine Karte“ (Robert's sheet) or „Auflegen“ (the new-map card) lays the map half through over the plan where it lies
+  (a map never laid: where the whole search puts it first); one finger drags it, two turn it; the sheet has only
+  „Fertig“, „Abbrechen“, „Spiegeln“. The fit is counted live in the page on a sample of Robert's floor pixels (`GET
+  ausrichten/<floor>?nur=jetzt` adds `boden` [u, v, …] (at most 4000), `boden_alle`, `bild_px`), as the server counts
+  it. On release the page asks `GET ausrichten/<floor>?von=<turn>,<m a px>,<x>,<y>,<0|1>`: a search only near the hand's
+  pose (every turn within 20°, shift within 1 m, then step by step), so a house built twice keeps the half the hand
+  chose; its `einrasten {ja, grund: nicht_besser|zu_weit, vorher, nachher, gewinn, weg_m, grad}` says whether the map
+  snaps to it: only when treffer + abdeckung gain at least 0.04 and the map moves at most 2 m (its corners' mean) and
+  turns at most 22°, so a good pose laid by hand is never left (measured on three real kept maps: every rough start
+  10–20° and 0.5–1 m off snapped, no good start did). „Eingerastet: Sie liegt auf den Wänden.“; touched again it is back
+  where the hand put it and that release does not snap. „Fertig“ sends the pose as three tie points (`hinweis` „von
+  Hand ausgerichtet …“, „… und eingerastet …“).
+- `web/karte.js`, `web/blatt.js`: the one map (owner 2026-12-22: „Ich möchte nicht hin und her springen müssen. Ich
+  möchte an einem Ort alles machen können. Die Karte im Zentrum.“; the approved draft fixed the interaction; Ablauf
+  A-80). The page opens on the floor's plan from above, filling the screen; on top only the floors' chips (bottom up,
+  the shown one pressed; tapped again it shows the whole floor), the magnifier and the layers' stack. No tabs, no
+  „2D | 3D“, no „Einrichten“, no row of buttons. A finger pans, two pinch, the mouse wheel zooms where it points. A tap
+  on a device's symbol switches it at once when Homes says so (`tippen: schalten`, or a switchable device of a Homes that
+  does not say) and opens its sheet; a blind, a lock, an oven, a sensor and Robert only open theirs; a thing of the plan
+  that is a device is that device, another thing or a room opens its own sheet; empty ground, Escape or the chosen
+  room again close it. ONE sheet at the bottom (`blatt.js`), the map shrinking above it: a device's state, switch,
+  brightness, colour, a blind's height with „Auf“ „Stopp“ „Zu“, a sensor's values (Ablauf A-89); Robert's state,
+  battery, „Alles saugen“, „Zur Station“, „Seine Karte“ (A-92); a room's devices as rows, „Hier saugen“ where Homes
+  names the room in `hier_saugen`, „Hineingehen“ (the walk, from a free spot of the room; „Zur Karte“ comes back to the
+  same floor, zoom and sheet), its photos; a thing's name and size. Every action says at once that it runs and how it
+  ended (done, Homes' or the server's sentence, „Keine Antwort“ after its time). The search (A-90) finds devices,
+  things and rooms of every floor by name, room and kind words and opens the hit's floor and sheet. The layers' sheet:
+  „Wo Robert war“, „WLAN“ (its legend only while on), „Grundriss“ once one is laid, each kept on the device and off on
+  a new one. What an admin may change stands only in his sheets (`darf_stellen`), never in the family's; the server
+  refuses it to others all the same. A floor's plan, here and on the small map, is that floor alone (owner 2026-12-21:
+  „Die Linien aus der anderen Etage“; Ablauf A-79): its rooms, walls, stairs, things, devices, its laid map and its
+  Wi-Fi (`plan.js` keeps what it drew in the canvas' `gezeichnet`, `window.rundgangKarte.gezeichnet` and
+  `window.rundgang.karte.gezeichnet` for tests). A room two floors write (a half floor's garage) is drawn only on the
+  floor whose height band holds its floor (`fremd`); a room one cannot walk into outside the house (a shed) is ground
+  with its name, no wall frame (`draussen`, `rundgang.js` `planTeilen`). Radically simple: no hint sentence, no heading
+  repeats the floor; each room's name once, faint in its middle (never on a symbol, not at all where it does not fit;
+  the stairwell „Treppe“), a device's name only on its tap, furniture never; a ceiling spot or sensor of the plan is no
+  empty ring for the family (a spot glows while its lamp is on; an admin sees them all, to move them); a label is never
+  cut (`geraete.js` `kurzFormen`); the Wi-Fi is laid lightly (30 %). Logs `karte`, `tippen`, `blatt`, `zu`, `suche`,
+  `gefunden`, `ebene`, `frage`, `hineingehen`, `stellen`; `window.rundgangKarte` for tests. The rooms, stairs, walls,
+  the arrow and the layers are drawn by `web/plan.js` for the map and for the walk's small map alike, the devices on
+  both by `web/geraete.js`.
 - `web/zeichnung.js`, `zeichnung.go`: one picture of the house (owner 2026-12-21: Homes' Hauskarte drew Robert's pixel
   map while the Rundgang drew the plan, „two pictures of one house“). A floor from above is one list, the „Zeichnung“,
-  built by one function (`zeichnungBauen`) as the family's top view draws it, in plan metres: `{etage, ha_etage, name,
+  built by one function (`zeichnungBauen`) as the family's map draws it, in plan metres: `{etage, ha_etage, name,
   rahmen [x0, y0, x1, y1], raeume [{umriss, art: raum|zu|draussen, name, area, etikett [x, y]|null}], treppen [{umriss,
   etikett}] (the biggest stairwell's „Treppe“), waende [{a, b, d}] (the solid, non-glass pieces), moebel [{umriss}],
   geraete [{entity, art (geraete.js symbolArt), x, y (the symbol, pushed aside), ax, ay (its place)}], hash}`, numbers
-  to the centimetre. The family's 2D canvas paints from it (and `plan.js` `grundMalen` paints every plan, also the
-  small map's, from `grundListe`); `window.rundgangDraufsicht.zeichnung` is the list as painted (Ablauf A-87). An
+  to the centimetre. The family's map paints from it (and `plan.js` `grundMalen` paints every plan, also the
+  small map's, from `grundListe`); `window.rundgangKarte.zeichnung` is the list as painted (Ablauf A-87). An
   admin's page builds every floor's list offscreen for a phone's whole-floor view (390 css px wide) and sends each that
   differs from the hash the server keeps (`geraete.json` `zeichnungen`, for admins): `POST zeichnung/<floor>` (admins
   only, else 403; checked strictly: a floor of the plan, numbers within ±1000 m, at most 400 rooms, 2000 wall pieces,
@@ -148,32 +161,33 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
   a sha256 hash) keeps it as sent in `zeichnungen/<floor>.json` beside the pictures, replaced whole (Ablauf A-85). Logs
   `zeichnung` {etage, ergebnis: neu|gleich|fehler} on the page, `zeichnung` {etage, hash, raeume, waende, moebel,
   geraete} or {etage, fehler} on the server. Homes gets the lists with its Hauskarte (below, Ablauf A-86).
-- `bilder.go`, `web/draufsicht.js`, `web/raeume.js`: „Einrichten“, an admin's mode of the top view with four tabs
-  (owner 2026-12-21, „Ja, dann mach weiter.“; Homes ADR 0008: the house's setup lives here, Homes keeps switching on
-  its Hauskarte and links „Im Haus einrichten“ to `?einrichten=<tab>[&raum=<area>]`). Kept beside the plan, or in
-  `RUNDGANG_BILDER`:
-  - „Grundriss“: `POST grundriss/<floor>` a floor's plan picture (JPEG or PNG, at most 20 MB and 60 MP; made anew,
+- `bilder.go`, `web/blatt.js`, `web/raeume.js`, `web/ebenen.js`: the house's setup, in an admin's sheets (owner
+  2026-12-21, „Ja, dann mach weiter.“; Homes ADR 0008: the house's setup lives here, Homes keeps switching on its
+  Hauskarte and links „Im Haus einrichten“ to `?raum=<area>`, its old `?einrichten=raeume&raum=<area>` too: that
+  room's sheet on its floor, for everyone). Kept beside the plan, or in `RUNDGANG_BILDER`:
+  - The plan picture (the layers' sheet: „Grundriss hochladen“, „Grundriss ausrichten“, „Grundriss löschen“): `POST grundriss/<floor>` a floor's plan picture (JPEG or PNG, at most 20 MB and 60 MP; made anew,
     3072 px at most, nothing of the file kept; the page makes a JPEG first, a phone's HEIC too) →
     `grundrisse/<floor>.jpg` and `grundrisse.json {floor: {breite, hoehe, stand, passpunkte?, quelle}}`; „Grundriss
     ausrichten“ lays it by hand like Robert's map (its scale free, 0.5 mm–20 cm a pixel, Robert's map under it) and
     `POST grundriss/<floor>/lage {passpunkte}` keeps three tie points; `DELETE grundriss/<floor>`. `geraete.json` gives
-    each floor's `grundriss_bild {bild, px, stand, px_zu_m?, quelle}`, the top view's layer „Grundriss“ for everyone.
-  - „Räume“: a tapped room of the plan: `POST raum {etage, raum, anzeige, bereich}` its name and its Home Assistant
+    each floor's `grundriss_bild {bild, px, stand, px_zu_m?, quelle}`, the map's layer „Grundriss“ for everyone.
+  - A room's sheet: `POST raum {etage, raum, anzeige, bereich}` its name and its Home Assistant
     area („-“ none) over the plan (`raeume.json`; `haus.json` then gives the room `anzeige`, `bereich`, `schluessel`);
     `POST foto/<area>` a photo (2048 px, a panorama at least twice as wide 4096, a 320 px thumbnail; at most 30) →
     `raumfotos/<area>/<id>.jpg`, `DELETE foto/<area>/<id>`; `GET foto/…` serves only these; a
     room's `fotos` in `geraete.json` are these alone, each may be deleted. „Möbel erkennen“: `POST erkennen/start`,
     `GET erkennen`, `POST erkennen/wort`, the same as Homes' `/intern/erkennen` door, for the box's login (admins).
-  - „Möbel & Geräte“: the placing below. „Ebenen“ (`web/ebenen.js`): Robert's maps the Rundgang keeps
+  - A thing's sheet: the placing below. The layers' sheet (`web/ebenen.js`): Robert's maps the Rundgang keeps
     (`kartenablage.go`, below), those on the floor shown first, each with its picture, robot, floor and who put it
-    there; a choice of floor or „keine Etage“ is saved at once, „Löschen“ asks first; then the floor's map laid (a
-    proposal or by hand, the list hidden meanwhile), the Wi-Fi. A map the robot reports that lies on no floor (no name
-    told one, no admin chose one or „keine Etage“) stands at the top on every floor: „Neue Karte von Robert – welche
-    Etage?“, its picture and a chip per HA floor; one tap saves it (the same `POST karten/<vacuum>/<id>`; „Speichert …“
-    on the chip, the others disabled, then the sentence at the map; a failure in its colour, the chips again) (Ablauf
+    there; a choice of floor or „keine Etage“ is saved at once, „Löschen“ asks first. A map the robot reports that lies
+    on no floor (no name told one, no admin chose one or „keine Etage“), or a floor's map not laid on the plan, is one
+    card at the bottom of an admin's map (never the family's, never while a sheet is open): „Robert hat eine neue Karte
+    gezeichnet.“ with „Auflegen“ and „Später“ (put off on this device, the next one shows). „Auflegen“ asks a new one's
+    floor first, a chip per HA floor (the same `POST karten/<vacuum>/<id>`; „Speichert …“ on the chip, the others
+    disabled; a failure in its colour, the chips again), then shows that floor and lays the map by hand (above) (Ablauf
     A-84; 2026-12-21: Robert's new upstairs map, a number without a name, lay on no floor and nobody saw it).
   Every write is an admin's (403 „Das Haus einrichten dürfen nur Admins.“), logs `grundriss`, `grundriss_gelegt`,
-  `grundriss_weg`, `foto`, `foto_weg`, `raum`; the page logs `reiter`, `verlinkt`, `raum`, `foto_hoch`, `erkennen`.
+  `grundriss_weg`, `foto`, `foto_weg`, `raum`; the page logs `verlinkt`, `raum`, `foto_hoch`, `erkennen`.
 - `kartenablage.go`, `hausmodell.go`: the house model moves out of Homes (owner 2026-12-21: „is as much as possible
   moved out of Homes, not just the UI?“; Homes ADR 0008). Homes keeps the Home Assistant connection and relays what HA
   says now: `GET /intern/rundgang/sauger.json` `{sauger: [{id, name, etage (HA's floor of its area), karte (the active
@@ -187,7 +201,7 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
     {etage, am, fehlt}}}`: what it decided itself, Homes' rule (a name that says a floor, „EG“ ≈ Erdgeschoss, „1.OG“ ≈
     „OG“ ≈ „1. Stock“ ≈ „Obergeschoss“ ≈ `1_og`, Ablauf A-83; HA's floors from `/intern/rundgang.json` at most once an
     hour; a robot's one map, none put: its area's floor), once a map. A map Bumper's robot made new has no name, only
-    its number (`496172622`): no name tells its floor, „Ebenen“ asks for it;
+    its number (`496172622`): no name tells its floor, the new-map card asks for it;
   - `kartenplaetze.json {entity: {x, y, etage, karte}}`: a device's place as fractions of a map picture (what Homes
     kept before the move; live data on the box), served to Homes' Hauskarte as it is until that floor's map is laid
     (`roboterkarte.json`), then put into `platz.json` in metres by the minute's loop (`plaetzeLegen`).
@@ -207,14 +221,13 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
   same way as the places' fractions (Ablauf A-86).
   Lines `karte_bewahrt`, `karte_entschieden {warum: name|einzige}`, `karte_vergessen`, `karte_etage`, `karte_weg`,
   `plaetze_gelegt`; the page logs `karten`, `karte_etage`, `karte_weg`.
-- `eigen.go`, `web/draufsicht.js`: an admin places by hand (owner 2026-12-19), a mode of the top view („Möbel
-  stellen“; from the walk, „Fertig“ goes back to 3D). Admin is the box's login: `Remote-Groups`
-  naming `admins` (Authelia's header, copied by Caddy to every route, trusted only with the proxy secret, as Homes reads
-  it); `geraete.json` says `darf_stellen`. „Möbel stellen“ opens the floor from above: tap a thing, drag it, turn it at
-  its handle or with two fingers, size it at its two square handles (width, depth; „− 5 cm“, „+ 5 cm“ its height; owner
-  2026-12-21: „Der Schrank … sollte von mir in der Größe veränderbar sein“); letting go saves (`POST platz {etage, raum,
-  ding, x, y, w, b, t, h?, umriss?}`, an admin
-  only, else 403 „Möbel verschieben dürfen nur Admins.“), „Zurücksetzen“ (`{…, zuruecksetzen: true}`) gives it back.
+- `eigen.go`, `web/karte.js`, `web/blatt.js`: an admin places by hand (owner 2026-12-19), in the thing's or the
+  device's sheet. Admin is the box's login: `Remote-Groups` naming `admins` (Authelia's header, copied by Caddy to every
+  route, trusted only with the proxy secret, as Homes reads it); `geraete.json` says `darf_stellen`. „Verschieben“: one
+  finger drags it, two turn it, „Fertig“ saves, „Abbrechen“ puts it back; in a thing's sheet „↺ Drehen“ „↻ Drehen“
+  (15°) and „−“ „+“ for its width, depth and height (5 cm; owner 2026-12-21: „Der Schrank … sollte von mir in der Größe
+  veränderbar sein“), each saved at once (`POST platz {etage, raum, ding, x, y, w, b, t, h?, umriss?}`, an admin only,
+  else 403 „Möbel verschieben dürfen nur Admins.“), „Zurücksetzen“ (`{…, zuruecksetzen: true}`) gives it back.
   Kept in `RUNDGANG_PLATZ` (`/data/platz.json` beside the plan) by floor, room and the thing's name, so a new recognition
   that names it the same keeps it; applied first: an admin's place, then Robert's map, then the rules. A blob under an
   admin's thing is his, with his width, depth and height. Every thing of a furnished room moves (owner 2026-12-21: „Die
@@ -228,9 +241,9 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
   others with it; the list says „mit 2 weiteren Einträgen in HA“; one line `geraete_gruppen`.
   The devices too (owner 2026-12-20: „man findet nicht immer die Geräte, die man sucht. TV? Lampen überlagern sich“):
   each device of the floor is a round symbol by its kind (lamp, TV, speaker, blind, switch, sensor), laid so none covers
-  another (one pushed aside keeps a thin line to its place); „Geräte“ lists them by room with „noch ohne Platz“ and
-  searches name, room and kind words („TV“/„Fernseher“ the players and soundbars, „Lampe“ the lights, „Ofen“ the stove,
-  the furniture too); a tap chooses one on the plan, a drag keeps its place in `platz.json` under its room and its entity
+  another (one pushed aside keeps a thin line to its place); the search finds them by name, room and kind words
+  („TV“/„Fernseher“ the players and soundbars, „Lampe“ the lights, „Ofen“ the stove, the furniture too); „Verschieben“
+  in its sheet keeps its place in `platz.json` under its room and its entity
   id (`geraeteStellen` puts it into `geraete.json` as the device's `platz {x, y}`): the house model places (Homes ADR
   0008), Homes is not asked, and what it still sends as a place (`plan_px`, `geschaetzt`) is not read. A device without any place stands with the others of its
   room on rings 60 cm apart round the room's middle (`dinge.js` `auffaechern`), never on one spot; the symbols are laid
@@ -249,7 +262,7 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
 - `web/treppen.js`: the stairs as flights and landings: what one stands on at a point (`stehen`), the railings (what is
   drawn is what stops you), the treads, risers, stringers, handrails, newels and landings drawn, the flights derived
   from an outline (see „The plan's shape“). Page script, like the shapes.
-- `web/export.js`: „Als 3D-Datei speichern“ in an admin's top view: the house as glTF 2.0 binary, `haus-<datum>.glb`
+- `web/export.js`: „Als 3D-Datei speichern“, last in an admin's layers' sheet: the house as glTF 2.0 binary, `haus-<datum>.glb`
   (see „The 3D file“ below). Built in the page from the very scene it shows (three.js' GLTFExporter, in
   `web/three.min.js`): the shapes exist only as page script (`web/formen.js`), so a file built on the server would be a
   second copy of them that drifts; and it costs the server nothing. One line `[rundgang] {"ereignis":"export","datei",
@@ -272,11 +285,11 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
 - `web/geraete.js`: one device, one way in every view (owner 2026-12-21: „Führst du die zusammen?“): its kind and
   height (`hoeheVon`), the shape it takes from the thing of the plan it is (`formVon`, `formAusDing`), the entities
   that are one device (`geraeteGruppen`, by `ha_geraet`), its symbol (`symbolArt`), its list and search words
-  (`artWort`, `suchWorte`), its labels (`kurz`, `kurzName`), its live state (`liveVon`: only HA's `an`, `zustand`,
-  `farbe`, `schaltbar`; `farbeCss`, `spielt`) and the symbol drawn from above (`symbolMalen`, `symboleLegen`,
-  `symboleMalen`, `glimmen`). `web/dinge.js` builds the 3D meshes from it, `web/draufsicht.js` the top view's symbols,
-  and the walk's small map (`web/rundgang.js` `karte`) the same symbols, small (9 canvas px) and live: a lamp that is
-  on is filled with its colour (none while „Geräte“ is off), over the layers switched on (Roberts Karte, Grundriss, WLAN, drawn by
+  (`artWort`, `suchWorte`), its labels (`kurz`, `kurzName`), its live state (`liveVon`: only what Homes relays of HA,
+  above; `farbeCss`, `spielt`) and the symbol drawn from above (`symbolMalen`, `symboleLegen`, `symboleMalen`,
+  `glimmen`; a lock its own). `web/dinge.js` builds the 3D meshes from it, `web/karte.js` the map's symbols, and the
+  walk's small map (`web/rundgang.js` `karte`) the same symbols, small (9 canvas px) and live: a lamp that is on is
+  filled with its colour, over the layers switched on (Roberts Karte, Grundriss, WLAN, drawn by
   `web/plan.js`), the arrow on top (Ablauf A-78; `window.rundgang.karte`, `kartePixel`, `karteBei` for tests).
 - `web/dinge.js`: the furniture where `platz.go` put them, in their shapes (`formen.js`), the devices
   as things (a lamp glows in its colour when on, a blind open or shut, a speaker that plays), a small frame
@@ -284,7 +297,9 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
   estimated (`geschaetzt`) is lighter and its label says so. A device Homes linked to a thing of the photos
   (the thing's `geraet`) takes that thing's shape and place: a pendant hangs from the ceiling over the table its
   name names, a strip lamp runs under the ceiling, a TV hangs on its wall and lights up while it plays. Look at a device and tap „<Name> schalten“, or
-  tap the device itself: „schaltet …“ at once, then its new state or Homes' sentence. It asks Homes every 4 s.
+  tap the device itself: „schaltet …“ at once, then its new state or Homes' sentence; one Homes says only opens a sheet
+  (`tippen: blatt`, a blind, a lock, an oven) says its state „– auf der Karte lässt es sich bedienen.“. It asks Homes
+  every 4 s.
   A thing behind a solid wall is not named (glass is seen through). The thing you look at is named in one small line on the page beside it (`#schild`, at most 70 % of the screen,
   „vermutet“ small and muted after the name), not in the picture. Hints stand at the top under the room's name
   and close with their ×; „N Geräte haben im Plan keinen Raum“ only for an admin (`darf_stellen` in the answer).
@@ -420,8 +435,8 @@ A room's own furniture, optional (`einrichtung.go`):
   a `switch.*` or `media_player.*` on another thing (a washing machine on a plug) is drawn as the thing with a small
   light that says on or off. A `binary_sensor.*` on a `sensor` pulses while on; a tap says what it sees and the readings
   its `anzeige`?: `["sensor.…"]` names (as far as Homes sends them; such a reading is not drawn as a device of its own).
-  A thing without `geraet` is furniture. In the top view a spot is a ring, a sensor a dot; a device on a thing moves with
-  it.
+  A thing without `geraet` is furniture. On an admin's map a spot is a ring, a sensor a dot (the family's: a spot
+  glows while its lamp is on); a device on a thing moves with it.
 - A blind (`cover.*`, art `rollo`) a window's or a door's `jalousie` names hangs over each opening that names it (one
   blind may cover the glazing and the terrace door), before any other place. A blind with no place hangs over a window
   or glass door (a sliding door, `glas`, „Glas“ in its `hinweis`) of its room no blind names: the one in the plan room

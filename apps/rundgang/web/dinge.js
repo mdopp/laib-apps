@@ -16,7 +16,7 @@
 //   in Homes is `vermutet`, lighter;
 // - a thing whose footprint is Robert's (`aus_karte`, platz.go/flecken.go: where the robot never gets) stands as the
 //   map shows it, an L sofa as an L (`umriss`); a big footprint nobody named is „Unbekanntes Möbelstück“, neutral;
-//   what an admin placed (`von_hand`, the top view, draufsicht.js) stands where he put it;
+//   what an admin placed (`von_hand`, the map, karte.js) stands where he put it;
 // - a device linked to a thing of the photos (the thing's `geraet`, owner 2026-12-19): the thing's
 //   shape and place (a pendant over the table, at the ceiling; a TV on its wall), unless an admin placed the
 //   device; the thing itself is not drawn twice.
@@ -134,9 +134,9 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   }
   const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {},
     liste: [], geraeteListe: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, robertsKarte: {}, ausKarte: 0, wlan: {}, wlanGrund: {} };
-  // the layers, each remembered on this device: the devices' symbols (on until switched off), Robert's map under the
-  // plan, his Wi-Fi (the plans and the floors in 3D); their row is draufsicht.js'
-  const ebenen = { geraete: true, karte: false, wlan: false, grundriss: false };
+  // the layers, each remembered on this device: Robert's map under the plan, his Wi-Fi (the plans and the floors in
+  // 3D), the plan picture; their switches are the map's layers sheet (blatt.js)
+  const ebenen = { karte: false, wlan: false, grundriss: false };
   for (const k of Object.keys(ebenen)) {
     try { const v = localStorage.getItem('rundgang.ebene.' + k); if (v !== null) ebenen[k] = v === '1'; } catch { /* no storage: as it starts */ }
   }
@@ -762,10 +762,12 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     }
   }
 
-  async function schalten(id) {
+  // schalten: one device through Homes, for the person signed in: a tap (no tun), or a tun with its wert (Homes'
+  // section A2: hell, farbe, auf, zu, stopp, position, saugen, station, pause, hier_saugen); the end {ok, satz}
+  async function schalten(id, tun, wert) {
     const v = stand.geraete.get(id);
     if (!v || stand.laeuft.has(id)) return null;
-    if (!v.d.schaltbar) { // a sensor: what it sees and what it measures (its anzeige, as far as Homes sends them)
+    if (!v.d.schaltbar && !tun) { // a sensor: what it sees and what it measures (its anzeige, as far as Homes sends them)
       const werte = (v.d.anzeige || []).map((x) => stand.werte && stand.werte.get(x)).filter(Boolean);
       const was = [v.d.zustand, ...werte].filter(Boolean).join(' · ');
       satz(v.d.form === 'sensor' ? `${v.d.name}: ${was}` : `${v.d.name}: ${v.d.zustand} – das lässt sich im Rundgang nicht schalten.`, 5000);
@@ -777,11 +779,11 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     ziel.textContent = `${v.d.name}: schaltet …`;
     ziel.setAttribute('aria-busy', 'true');
     satz(`${v.d.name}: schaltet …`, 0);
-    erzaehle('schalten', { id });
+    erzaehle('schalten', { id, tun: tun || null, wert: wert ?? null });
     const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), ZEIT);
     let antwort;
     try {
-      const r = await fetch('schalten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ geraet: id }), signal: ab.signal });
+      const r = await fetch('schalten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tun ? { geraet: id, tun, wert } : { geraet: id }), signal: ab.signal });
       const j = await r.json().catch(() => ({}));
       antwort = r.ok ? { ok: true, j } : { satz: j.satz || 'Das hat nicht geklappt.' };
     } catch (err) {
@@ -793,12 +795,12 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     let ende;
     if (antwort.ok) {
       zeigen(v, liveVon(antwort.j.geraet));
-      erzaehle('geschaltet', { id, an: v.d.an });
+      erzaehle('geschaltet', { id, an: v.d.an, tun: tun || null });
       ende = { ok: true, satz: antwort.j.satz || `${v.d.name}: ${v.d.zustand}` };
       satz(ende.satz, 2500);
     } else {
       zeigen(v, {});
-      erzaehle('schaltfehler', { id, satz: antwort.satz });
+      erzaehle('schaltfehler', { id, tun: tun || null, satz: antwort.satz });
       ende = { ok: false, satz: antwort.satz };
       satz(antwort.satz, 6000);
     }
@@ -832,18 +834,30 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     if (!neu && (id || null) === gezielt) return;
     gezielt = id || null;
     const v = id && stand.geraete.get(id);
-    ziel.hidden = !(v && v.d.schaltbar);
-    if (v && v.d.schaltbar && !stand.laeuft.has(id)) ziel.textContent = `${v.d.name} schalten`;
+    const tippt = v && v.d.schaltbar && v.d.tippen !== 'blatt';
+    ziel.hidden = !tippt;
+    if (tippt && !stand.laeuft.has(id)) ziel.textContent = `${v.d.name} schalten`;
   }
-  ziel.addEventListener('click', () => gezielt && schalten(gezielt));
-  window.addEventListener('keydown', (e) => { if ((e.key === 'e' || e.key === 'Enter') && gezielt) schalten(gezielt); });
+  // in the walk a tap switches what its tap switches; a blind, a lock, an oven (`tippen: blatt`) say their state and that
+  // the map works them
+  function imGang(id) {
+    const v = stand.geraete.get(id);
+    if (v && v.d.tippen === 'blatt' && v.d.schaltbar) {
+      satz(`${v.d.name}: ${v.d.zustand || ''} – auf der Karte lässt es sich bedienen.`, 5000);
+      erzaehle('sensor', { id, satz: hinweisText.textContent });
+      return;
+    }
+    schalten(id);
+  }
+  ziel.addEventListener('click', () => gezielt && imGang(gezielt));
+  window.addEventListener('keydown', (e) => { if ((e.key === 'e' || e.key === 'Enter') && gezielt && document.body.dataset.ansicht === '3d') imGang(gezielt); });
   let druck = null;
   welt.addEventListener('pointerdown', (e) => { druck = { x: e.clientX, y: e.clientY, t: performance.now() }; });
   welt.addEventListener('pointerup', (e) => {
     if (!druck || performance.now() - druck.t > 350 || Math.hypot(e.clientX - druck.x, e.clientY - druck.y) > 10) return;
     const rect = welt.getBoundingClientRect();
     const o = treffer(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1));
-    if (o && o.userData.geraet) schalten(o.userData.geraet);
+    if (o && o.userData.geraet) imGang(o.userData.geraet);
     else if (o && o.userData.foto) fotoZeigen(o.userData.foto, 0);
   });
 
@@ -881,7 +895,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     // each thing drawn: its name, its label's word, its shape, its seat and top above its floor
     get moebelListe() { return stand.gezeichnet; },
     get fotos() { return stand.fotos; },
-    // for the top view (draufsicht.js): the things as placed, whether the person may place them, why a floor's are
+    // for the map (karte.js): the things as placed, whether the person may place them, why a floor's are
     // not from Robert's map; holen asks again (after a place was saved)
     get liste() { return stand.liste; },
     // the devices as placed ({etage, raum, raumName, id, name, art, x, y, ohnePlatz, vonHand}), for the top view's list
@@ -912,7 +926,11 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     ebene,
     get wlanSichtbar() { return [...wlanGruppen].filter(([, g]) => g.visible).map(([id]) => id); },
     // a device's live state for the top view: on, its colour, its words, whether a tap switches it
-    zustand(id) { const v = stand.geraete.get(id); return v && { an: v.d.an, farbe: v.d.farbe, zustand: v.d.zustand, schaltbar: !!v.d.schaltbar, laeuft: stand.laeuft.has(id) }; },
+    zustand(id) { const v = stand.geraete.get(id); return v && { ...liveVon(v.d), schaltbar: !!v.d.schaltbar, laeuft: stand.laeuft.has(id) }; },
+    // a sensor's readings the plan names (its anzeige), as Homes words them
+    werte(id) { const v = stand.geraete.get(id); return v ? (v.d.anzeige || []).map((x) => stand.werte && stand.werte.get(x)).filter(Boolean) : []; },
+    // a room's photo, big (k: which), from the map's room sheet
+    foto: (hr, k) => fotoZeigen(hr, k),
     // after a change (a place saved, a map laid): an ask already under way left before it, so wait for it and ask anew
     async holen() { if (laufend) await laufend; return neuHolen(); },
     // asked again and built anew whatever came (a room's area changed in „Einrichten“)
