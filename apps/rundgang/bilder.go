@@ -384,23 +384,9 @@ func lesenBild(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	return raw, true
 }
 
-// nurAdmin answers 403 with satz for anyone else; true: go on
-func nurAdmin(w http.ResponseWriter, r *http.Request, satz string) bool {
-	if !istAdmin(r) {
-		satzAntwort(w, http.StatusForbidden, satz)
-		return false
-	}
-	return true
-}
-
-const saysNurAdmin = "Das Haus einrichten dürfen nur Admins."
-
 // grundrissHochladen: POST grundriss/<floor>, the picture as the body; it is not laid until an admin lays it
 func (b *bilder) grundrissHochladen(w http.ResponseWriter, r *http.Request) {
 	etage := r.PathValue("etage")
-	if !nurAdmin(w, r, saysNurAdmin) {
-		return
-	}
 	if !nameRE.MatchString(etage) {
 		satzAntwort(w, http.StatusNotFound, "Dieses Geschoss gibt es nicht.")
 		return
@@ -427,9 +413,6 @@ func (b *bilder) grundrissHochladen(w http.ResponseWriter, r *http.Request) {
 // grundrissLegen: POST grundriss/<floor>/lage {passpunkte}, where the picture lies in the plan's metres
 func (b *bilder) grundrissLegen(w http.ResponseWriter, r *http.Request) {
 	etage := r.PathValue("etage")
-	if !nurAdmin(w, r, saysNurAdmin) {
-		return
-	}
 	var q struct{ Passpunkte []passpunkt }
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&q) != nil {
 		satzAntwort(w, http.StatusBadRequest, "Diese Lage des Grundrisses lässt sich nicht lesen.")
@@ -463,9 +446,6 @@ func (b *bilder) grundrissLegen(w http.ResponseWriter, r *http.Request) {
 // grundrissLoeschen: DELETE grundriss/<floor>
 func (b *bilder) grundrissLoeschen(w http.ResponseWriter, r *http.Request) {
 	etage := r.PathValue("etage")
-	if !nurAdmin(w, r, saysNurAdmin) {
-		return
-	}
 	if !nameRE.MatchString(etage) {
 		satzAntwort(w, http.StatusNotFound, "Dieses Geschoss gibt es nicht.")
 		return
@@ -486,9 +466,6 @@ func (b *bilder) grundrissLoeschen(w http.ResponseWriter, r *http.Request) {
 // fotoHochladen: POST foto/<area>, the picture as the body; answers its id
 func (b *bilder) fotoHochladen(w http.ResponseWriter, r *http.Request) {
 	raum := r.PathValue("raum")
-	if !nurAdmin(w, r, saysNurAdmin) {
-		return
-	}
 	if !nameRE.MatchString(raum) {
 		satzAntwort(w, http.StatusNotFound, "Diesen Raum gibt es nicht.")
 		return
@@ -520,9 +497,6 @@ func (b *bilder) fotoHochladen(w http.ResponseWriter, r *http.Request) {
 // fotoLoeschen: DELETE foto/<area>/<id>, one the Rundgang keeps
 func (b *bilder) fotoLoeschen(w http.ResponseWriter, r *http.Request) {
 	raum, id := r.PathValue("raum"), r.PathValue("id")
-	if !nurAdmin(w, r, saysNurAdmin) {
-		return
-	}
 	if !nameRE.MatchString(raum) || !nameRE.MatchString(id) || !slices.Contains(b.fotos(raum), id) {
 		satzAntwort(w, http.StatusNotFound, "Dieses Foto gibt es hier nicht (mehr).")
 		return
@@ -542,9 +516,6 @@ func (b *bilder) fotoLoeschen(w http.ResponseWriter, r *http.Request) {
 
 // raumSetzen: POST raum {etage, raum (its plan name), anzeige, bereich ("-": none, "": as the plan says)}
 func (b *bilder) raumSetzen(w http.ResponseWriter, r *http.Request) {
-	if !nurAdmin(w, r, saysNurAdmin) {
-		return
-	}
 	var q struct{ Etage, Raum, Anzeige, Bereich string }
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<10)).Decode(&q) != nil || !nameRE.MatchString(q.Etage) || q.Raum == "" || len(q.Raum) > 80 {
 		satzAntwort(w, http.StatusBadRequest, "Geschoss und Raum, bitte.")

@@ -418,10 +418,6 @@ func (a ausrichter) karteHolen(etage string) (planGeschoss, etagenKarte, *karte,
 // vorschlagen: GET /ausrichten/<floor>; ?nur=jetzt only how the map lies now, with its picture
 func (a ausrichter) vorschlagen(w http.ResponseWriter, r *http.Request) {
 	etage := r.PathValue("etage")
-	if !istAdmin(r) {
-		satzAntwort(w, http.StatusForbidden, "Ausrichten dürfen nur Admins.")
-		return
-	}
 	g, hb, k, err := a.karteHolen(etage)
 	if err != nil {
 		zeile(map[string]any{"ereignis": "ausrichten", "etage": etage, "grund": err.Error()})
@@ -487,9 +483,6 @@ func (a ausrichter) uebernehmen(w http.ResponseWriter, r *http.Request) {
 	etage := r.PathValue("etage")
 	var q struct{ Vorschlag roboterkarte }
 	switch {
-	case !istAdmin(r):
-		satzAntwort(w, http.StatusForbidden, "Ausrichten dürfen nur Admins.")
-		return
 	case !nameRE.MatchString(etage) || a.h.platz.ueber == "":
 		satzAntwort(w, http.StatusNotFound, "Dieses Geschoss lässt sich hier nicht ausrichten.")
 		return

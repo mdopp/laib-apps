@@ -11,7 +11,9 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
 - `main.go`: one page and `GET haus.json`, the house's plan, read from one file (`RUNDGANG_HAUS`,
   `/data/haus.json` on the box). Later the plan comes from Homes' Hauskarte (laib-apps#37): that is
   one change, in `hausLesen`. Without the file the page says „Noch kein Haus hinterlegt“.
-  Everything but `/healthz` answers only through the box's login (the proxy secret).
+  Everything but `/healthz` answers only through the box's login (the proxy secret). Every route has a class (person,
+  admin, intern, offen) in one table (`routen`, main.go) behind one guard (wache.go): a change only from the Rundgang's own
+  page, an admin's only by an admin; `testdata/routen.golden` is the list, and the handlers check none of it.
 - `homes.go`: what is in the house comes from Homes, service to service (`HOMES_URL`, Homes' own port on the
   box, never through Caddy; `HOMES_TOKEN`, the bearer the box generates for the Rundgang alone): `GET
   geraete.json` (Homes' `/intern/rundgang.json`: per floor the devices, live, and HA's rooms; the furniture, the

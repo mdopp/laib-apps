@@ -700,7 +700,7 @@ test('ablauf:A-39 only an admin has „Verschieben“ in a thing\'s sheet and ma
     const a = await fetch('platz', { method: 'POST', body: JSON.stringify({ etage: 'erdgeschoss', raum: 'wohnzimmer', ding: 'Ecksofa', x: 3, y: 2, w: 0 }) });
     return { code: a.status, satz: (await a.json()).satz };
   });
-  expect(r).toEqual({ code: 403, satz: 'Möbel verschieben dürfen nur Admins.' });
+  expect(r).toEqual({ code: 403, satz: 'Das Haus einrichten dürfen nur Admins.' });
   fehler = fehler.filter((f) => !/Failed to load resource: .* 403/.test(f)); // the refusal, on purpose
 });
 

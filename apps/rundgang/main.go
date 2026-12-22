@@ -12,7 +12,6 @@
 package main
 
 import (
-	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -62,33 +61,34 @@ func hausLesen(pfad string) ([]byte, error) {
 	return (&bilder{dir: bilderOrdner(pfad)}).raeumeAnwenden(b), nil // an admin's names and areas of its rooms (bilder.go)
 }
 
+// handler mounts every route of routen behind its class's guard (wache.go), here and nowhere else
 func handler(secret, hausPfad string, hs homes) http.Handler {
+	mux := http.NewServeMux()
+	for _, r := range routen(hausPfad, hs) {
+		mux.HandleFunc(r.muster, bewacht(r, secret, hs.token))
+	}
+	return mux
+}
+
+// routen is every route with who may ask it; testdata/routen.golden is the list
+func routen(hausPfad string, hs homes) []route {
+	var rs []route
+	add := func(k zugang, muster string, h http.HandlerFunc) { rs = append(rs, route{muster, k, h}) }
 	var eigen *eigene
 	if hs.platz != nil {
 		eigen = hs.platz.eigen
 	}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+	add(offen, "GET /healthz", func(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, "ok")
 	})
-	nur := func(h http.HandlerFunc) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
-			got := r.Header.Get(proxyHeader)
-			if secret == "" || subtle.ConstantTimeCompare([]byte(got), []byte(secret)) != 1 {
-				http.Error(w, "Nur über die Anmeldung der Box.", http.StatusForbidden)
-				return
-			}
-			h(w, r)
-		}
-	}
-	mux.HandleFunc("GET /{$}", nur(func(w http.ResponseWriter, r *http.Request) {
+	add(person, "GET /{$}", func(w http.ResponseWriter, r *http.Request) {
 		if _, err := hausLesen(hausPfad); err != nil {
 			hinweis(w, err)
 			return
 		}
 		datei(w, "index.html", "text/html; charset=utf-8")
-	}))
-	mux.HandleFunc("GET /haus.json", nur(func(w http.ResponseWriter, r *http.Request) {
+	})
+	add(person, "GET /haus.json", func(w http.ResponseWriter, r *http.Request) {
 		b, err := hausLesen(hausPfad)
 		if err != nil {
 			hinweis(w, err)
@@ -97,53 +97,53 @@ func handler(secret, hausPfad string, hs homes) http.Handler {
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("Cache-Control", "no-store")
 		w.Write(b)
-	}))
-	mux.HandleFunc("GET /geraete.json", nur(hs.geraete))
-	mux.HandleFunc("POST /schalten", nur(hs.schalten))
-	mux.HandleFunc("GET /foto/{raum}/{id}", nur(hs.foto))
+	})
+	add(person, "GET /geraete.json", hs.geraete)
+	add(person, "POST /schalten", hs.schalten)
+	add(person, "GET /foto/{raum}/{id}", hs.foto)
 	if b := hs.bild; b != nil { // the tabs „Grundriss“ and „Räume“ of „Einrichten“ (bilder.go)
-		mux.HandleFunc("GET /grundriss/{datei}", nur(b.grundrissBild))
-		mux.HandleFunc("POST /grundriss/{etage}", nur(b.grundrissHochladen))
-		mux.HandleFunc("POST /grundriss/{etage}/lage", nur(b.grundrissLegen))
-		mux.HandleFunc("DELETE /grundriss/{etage}", nur(b.grundrissLoeschen))
-		mux.HandleFunc("POST /foto/{raum}", nur(b.fotoHochladen))
-		mux.HandleFunc("DELETE /foto/{raum}/{id}", nur(b.fotoLoeschen))
-		mux.HandleFunc("POST /raum", nur(b.raumSetzen))
-		mux.HandleFunc("POST /zeichnung/{etage}", nur(b.zeichnungSetzen(hausPfad))) // a floor's list for Homes (zeichnung.go)
+		add(person, "GET /grundriss/{datei}", b.grundrissBild)
+		add(admin, "POST /grundriss/{etage}", b.grundrissHochladen)
+		add(admin, "POST /grundriss/{etage}/lage", b.grundrissLegen)
+		add(admin, "DELETE /grundriss/{etage}", b.grundrissLoeschen)
+		add(admin, "POST /foto/{raum}", b.fotoHochladen)
+		add(admin, "DELETE /foto/{raum}/{id}", b.fotoLoeschen)
+		add(admin, "POST /raum", b.raumSetzen)
+		add(admin, "POST /zeichnung/{etage}", b.zeichnungSetzen(hausPfad)) // a floor's list for Homes (zeichnung.go)
 	}
 	if hs.platz != nil {
 		a := ausrichter{hs}
-		mux.HandleFunc("GET /karte/{datei}", nur(hs.platz.karteBild))
-		mux.HandleFunc("GET /ausrichten/{etage}", nur(a.vorschlagen))
-		mux.HandleFunc("POST /ausrichten/{etage}", nur(a.uebernehmen))
+		add(person, "GET /karte/{datei}", hs.platz.karteBild)
+		add(admin, "GET /ausrichten/{etage}", a.vorschlagen)
+		add(admin, "POST /ausrichten/{etage}", a.uebernehmen)
 	}
 	if ab := hs.platz.kartenAblage(); ab != nil { // „Einrichten › Ebenen“, and Homes' Hauskarte (hausmodell.go)
-		mux.HandleFunc("GET /karten", nur(ab.liste))
-		mux.HandleFunc("GET /karten/{sauger}/{id}", nur(ab.bildSenden))
-		mux.HandleFunc("POST /karten/{sauger}/{id}", nur(ab.etageSetzen))
-		mux.HandleFunc("DELETE /karten/{sauger}/{id}", nur(ab.loeschen))
-		mux.HandleFunc("GET /intern/hauskarte.json", nurHomes(hs.token, ab.hauskarte))
-		mux.HandleFunc("GET /intern/hauskarte/karte/{sauger}/{id}", nurHomes(hs.token, ab.bildSenden))
+		add(admin, "GET /karten", ab.liste)
+		add(person, "GET /karten/{sauger}/{id}", ab.bildSenden)
+		add(admin, "POST /karten/{sauger}/{id}", ab.etageSetzen)
+		add(admin, "DELETE /karten/{sauger}/{id}", ab.loeschen)
+		add(intern, "GET /intern/hauskarte.json", ab.hauskarte)
+		add(intern, "GET /intern/hauskarte/karte/{sauger}/{id}", ab.bildSenden)
 	}
 	if e := hs.erk; e != nil {
-		mux.HandleFunc("GET /intern/erkennen", e.intern(e.sicht))
-		mux.HandleFunc("POST /intern/erkennen/start", e.intern(e.starten))
-		mux.HandleFunc("POST /intern/erkennen/wort", e.intern(e.wort))
-		mux.HandleFunc("GET /erkennen", nur(e.vonSeite(e.sicht))) // the same for an admin's tab „Räume“
-		mux.HandleFunc("POST /erkennen/start", nur(e.vonSeite(e.starten)))
-		mux.HandleFunc("POST /erkennen/wort", nur(e.vonSeite(e.wort)))
+		add(intern, "GET /intern/erkennen", e.sicht)
+		add(intern, "POST /intern/erkennen/start", e.starten)
+		add(intern, "POST /intern/erkennen/wort", e.wort)
+		add(admin, "GET /erkennen", e.sicht) // the same for an admin's tab „Räume“
+		add(admin, "POST /erkennen/start", e.starten)
+		add(admin, "POST /erkennen/wort", e.wort)
 	}
-	mux.HandleFunc("POST /platz", nur(func(w http.ResponseWriter, r *http.Request) {
+	add(admin, "POST /platz", func(w http.ResponseWriter, r *http.Request) {
 		if eigen == nil || eigen.pfad == "" {
 			satzAntwort(w, http.StatusServiceUnavailable, "Hier lässt sich nichts verschieben.")
 			return
 		}
 		eigen.platzSetzen(w, r)
-	}))
+	})
 	for name, typ := range map[string]string{"rundgang.js": "text/javascript", "dinge.js": "text/javascript", "karte.js": "text/javascript", "blatt.js": "text/javascript", "formen.js": "text/javascript", "export.js": "text/javascript", "treppen.js": "text/javascript", "dach.js": "text/javascript", "plan.js": "text/javascript", "geraete.js": "text/javascript", "raeume.js": "text/javascript", "ebenen.js": "text/javascript", "zeichnung.js": "text/javascript", "three.min.js": "text/javascript", "gestaltung.css": "text/css"} {
-		mux.HandleFunc("GET /"+name, nur(func(w http.ResponseWriter, r *http.Request) { datei(w, name, typ) }))
+		add(person, "GET /"+name, func(w http.ResponseWriter, r *http.Request) { datei(w, name, typ) })
 	}
-	return mux
+	return rs
 }
 
 func datei(w http.ResponseWriter, name, typ string) {
@@ -200,5 +200,7 @@ func main() {
 		hs.platz.ablage = ab
 		go ab.schleife()
 	}
-	log.Fatal(http.ListenAndServe(addr, handler(os.Getenv("PROXY_SECRET"), pfad, hs)))
+	srv := &http.Server{Addr: addr, Handler: handler(os.Getenv("PROXY_SECRET"), pfad, hs), ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout: 2 * time.Minute, WriteTimeout: 2 * time.Minute, IdleTimeout: 3 * time.Minute} // a photo of 20 MB in the house's Wi-Fi; no answer is a stream
+	log.Fatal(srv.ListenAndServe())
 }

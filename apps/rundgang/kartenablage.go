@@ -531,9 +531,6 @@ func (a *kartenAblage) eigeneEtage() string {
 
 // liste: GET karten, every map kept, its floor and who put it there, its picture's address (admins)
 func (a *kartenAblage) liste(w http.ResponseWriter, r *http.Request) {
-	if !nurAdmin(w, r, "Roberts Karten ordnen nur Admins.") {
-		return
-	}
 	m, err := a.lesen()
 	if err != nil {
 		log.Printf("rundgang: Roberts Karten: %v", err)
@@ -596,9 +593,6 @@ func (a *kartenAblage) etageSetzen(w http.ResponseWriter, r *http.Request) {
 	var q struct {
 		Etage string `json:"etage"`
 	}
-	if !nurAdmin(w, r, "Roberts Karten ordnen nur Admins.") {
-		return
-	}
 	if json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&q) != nil || q.Etage != "" && !nameRE.MatchString(q.Etage) {
 		satzAntwort(w, http.StatusBadRequest, "Diese Etage gibt es nicht; lade die Seite neu und wähl noch einmal.")
 		return
@@ -621,9 +615,6 @@ func (a *kartenAblage) etageSetzen(w http.ResponseWriter, r *http.Request) {
 // loeschen: DELETE karten/<vacuum>/<id>, the kept picture and its floor gone (until Robert draws it anew)
 func (a *kartenAblage) loeschen(w http.ResponseWriter, r *http.Request) {
 	v, id := r.PathValue("sauger"), r.PathValue("id")
-	if !nurAdmin(w, r, "Roberts Karten löschen nur Admins.") {
-		return
-	}
 	k := ""
 	err := a.aendern(func(m *modell) error {
 		var da bool
