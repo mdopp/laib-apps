@@ -81,8 +81,9 @@
   .legende li::before { content: ""; width: 12px; height: 12px; border-radius: 3px; opacity: .7; }
   .legende .gut::before { background: var(--wlan-gut); } .legende .mittel::before { background: var(--wlan-mittel); } .legende .schwach::before { background: var(--wlan-schwach); }
   #stellen[hidden], #draufsicht[hidden], #draufsicht [data-hand-feld][hidden],  [data-hinweis][hidden], #draufsicht .knoepfe button[hidden] { display: none; }
-  #draufsicht { position: fixed; inset: 0; background: var(--bg); display: flex; flex-direction: column; gap: var(--space-2);
-    padding: calc(var(--space-2) + 52px) var(--space-2) var(--space-2); z-index: 5; overflow-y: auto; }
+  /* it scrolls below the head (#kopf), never under it; the shadow is the head's ground */
+  #draufsicht { position: fixed; inset: calc(var(--space-2) + 52px) 0 0; box-shadow: 0 -80px 0 var(--bg); background: var(--bg); display: flex; flex-direction: column;
+    gap: var(--space-2); padding: 0 var(--space-2) var(--space-2); z-index: 5; overflow-y: auto; }
   #draufsicht .zeile { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; }
   #draufsicht .zeile h2 { margin-right: auto; }
   #draufsicht[data-bearbeiten="false"] [data-nur-bearbeiten], #draufsicht[data-einrichten="false"] [data-nur-einrichten] { display: none; }

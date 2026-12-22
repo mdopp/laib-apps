@@ -426,7 +426,7 @@ Wenn ein Admin in „Einrichten“ unter „Ebenen“ mit „Roberts Karte“ au
 Dann liegt Roberts Karte halb durchsichtig über dem Plan, so wie sie jetzt liegt, und darunter steht, wie viel von Roberts Boden in den Räumen liegt, jetzt und vorher,
 Und ein Finger zieht sie, zwei Finger drehen sie (mit „Maßstab frei“ auch größer oder kleiner, sonst fest bei Roberts 5 cm je Pixel), „↺ 1°“, „↻ 1°“ und „Spiegeln“ drehen und wenden sie, am Computer auch Maus, Pfeiltasten, Q und E,
 Und „Vorschlag suchen“ sucht nur in der Nähe der Lage von Hand weiter und legt sie dorthin,
-Und „Übernehmen“ behält die Lage wie einen Vorschlag; geht das Speichern schief, steht der Grund in einem deutschen Satz da und die Lage bleibt; „Verwerfen“ lässt alles wie vorher.
+Und „Übernehmen“ behält die Lage wie einen Vorschlag, und die Karte liegt sofort so da, auch wenn sich sonst nichts auf dem Geschoss ändert; geht das Speichern schief, steht der Grund in einem deutschen Satz da und die Lage bleibt; „Verwerfen“ lässt alles wie vorher.
 
 ### A-68 Alles im Plan lässt sich stellen und in der Größe ändern, ein Gerät ist ein Zeichen
 Wenn ein Admin in „Einrichten“ unter „Möbel & Geräte“ einen von mehreren gleich benannten Deckenspots zieht,

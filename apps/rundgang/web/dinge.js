@@ -748,7 +748,8 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       if (stand.erreichbar !== true) erzaehle('homes', { erreichbar: true });
       stand.erreichbar = true;
       if (hinweisText.textContent === UNERREICHBAR) { weggetippt = ''; satz(''); }
-      const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.grundriss_bild, e.geraete.map((d) => [d.id, d.raum, d.name, d.platz])]));
+      const lage = (k) => k && k.px_zu_m; // how Robert's map and his Wi-Fi lie: laid anew, the house is built anew
+      const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.grundriss_bild, lage(e.roberts_karte), lage(e.wlan), e.geraete.map((d) => [d.id, d.raum, d.name, d.platz])]));
       stand.werte = new Map(j.etagen.flatMap((e) => e.geraete.map((d) => [d.id, d.zustand])));
       stand.zeichnungen = j.zeichnungen || {}; // what the server keeps of each floor's list (an admin's answer: their hashes)
       if (form !== bekannt) { bekannt = form; bauen(j); return; }
