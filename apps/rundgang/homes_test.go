@@ -39,6 +39,7 @@ func fakeHomes(t *testing.T, token string) (*httptest.Server, *[]string) {
 func post(t *testing.T, h http.Handler, path, body string, headers map[string]string) (int, string) {
 	t.Helper()
 	req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(body))
+	req.Header.Set("Sec-Fetch-Site", "same-origin") // the Rundgang's own page
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}

@@ -37,6 +37,7 @@ func einBild(t testing.TB, w, h int, alsPNG bool) []byte {
 func senden(t *testing.T, h http.Handler, method, pfad string, body []byte, hdr map[string]string) (int, map[string]any) {
 	t.Helper()
 	req := httptest.NewRequest(method, pfad, bytes.NewReader(body))
+	req.Header.Set("Sec-Fetch-Site", "same-origin") // the Rundgang's own page
 	for k, v := range hdr {
 		req.Header.Set(k, v)
 	}
@@ -68,7 +69,7 @@ func TestGrundrissEinrichten(t *testing.T) {
 	hs.platz = &platzer{haus: pfad, eigen: &eigene{pfad: filepath.Join(filepath.Dir(pfad), "platz.json")}, ablage: demoAblage(t, t.TempDir(), "EG")}
 	h := handler(geheim, pfad, hs)
 	plan := einBild(t, 4000, 3000, true)
-	if code, j := senden(t, h, "POST", "/grundriss/erdgeschoss", plan, viaCaddy); code != 403 || j["satz"] != saysNurAdmin {
+	if code, j := senden(t, h, "POST", "/grundriss/erdgeschoss", plan, viaCaddy); code != 403 || j["satz"] != "Das Haus einrichten dürfen nur Admins." {
 		t.Errorf("family: %d %v", code, j)
 	}
 	if code, j := senden(t, h, "POST", "/grundriss/erdgeschoss/lage", []byte(`{"passpunkte":[]}`), viaCaddy); code != 403 {

@@ -86,7 +86,7 @@ func bildLesen(bild []byte, typ string) (*karte, [4]float64, [4]float64, error) 
 	roh := bild
 	switch typ {
 	case "image/png":
-		img, err = png.Decode(bytes.NewReader(bild))
+		img, err = pngLesen(bild)
 		if err == nil {
 			b := img.Bounds()
 			vb = [4]float64{0, 0, float64(b.Dx()), float64(b.Dy())}
@@ -116,6 +116,20 @@ func bildLesen(bild []byte, typ string) (*karte, [4]float64, [4]float64, error) 
 	return k, vb, platz, nil
 }
 
+// pngLesen decodes a map's PNG, of a map's size: a small file can unpack to more than the box's memory
+func pngLesen(b []byte) (image.Image, error) {
+	c, err := png.DecodeConfig(bytes.NewReader(b))
+	if err != nil {
+		return nil, err
+	}
+	if c.Width > karteKante || c.Height > karteKante {
+		return nil, fmt.Errorf("%d×%d Pixel sind keine Karte eines Saugroboters", c.Width, c.Height)
+	}
+	return png.Decode(bytes.NewReader(b))
+}
+
+const karteKante = 5000 // pixels; Robert's are a few hundred
+
 // svgLesen: the embedded PNG of a deebot-client SVG (decoded, and as it was), the viewBox and where the PNG lies in it
 func svgLesen(bild []byte) (image.Image, []byte, [4]float64, [4]float64, error) {
 	var vb, platz [4]float64
@@ -133,7 +147,7 @@ func svgLesen(bild []byte) (image.Image, []byte, [4]float64, [4]float64, error) 
 	roh, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(string(im[1])), ""))
 	if err == nil {
 		var img image.Image
-		if img, err = png.Decode(bytes.NewReader(roh)); err == nil {
+		if img, err = pngLesen(roh); err == nil {
 			return svgPlatz(img, roh, im[0], vb)
 		}
 	}

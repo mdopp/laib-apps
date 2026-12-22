@@ -151,21 +151,6 @@ func moebelVon(as []erkennen.Antwort, ks []erkennen.Kandidat, name string, ist m
 	return out
 }
 
-// intern lets only Homes in (nurHomes)
-func (e *erkennung) intern(h http.HandlerFunc) http.HandlerFunc {
-	return nurHomes(e.hs.token, h)
-}
-
-// vonSeite lets an admin of the page in (the tab „Räume“ of „Einrichten“): the same answers as Homes gets
-func (e *erkennung) vonSeite(h http.HandlerFunc) http.HandlerFunc {
-	return func(w http.ResponseWriter, r *http.Request) {
-		if !nurAdmin(w, r, "Möbel erkennen dürfen nur Admins.") {
-			return
-		}
-		h(w, r)
-	}
-}
-
 type sichtModell struct {
 	Modell     string  `json:"modell"`
 	Name       string  `json:"name"`

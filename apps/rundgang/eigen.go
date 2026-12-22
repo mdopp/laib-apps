@@ -105,16 +105,6 @@ func (e *eigene) setzen(ort, ding string, p *eigenPlatz) error {
 
 var errVoll = errors.New("zu viele eigene Plätze")
 
-// istAdmin: the box's login says the person is in `admins`
-func istAdmin(r *http.Request) bool {
-	for _, g := range strings.Split(r.Header.Get("Remote-Groups"), ",") {
-		if strings.TrimSpace(g) == "admins" {
-			return true
-		}
-	}
-	return false
-}
-
 func satzAntwort(w http.ResponseWriter, code int, satz string) {
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
@@ -125,10 +115,6 @@ func satzAntwort(w http.ResponseWriter, code int, satz string) {
 
 // platzSetzen: POST platz {etage, raum, ding, x, y, w} or {etage, raum, ding, zuruecksetzen: true}, an admin only
 func (e *eigene) platzSetzen(w http.ResponseWriter, r *http.Request) {
-	if !istAdmin(r) {
-		satzAntwort(w, http.StatusForbidden, "Möbel verschieben dürfen nur Admins.")
-		return
-	}
 	var q struct {
 		Etage, Raum, Ding string
 		X, Y, W, B, T, H  float64

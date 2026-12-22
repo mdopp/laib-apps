@@ -177,10 +177,6 @@ func (b *bilder) zeichnungPfad(etage string) string { return b.pfad("zeichnungen
 func (b *bilder) zeichnungSetzen(hausPfad string) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		etage := r.PathValue("etage")
-		if !istAdmin(r) {
-			satzAntwort(w, http.StatusForbidden, "Den Plan für Homes speichern nur Admins.")
-			return
-		}
 		if !nameRE.MatchString(etage) || !geschossIDs(hausPfad)[etage] {
 			satzAntwort(w, http.StatusNotFound, "Dieses Geschoss hat der Plan nicht.")
 			return
