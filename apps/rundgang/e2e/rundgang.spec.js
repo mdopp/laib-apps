@@ -1640,6 +1640,7 @@ test('ablauf:A-68 every thing of the plan moves (a spot of four), a cupboard is 
   expect(s0.m.ziehbar).toBe(true);
   await page.mouse.click(s0.x, s0.y);
   await expect(blatt(page).locator('[data-verschieben]')).toBeVisible();
+  await expect(satz(page)).not.toHaveAttribute('data-art', 'laeuft', { timeout: 10_000 }); // the lamp the tap switched answered first
   await blatt(page).locator('[data-verschieben]').click();
   const s1 = await wo('Deckenspot#3');
   await ziehe(page, s1, { x: s1.x - 0.4 * (await mPx()), y: s1.y }, 6);
@@ -1684,6 +1685,9 @@ test('ablauf:A-68 every thing of the plan moves (a spot of four), a cupboard is 
   expect(l0.m.ziehbar && r0.m.ziehbar).toBe(true);
   await page.mouse.click(r0.x, r0.y);
   await expect(blatt(page).locator('h2')).toHaveText('Badlautsprecher');
+  // the tap switched the pair: its answer first, so it cannot land on the save's sentence
+  await expect(satz(page)).toHaveAttribute('data-art', 'fertig', { timeout: 10_000 });
+  await expect(satz(page)).toHaveText(/^Badlautsprecher: /);
   await blatt(page).locator('[data-verschieben]').click();
   const r1 = await wo('Lautsprecher rechts');
   await ziehe(page, r1, { x: r1.x + 0.3 * (await mPx()), y: r1.y }, 5);
