@@ -13,8 +13,9 @@ package main
 // n-th), so the top view says live how much of it lies in the rooms while an admin drags and turns the map;
 // ?von=<turn rad>,<m a pixel>,<x>,<y>,<1 mirrored|0> searches only near that pose (step by step from it) each time the
 // hand lets go of the map (owner 2026-12-22: „schieb sie grob hin, den Rest macht sie selbst“), and says whether the
-// map should snap there (`einrasten`): only when the found pose is clearly better than the hand's AND near it, so a
-// pose the hand laid well is never left (measured on Robert's three real maps, round 8: see einrasten). „Fertig“ of
+// map should snap there (`einrasten`): only when the found pose is clearly better than the hand's, near it AND sure
+// (enough of the rooms covered), so a pose the hand laid well is never left and a map that fits two places about as
+// well snaps to neither (measured on Robert's three real maps, round 8: see einrasten). „Fertig“ of
 // a hand pose is the same POST.
 
 import (
@@ -70,7 +71,7 @@ func vonLesen(q string) (lage, bool) {
 // inDerNaehe: the best pose near l (the hand placed it about right): every turn within nahGrad by 1° and every shift
 // within nahMeter by 10 cm of it, then step by step from the best; never further, so a house built twice side by
 // side keeps the half the hand chose
-func inDerNaehe(ps []pt, m *maske, l lage) (lage, float64, float64) {
+func inDerNaehe(ps []pt, m *maske, l lage) fund {
 	besucht, runde := make([]int, len(m.in)), 0
 	wert := func(q lage) float64 {
 		runde++
@@ -103,32 +104,8 @@ func inDerNaehe(ps []pt, m *maske, l lage) (lage, float64, float64) {
 	}
 	l, _ = verfeinern(best, wert)
 	t, d := guete(ps, l.zuM(), m, besucht, runde+1)
-	return l, t, d
+	return fund{l, t, d}
 }
-
-// einrasten: whether the map snaps from the hand's pose (its treffer + abdeckung vorher) to the near search's (nachher),
-// and why not: the search must be clearly better (by einrastenGewinn) and near (Robert's floor moved by at most
-// einrastenWeg, root mean square, turned by at most einrastenGrad). Round 8 on the three real maps (40 hands 10–20°
-// and 0.5–1 m off, 12 within 2° and 10 cm, per floor): a rough hand gains 0.067 or more and moves at most 1.7 m, a
-// good one gains at most 0.027, so every rough hand snapped (to within 0.09 m of the reference on two floors, 0.64 m
-// on the third, whose best score lies half a metre beside the owner's pose) and no good one did
-func einrasten(ps []pt, hand, gefunden lage, vorher, nachher float64) map[string]any {
-	weg, grad := abstand(ps, hand, gefunden)
-	grund := ""
-	switch {
-	case nachher-vorher < einrastenGewinn:
-		grund = "nicht_besser"
-	case weg > einrastenWeg || grad > einrastenGrad:
-		grund = "zu_weit"
-	}
-	return map[string]any{"ja": grund == "", "grund": grund, "vorher": rund(vorher), "nachher": rund(nachher), "gewinn": rund(nachher - vorher), "weg_m": rund(weg), "grad": rund(grad)}
-}
-
-const (
-	einrastenGewinn = 0.04 // treffer + abdeckung a snap must gain
-	einrastenWeg    = 2.0  // m Robert's floor may move (root mean square)
-	einrastenGrad   = 22.0 // ° it may turn
-)
 
 // abstand: how far Robert's floor lies between two poses: the root mean square of its pixels' distances (m) and the
 // turn (°)
@@ -142,6 +119,43 @@ func abstand(ps []pt, a, b lage) (float64, float64) {
 	}
 	return math.Sqrt(s / float64(max(1, len(ps)))), math.Abs(math.Remainder(a.w-b.w, 2*math.Pi)) * 180 / math.Pi
 }
+
+// einrasten: whether the map snaps from the hand's pose to the near search's (f), and why not. The search must be
+// clearly better than the hand (by einrastenGewinn), near it (Robert's floor moved by at most einrastenWeg, root mean
+// square, turned by at most einrastenGrad), and sure: Robert's map covers at least einrastenAbdeckung of the floor's
+// rooms there, else it has too little to hold on to and may fit half a metre beside as well. Measured on Robert's three
+// real maps (round 8b; 40 hands 10–20° and 0.5–1 m off, 12 within 2° and 10 cm, per floor): the two maps that cover
+// 0.59 and 0.66 of their rooms snap every rough hand to within 0.09 m of the reference; the one that covers 0.43 found
+// its best score 0.5 m beside the owner's own pose and now keeps every hand's; no good hand snaps on any floor. Its
+// lead over the best pose half a metre or 5° away did not tell them apart (0.005–0.041 there, 0.007–0.065 on the others)
+func einrasten(ps []pt, hand lage, vorher float64, f fund) map[string]any {
+	weg, grad := abstand(ps, hand, f.l)
+	nachher := f.t + f.d
+	grund := ""
+	switch {
+	case nachher-vorher < einrastenGewinn:
+		grund = "nicht_besser"
+	case weg > einrastenWeg || grad > einrastenGrad:
+		grund = "zu_weit"
+	case f.d < einrastenAbdeckung:
+		grund = "nicht_eindeutig"
+	}
+	return map[string]any{"ja": grund == "", "grund": grund, "vorher": rund(vorher), "nachher": rund(nachher), "gewinn": rund(nachher - vorher),
+		"weg_m": rund(weg), "grad": rund(grad), "abdeckung": rund(f.d)}
+}
+
+// fund: the near search's best pose, its treffer and abdeckung
+type fund struct {
+	l    lage
+	t, d float64
+}
+
+const (
+	einrastenGewinn    = 0.04 // treffer + abdeckung a snap must gain
+	einrastenWeg       = 2.0  // m Robert's floor may move (root mean square)
+	einrastenGrad      = 22.0 // ° it may turn
+	einrastenAbdeckung = 0.5  // share of the floor's rooms Robert's map must cover where it would snap
+)
 
 // maske: the floor's rooms one walks in, on a grid
 type maske struct {
@@ -437,10 +451,11 @@ func (a ausrichter) vorschlagen(w http.ResponseWriter, r *http.Request) {
 	case vonDa:
 		ab := time.Now()
 		th, dh := guete(ps, von.zuM(), m, make([]int, len(m.in)), 1)
-		l, t, d := inDerNaehe(ps, m, von)
-		rk := vorschlag(l, hb, k.w, k.h, t, d)
+		f := inDerNaehe(ps, m, von)
+		l := f.l
+		rk := vorschlag(l, hb, k.w, k.h, f.t, f.d)
 		rk.Hinweis = "von Hand gelegt und eingerastet " + time.Now().Format("2006-01-02")
-		e := einrasten(ps, von, l, th+dh, t+d)
+		e := einrasten(ps, von, th+dh, f)
 		out["vorschlag"], out["px_zu_m"], out["ms"], out["einrasten"] = rk, l.zuM(), time.Since(ab).Milliseconds(), e
 		zeile(map[string]any{"ereignis": "ausrichten", "etage": etage, "karte": hb.Karte, "von_hand": true, "treffer": rk.Treffer, "abdeckung": rk.Abdeckung,
 			"grad": rund(l.w * 180 / math.Pi), "m_pro_px": rk.MProPx, "gespiegelt": rk.Gespiegelt, "ms": out["ms"], "einrasten": e})

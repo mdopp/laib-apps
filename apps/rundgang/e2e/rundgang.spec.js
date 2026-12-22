@@ -833,6 +833,9 @@ test('ablauf:A-43 an admin saves the house as a 3D file from the layers\' sheet;
   await geladen(page);
   await page.waitForFunction(() => window.rundgangDinge.moebelListe.some((m) => m.raum === 'bad'), null, { timeout: 15_000 });
   await ebenen(page);
+  // seldom: behind „Roberts Karten verwalten“
+  await expect(page.locator('#blatt [data-glb]')).toBeHidden();
+  await page.locator('#blatt [data-verwalten-auf]').click();
   const knopf = page.locator('#blatt [data-glb]');
   await expect(knopf).toHaveText('Als 3D-Datei speichern');
   await expect(page.locator('#blatt button').last()).toHaveText('Als 3D-Datei speichern'); // the last thing of the layers
@@ -1857,7 +1860,10 @@ test('ablauf:A-70 a room\'s sheet: its devices, „Hineingehen“, its photos; a
   expect(ereignisse('foto_hoch').at(-1)).toMatchObject({ gut: true, raum: 'wohnzimmer', panorama: false });
   expect(await page.evaluate(() => window.rundgangDinge.homesRaeume('erdgeschoss').find((r) => r.id === 'wohnzimmer').fotos)).toHaveLength(2); // in the walk's frame too
   await page.screenshot({ path: info.outputPath('raum-admin.png') });
-  // the name it is shown by
+  // the name it is shown by: seldom, so behind „Raum ändern“
+  await expect(feld.locator('[data-raum-name]')).toBeHidden();
+  await feld.locator('[data-raum-aendern]').click();
+  await expect(feld.locator('[data-raum-aendern]')).toHaveAttribute('aria-expanded', 'true');
   await feld.locator('[data-raum-name]').fill('Gute Stube');
   await feld.locator('[data-raum-speichern]').click();
   await expect(feld.locator('[data-raum-satz]')).toHaveText('Gespeichert.', { timeout: 10_000 });
@@ -1891,6 +1897,7 @@ test('ablauf:A-70 a room\'s sheet: its devices, „Hineingehen“, its photos; a
   await feld.locator('[data-foto]:not([data-foto="20261219-120000-abcdef"]) [data-foto-weg]').click();
   await expect(feld.locator('[data-foto]')).toHaveCount(1, { timeout: 10_000 });
   expect(ereignisse('foto_weg').at(-1)).toMatchObject({ gut: true });
+  await feld.locator('[data-raum-aendern]').click();
   await feld.locator('[data-raum-name]').fill('');
   await feld.locator('[data-raum-speichern]').click();
   await expect(feld.locator('[data-raum-satz]')).toHaveText('Gespeichert.', { timeout: 10_000 });
@@ -1904,7 +1911,7 @@ test('ablauf:A-70 Homes\' link ?raum= opens the room\'s sheet on its floor, for 
   await geladen(page);
   await expect(blatt(page)).toHaveAttribute('data-art', 'raum', { timeout: 8000 });
   await expect(blatt(page).locator('h2')).toHaveText('Küche');
-  await expect(blatt(page).locator('[data-raum-name]')).toBeVisible();
+  await expect(blatt(page).locator('[data-raum-aendern]')).toBeVisible();
   expect(ereignisse('verlinkt').at(-1)).toMatchObject({ raum: 'kueche', gefunden: true });
   await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'anna' });
   await page.goto('/?raum=bad');
@@ -1920,6 +1927,10 @@ test('ablauf:A-74 an admin sees Robert\'s kept maps in the layers\' sheet, puts 
   // floor); Robert's upstairs map, kept the day before, no floor either (ablauf:A-84 below)
   await expect.poll(async () => page.evaluate(async () => ((await (await fetch('karten')).json()).karten || []).length), { timeout: 15_000 }).toBe(3);
   await ebenen(page);
+  // the first view has only what one does often: the list waits behind one button
+  await expect(page.locator('#blatt [data-karten]')).toBeHidden();
+  await page.locator('#blatt [data-verwalten-auf]').click();
+  await expect(page.locator('#blatt [data-verwalten-auf]')).toHaveAttribute('aria-expanded', 'true');
   const feld = page.locator('#blatt [data-karten]');
   const hier = feld.locator('[data-karten-hier] [data-karte]'), andere = feld.locator('[data-karten-andere] [data-karte]');
   await expect(hier).toHaveCount(1, { timeout: 10_000 });
@@ -2140,7 +2151,8 @@ test('ablauf:A-80 one map in the middle, one sheet at the bottom: on top only th
     expect(plan2.height).toBeLessThan(plan.height);
     await expect(page.locator('h1:visible, h2:visible', { hasText: 'Erdgeschoss' })).toHaveCount(0);
     // an admin's own parts are in the sheet, and only his
-    await expect(blatt(page).locator('[data-raum-name]')).toHaveCount(wer === 'admin' ? 1 : 0);
+    await expect(blatt(page).locator('[data-raum-aendern]')).toHaveCount(wer === 'admin' ? 1 : 0);
+    await expect(blatt(page).locator('[data-raum-name]:visible')).toHaveCount(0); // seldom: behind „Raum ändern“
     await page.screenshot({ path: info.outputPath(`ordnung-blatt-${wer}.png`) });
     await page.keyboard.press('Escape');
     await expect(blatt(page)).toBeHidden();
@@ -2452,7 +2464,7 @@ test('ablauf:A-92 Robert\'s sheet: what he does, his battery, „Alles saugen“
   // an admin's sheet of it says where that area's photos are
   await admin(page);
   await tippeRaum(page, 'flur');
-  await expect(blatt(page).locator('[data-ohne-bereich]')).toHaveText('Den Bereich „Küche“ hat schon ein anderer Raum dieses Geschosses – dort stehen seine Fotos und „Möbel erkennen“.');
+  await expect(blatt(page).locator('[data-ohne-bereich]')).toHaveText('Seine Fotos und „Möbel erkennen“ stehen bei „Küche“ – beide Räume sind in Home Assistant ein Bereich.');
   await page.unroute('**/haus.json');
   await fetch(`${fake}/fake/stand`, { method: 'POST' });
 });
@@ -2489,6 +2501,45 @@ test('ablauf:A-91 with a Homes of before: a tap switches what can be switched, a
   } finally {
     await fetch(`${fake}/fake/stand`, { method: 'POST' });
   }
+});
+
+test('ablauf:A-93 a room has one name everywhere, the map\'s: its sheet, the rows and sheets of its devices and things, the search, its photos and the walk', async ({ page }) => {
+  // the plan calls the living room „Wohnen“, Home Assistant „Wohnzimmer“
+  await page.route('**/haus.json', async (route) => {
+    const plan = await (await route.fetch()).json();
+    plan.geschosse.find((g) => g.id === 'erdgeschoss').raeume.find((r) => r.name === 'wohnzimmer').anzeige = 'Wohnen';
+    await route.fulfill({ json: plan });
+  });
+  await page.goto('/');
+  await geladen(page);
+  await expect.poll(async () => (await karte(page, 'etiketten')).map((x) => x.text)).toContain('Wohnen');
+  await tippeRaum(page, 'Wohnen');
+  await expect(blatt(page).locator('h2')).toHaveText('Wohnen');
+  // its photo, large
+  await blatt(page).locator('[data-foto] img').first().click();
+  await expect(page.locator('#foto p')).toHaveText('Wohnen · Foto 1 von 1');
+  await page.locator('#foto [data-zu]').click();
+  // a thing and a device of it
+  await page.keyboard.press('Escape');
+  await tippeDing(page, 'Ecksofa');
+  await expect(blatt(page).locator('h2')).toHaveText('Ecksofa');
+  await expect(blatt(page).locator('[data-unter]')).toContainText('Wohnen');
+  await page.keyboard.press('Escape');
+  await page.locator('#suche').click();
+  await page.locator('#blatt [data-suche]').fill('Stehlampe');
+  const treffer = page.locator('#blatt [data-treffer-name="Stehlampe"]').first();
+  await expect(treffer).toContainText('Wohnen');
+  await expect(page.locator('#blatt')).not.toContainText('Wohnzimmer');
+  await treffer.click();
+  await expect(blatt(page).locator('h2')).toHaveText('Stehlampe');
+  await expect(blatt(page)).toContainText('Wohnen');
+  await expect(blatt(page)).not.toContainText('Wohnzimmer');
+  // and in the walk
+  await page.keyboard.press('Escape');
+  await tippeRaum(page, 'Wohnen');
+  await blatt(page).locator('[data-hineingehen]').click();
+  await expect(page.locator('#ort')).toHaveText('Erdgeschoss · Wohnen', { timeout: 10_000 });
+  await page.unroute('**/haus.json');
 });
 
 test('ablauf:A-85 an admin\'s page keeps each floor\'s list for Homes, sends only a changed one; a family member\'s never', async ({ page }) => {

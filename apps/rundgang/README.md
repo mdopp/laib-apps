@@ -110,10 +110,14 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
   ausrichten/<floor>?nur=jetzt` adds `boden` [u, v, …] (at most 4000), `boden_alle`, `bild_px`), as the server counts
   it. On release the page asks `GET ausrichten/<floor>?von=<turn>,<m a px>,<x>,<y>,<0|1>`: a search only near the hand's
   pose (every turn within 20°, shift within 1 m, then step by step), so a house built twice keeps the half the hand
-  chose; its `einrasten {ja, grund: nicht_besser|zu_weit, vorher, nachher, gewinn, weg_m, grad}` says whether the map
-  snaps to it: only when treffer + abdeckung gain at least 0.04 and the map moves at most 2 m (its corners' mean) and
-  turns at most 22°, so a good pose laid by hand is never left (measured on three real kept maps: every rough start
-  10–20° and 0.5–1 m off snapped, no good start did). „Eingerastet: Sie liegt auf den Wänden.“; touched again it is back
+  chose; its `einrasten {ja, grund: nicht_besser|zu_weit|nicht_eindeutig, vorher, nachher, gewinn, weg_m, grad,
+  abdeckung}` says whether the map snaps to it: only when treffer + abdeckung gain at least 0.04, the map moves at most
+  2 m (root mean square) and turns at most 22°, and it covers at least half of the floor's rooms there (less has too
+  little to hold on to: it may fit half a metre beside as well), so a good pose laid by hand is never left and an
+  unsure one is not taken (measured on three real kept maps: on the two that cover 0.59 and 0.66 every rough start
+  10–20° and 0.5–1 m off snapped to within 9 cm; the one that covers 0.43, whose best score lies half a metre beside
+  the owner's pose, keeps every hand's; no good start snapped). „Eingerastet: Sie liegt auf den Wänden.“, else „Liegt,
+  wie du sie hingelegt hast.“; touched again it is back
   where the hand put it and that release does not snap. „Fertig“ sends the pose as three tie points (`hinweis` „von
   Hand ausgerichtet …“, „… und eingerastet …“).
 - `web/karte.js`, `web/blatt.js`: the one map (owner 2026-12-22: „Ich möchte nicht hin und her springen müssen. Ich
@@ -171,13 +175,15 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
     ausrichten“ lays it by hand like Robert's map (its scale free, 0.5 mm–20 cm a pixel, Robert's map under it) and
     `POST grundriss/<floor>/lage {passpunkte}` keeps three tie points; `DELETE grundriss/<floor>`. `geraete.json` gives
     each floor's `grundriss_bild {bild, px, stand, px_zu_m?, quelle}`, the map's layer „Grundriss“ for everyone.
-  - A room's sheet: `POST raum {etage, raum, anzeige, bereich}` its name and its Home Assistant
-    area („-“ none) over the plan (`raeume.json`; `haus.json` then gives the room `anzeige`, `bereich`, `schluessel`);
+  - A room's sheet: behind „Raum ändern“ (seldom), `POST raum {etage, raum, anzeige, bereich}` its name and its Home
+    Assistant area („-“ none) over the plan; that name (else the plan's) is the room's one name in the whole Rundgang
+    (Ablauf A-93), Home Assistant's only in the choice of area (`raeume.json`; `haus.json` then gives the room `anzeige`, `bereich`, `schluessel`);
     `POST foto/<area>` a photo (2048 px, a panorama at least twice as wide 4096, a 320 px thumbnail; at most 30) →
     `raumfotos/<area>/<id>.jpg`, `DELETE foto/<area>/<id>`; `GET foto/…` serves only these; a
     room's `fotos` in `geraete.json` are these alone, each may be deleted. „Möbel erkennen“: `POST erkennen/start`,
     `GET erkennen`, `POST erkennen/wort`, the same as Homes' `/intern/erkennen` door, for the box's login (admins).
-  - A thing's sheet: the placing below. The layers' sheet (`web/ebenen.js`): Robert's maps the Rundgang keeps
+  - A thing's sheet: the placing below. The layers' sheet (`web/ebenen.js`), behind „Roberts Karten verwalten“ with
+    the 3D file (seldom; the sheet's first view has the layers, aligning and the plan picture): Robert's maps the Rundgang keeps
     (`kartenablage.go`, below), those on the floor shown first, each with its picture, robot, floor and who put it
     there; a choice of floor or „keine Etage“ is saved at once, „Löschen“ asks first. A map the robot reports that lies
     on no floor (no name told one, no admin chose one or „keine Etage“), or a floor's map not laid on the plan, is one
@@ -262,7 +268,7 @@ looked it never comes back (localStorage `rundgang.hilfe`; logs `hilfe` {zustand
 - `web/treppen.js`: the stairs as flights and landings: what one stands on at a point (`stehen`), the railings (what is
   drawn is what stops you), the treads, risers, stringers, handrails, newels and landings drawn, the flights derived
   from an outline (see „The plan's shape“). Page script, like the shapes.
-- `web/export.js`: „Als 3D-Datei speichern“, last in an admin's layers' sheet: the house as glTF 2.0 binary, `haus-<datum>.glb`
+- `web/export.js`: „Als 3D-Datei speichern“, behind „Roberts Karten verwalten“ in an admin's layers' sheet: the house as glTF 2.0 binary, `haus-<datum>.glb`
   (see „The 3D file“ below). Built in the page from the very scene it shows (three.js' GLTFExporter, in
   `web/three.min.js`): the shapes exist only as page script (`web/formen.js`), so a file built on the server would be a
   second copy of them that drifts; and it costs the server nothing. One line `[rundgang] {"ereignis":"export","datei",

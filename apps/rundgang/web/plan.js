@@ -6,6 +6,9 @@
 
 // a room's name as the family reads it: its display name, else the plan's, capitalised
 export const raumName = (n) => (n ? String(n).charAt(0).toUpperCase() + String(n).slice(1) : '');
+// a room of the plan by the one name the Rundgang uses for it everywhere: the map's (owner 2026-12-22: „Wohnen“, not
+// Home Assistant's „Wohnzimmer“)
+export const planName = (r) => raumName(r && (r.anzeige || r.name));
 
 // grundListe: floor e from above as the one list every top view paints (zeichnung.js adds the rest for the family
 // view and for Homes): its rooms but another floor's (rundgang.js planTeilen), art 'raum' (walkable), 'zu' (not) or

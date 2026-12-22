@@ -16,6 +16,8 @@ const ZEIT = 15000; // ms a request may take
 const FOTO_KANTE = 4096; // px a photo is made at most in the browser (the server keeps 2048, a panorama 4096)
 const TAKT = 2000; // ms between two looks at a running recognition
 
+import { planName, raumName } from './plan.js';
+
 // h: an element with its attributes (text: its words, on…: a handler) and children
 export const h = (tag, attrs = {}, ...kinder) => {
   const x = document.createElement(tag);
@@ -65,7 +67,7 @@ export function raeumeStarten({ dinge, erzaehle, alsJpeg, foto, benannt = () => 
     erzaehle('raum', { etage: E.id, raum: r.name, bereich: hr ? hr.id : null, admin });
     if (!admin) { if (hr) fotosZeigen(); return; }
     // the name and the area
-    const nameEl = h('input', { 'data-raum-name': true, value: roh.anzeige || '', placeholder: (hr && hr.name) || r.name, maxlength: 60, 'aria-label': 'Name des Raums' });
+    const nameEl = h('input', { 'data-raum-name': true, value: roh.anzeige || '', placeholder: raumName(r.name), maxlength: 60, 'aria-label': 'Name des Raums' });
     const wahl = h('select', { 'data-raum-bereich': true, 'aria-label': 'Bereich in Home Assistant' },
       h('option', { value: '', text: roh.bereich ? `wie im Plan` : 'von selbst zugeordnet' }),
       ...dinge.homesRaeume(E.id).map((x) => h('option', { value: x.id, text: x.name, selected: roh.bereich === x.id })),
@@ -83,18 +85,26 @@ export function raeumeStarten({ dinge, erzaehle, alsJpeg, foto, benannt = () => 
       zeigen(E, i);
       el.querySelector('[data-raum-satz]').textContent = j.satz; el.querySelector('[data-raum-satz]').dataset.art = 'fertig';
     } });
-    const felder = h('div', { class: 'felder' }, h('label', {}, 'Name ', nameEl), h('label', {}, 'Bereich in Home Assistant ', wahl), h('div', { class: 'tun' }, speichern), satz);
+    // seldom: name and area wait behind one button
+    const felder = h('div', { class: 'felder', hidden: true, 'data-raum-felder': true }, h('label', {}, 'Name ', nameEl), h('label', {}, 'Bereich in Home Assistant ', wahl), h('div', { class: 'tun' }, speichern));
+    const aendern = h('button', { 'data-raum-aendern': true, text: 'Raum ändern', 'aria-expanded': 'false', onclick: () => {
+      felder.hidden = !felder.hidden;
+      aendern.setAttribute('aria-expanded', String(!felder.hidden));
+      if (!felder.hidden) nameEl.focus();
+    } });
+    const seltenes = h('div', {}, h('div', { class: 'tun' }, aendern), felder, satz);
     if (!hr) {
-      el.append(felder);
-      const geteilt = roh.bereich && dinge.homesRaeume(E.id).find((x) => x.id === roh.bereich);
+      // the room of this floor that holds the shared area, by its name on the map
+      const j = roh.bereich ? E.raeume.findIndex((_, k) => (dinge.raumVonPlan(E.id, k) || {}).id === roh.bereich) : -1;
+      const geteilt = j >= 0 && planName({ ...E.raeume[j], anzeige: (E.roh.raeume[j] || {}).anzeige || E.raeume[j].anzeige });
       el.append(h('p', { class: 'unter', 'data-ohne-bereich': true, text: geteilt
-        ? `Den Bereich „${geteilt.name}“ hat schon ein anderer Raum dieses Geschosses – dort stehen seine Fotos und „Möbel erkennen“.`
-        : 'Dieser Raum gehört noch zu keinem Bereich in Home Assistant – wähl oben einen, dann bekommt er Fotos und Geräte.' }));
+        ? `Seine Fotos und „Möbel erkennen“ stehen bei „${geteilt}“ – beide Räume sind in Home Assistant ein Bereich.`
+        : 'Dieser Raum gehört noch zu keinem Bereich in Home Assistant – unter „Raum ändern“ wählst du einen, dann bekommt er Fotos und Geräte.' }), seltenes);
       return;
     }
     fotosZeigen();
     erkennenZeigen();
-    el.append(h('h3', { text: 'Name und Bereich' }), felder);
+    el.append(seltenes);
   }
 
   // ---- the photos ----
@@ -102,7 +112,7 @@ export function raeumeStarten({ dinge, erzaehle, alsJpeg, foto, benannt = () => 
     const fotos = hr.fotos || []; // the Rundgang's own, each may be deleted
     const satz = h('p', { class: 'satz', 'aria-live': 'polite', 'data-foto-satz': true });
     const liste = h('div', { class: 'fotos', 'data-fotos': true }, ...fotos.map((id) => {
-      const bild = h('img', { src: `foto/${encodeURIComponent(hr.id)}/${encodeURIComponent(id)}?klein=1`, alt: 'Foto des Raums', loading: 'lazy', onclick: () => foto(hr, fotos.indexOf(id)) });
+      const bild = h('img', { src: `foto/${encodeURIComponent(hr.id)}/${encodeURIComponent(id)}?klein=1`, alt: 'Foto des Raums', loading: 'lazy', onclick: () => foto(hr, fotos.indexOf(id), planName({ ...E.raeume[i], anzeige: (E.roh.raeume[i] || {}).anzeige || E.raeume[i].anzeige })) });
       if (!admin) return h('figure', { 'data-foto': id }, bild);
       const weg = h('button', { class: 'weg', 'aria-label': 'Foto löschen', 'data-foto-weg': id, text: '×', onclick: async () => {
         if (!confirm('Dieses Foto löschen?')) return;

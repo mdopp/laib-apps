@@ -16,7 +16,7 @@
 // It tells what it does: '[rundgang]' lines `karte` {etage, z} (a floor shown, a zoom), `tippen` {was, id, etage},
 // `blatt` {art, id}, `zu`, `stellen` {ding, x, y, w, b, t, h}, `gespeichert` / `speicherfehler` {ding, satz},
 // `zurueckgesetzt`, `hand` {an, art, treffer, satz}, `hand_gelegt` {wie, grad, x, y, gespiegelt, treffer},
-// `einrasten` {ja, grund, treffer, vorher, weg_m, grad}, `uebernommen` {gut, satz}, `grundriss_gelegt` {gut, satz};
+// `einrasten` {ja, grund, treffer, vorher, weg_m, grad, abdeckung, abstand}, `uebernommen` {gut, satz}, `grundriss_gelegt` {gut, satz};
 // window.rundgangKarte for tests.
 
 import { SYMBOL, massVon, eckenVon, etikettenLegen, etikettenMalen, zeichnungBauen, zeichnungJson, ablageStarten, passend } from './zeichnung.js';
@@ -560,7 +560,7 @@ export function karteStarten({ haus, ich, dinge, erzaehle, innen, mitte, hinein,
     if (modus !== hand || hand.runde !== runde) return; // moved meanwhile, or ended
     if (!ok) { erzaehle('einrasten', { ja: false, grund: j.zeit ? 'zeit' : 'fehler', satz: j.satz, etage: E.id }); blatt.hand(hand, `Liegt, wie du sie hingelegt hast. ${j.satz}`, 'fehler'); return; }
     const e = j.einrasten || {};
-    erzaehle('einrasten', { ja: !!e.ja, grund: e.grund || '', treffer: j.vorschlag && j.vorschlag.treffer, vorher: e.vorher, weg_m: e.weg_m, grad: e.grad, etage: E.id });
+    erzaehle('einrasten', { ja: !!e.ja, grund: e.grund || '', treffer: j.vorschlag && j.vorschlag.treffer, vorher: e.vorher, weg_m: e.weg_m, grad: e.grad, abdeckung: e.abdeckung, abstand: e.abstand, etage: E.id });
     if (!e.ja) { blatt.hand(hand, 'Liegt, wie du sie hingelegt hast.'); return; }
     hand.einrast = { vorher: { ...hand.pose } };
     hand.pose = poseVon(j.px_zu_m);

@@ -385,20 +385,28 @@ func TestAusrichtenVonHand(t *testing.T) {
 	}
 }
 
-// Ablauf A-67: the snap rule itself: clearly better and near snaps; a small gain or a far pose keeps the hand's
+// Ablauf A-67: the snap rule itself: clearly better, near and sure snaps; a small gain, a far pose or a map that
+// covers too little of the floor's rooms keeps the hand's
 func TestEinrasten(t *testing.T) {
 	ps := []pt{{0, 0}, {100, 0}, {0, 100}, {100, 100}}
 	hand := lage{s: 0.05}
 	nah, weit := hand, hand
 	nah.tx, weit.tx = 0.5, 3
+	sicher := 0.6
 	for _, f := range []struct {
-		l            lage
-		vorher, nach float64
-		ja           bool
-		grund        string
-	}{{nah, 1.2, 1.3, true, ""}, {nah, 1.2, 1.23, false, "nicht_besser"}, {weit, 1.2, 1.5, false, "zu_weit"}, {hand, 1.2, 1.2, false, "nicht_besser"}} {
-		e := einrasten(ps, hand, f.l, f.vorher, f.nach)
-		if e["ja"] != f.ja || e["grund"] != f.grund {
+		f      fund
+		vorher float64
+		ja     bool
+		grund  string
+	}{
+		{fund{nah, 0.9, sicher}, 1.4, true, ""},
+		{fund{nah, 0.9, sicher}, 1.48, false, "nicht_besser"},
+		{fund{weit, 0.9, sicher}, 1.2, false, "zu_weit"},
+		{fund{hand, 0.9, sicher}, 1.5, false, "nicht_besser"},
+		{fund{nah, 0.9, einrastenAbdeckung - 0.01}, 1.2, false, "nicht_eindeutig"},
+		{fund{nah, 0.9, einrastenAbdeckung}, 1.2, true, ""},
+	} {
+		if e := einrasten(ps, hand, f.vorher, f.f); e["ja"] != f.ja || e["grund"] != f.grund {
 			t.Errorf("%+v: %v", f, e)
 		}
 	}

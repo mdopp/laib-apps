@@ -279,7 +279,7 @@ Und was ein Admin von Hand gestellt hat, steht, wo er es hingestellt hat,
 Und ein Raum, den Homes nicht kennt (ein Keller ohne Geräte), wird trotzdem eingerichtet gezeigt.
 
 ### A-43 Das Haus als 3D-Datei
-Wenn ein Admin im Blatt der Ebenen (der Stapel oben rechts) ganz unten „Als 3D-Datei speichern“ tippt,
+Wenn ein Admin im Blatt der Ebenen (der Stapel oben rechts) „Roberts Karten verwalten“ und darunter „Als 3D-Datei speichern“ tippt,
 Dann steht sofort „Speichert …“ auf dem Knopf, und danach lädt der Browser haus-<Datum>.glb herunter und sagt, wie groß sie ist (oder in einfachen Worten, warum nicht),
 Und die Datei ist glTF 2.0: Wände mit Öffnungen, Böden, Decken, Treppen, jedes Möbel in seiner Form und Farbe, je Geschoss, Raum und Ding ein Knoten mit deutschem Namen, in Metern, dazu Raum, Bereich und Gerät,
 Und sie öffnet sich in Blender und jedem glTF-Betrachter,
@@ -425,7 +425,7 @@ Und eine geschlossene Jalousie vor einer Tür hält niemanden auf: man geht hind
 Wenn ein Admin im Blatt der Ebenen „Roberts Karte ausrichten“ tippt (oder „Seine Karte“ in Roberts Blatt, oder „Auflegen“ in der Frage nach einer neuen Karte),
 Dann liegt Roberts Karte halb durchsichtig über dem Plan, so wie sie jetzt liegt, und unten stehen nur „Fertig“, „Abbrechen“ und „Spiegeln“,
 Und ein Finger zieht sie, zwei Finger drehen sie (fest bei Roberts 5 cm je Pixel),
-Und beim Loslassen steht „Sucht, wo sie genau passt …“, und der Rundgang sucht in der Nähe (bis 20° gedreht, bis 1 m verschoben); liegt sie dort deutlich besser, rastet sie ein („Eingerastet: Sie liegt auf den Wänden.“), sonst bleibt sie, wo die Hand sie hinlegte — eine gut gelegte Karte rastet nie weg,
+Und beim Loslassen steht „Sucht, wo sie genau passt …“, und der Rundgang sucht in der Nähe (bis 20° gedreht, bis 1 m verschoben); liegt sie dort deutlich besser und ist die Stelle sicher (Roberts Karte deckt dort mindestens die Hälfte der Räume des Geschosses), rastet sie ein („Eingerastet: Sie liegt auf den Wänden.“), sonst bleibt sie, wo die Hand sie hinlegte („Liegt, wie du sie hingelegt hast.“) — eine gut gelegte Karte rastet nie weg, und eine Karte, die an zwei Stellen fast gleich gut passt, rastet nirgends hin,
 Und wer sie danach wieder anfasst, hat sie wieder dort, wo er sie hingelegt hatte, und dieses Loslassen rastet nicht,
 Und „Fertig“ behält die Lage, die Karte liegt sofort so da; geht das Speichern schief, steht der Grund in einem deutschen Satz da und die Lage bleibt; „Abbrechen“ lässt alles wie vorher.
 
@@ -446,7 +446,7 @@ Und jeder in der Familie hat ihn danach in den Ebenen als „Grundriss“, ände
 ### A-70 Das Blatt eines Raums: Geräte, Saugen, Fotos, Möbel erkennen
 Wenn jemand auf der Karte einen Raum antippt (oder Homes' Link `?raum=<Bereich>` ihn öffnet),
 Dann zeigt sein Blatt seinen Namen, wie viele seiner Lampen an sind, jedes Gerät als Zeile (ein Tipp schaltet, was ein Tippen schaltet, sonst öffnet er das Blatt des Geräts), „Hier saugen“ (A-92), „Hineingehen“ (A-25) und seine Fotos, die der Rundgang behält (ein Tipp zeigt eines groß),
-Und ein Admin sieht darunter „Foto hinzufügen“ (ein Panorama, mindestens doppelt so breit wie hoch, bleibt breiter; höchstens 30 je Raum; jedes Foto lässt sich löschen), „Möbel erkennen“ und Name und Bereich in Home Assistant,
+Und ein Admin sieht darunter „Foto hinzufügen“ (ein Panorama, mindestens doppelt so breit wie hoch, bleibt breiter; höchstens 30 je Raum; jedes Foto lässt sich löschen), „Möbel erkennen“ und „Raum ändern“; erst dieser Knopf zeigt Name und Bereich in Home Assistant,
 Und ein Name oder ein anderer Bereich wird gespeichert und gilt über dem Plan; ohne Bereich sagt das Blatt, dass der Raum dann keine Fotos und Geräte hat,
 Und „Möbel erkennen“ schickt die neuesten Fotos an die Modelle der Box und zeigt, was gerade läuft; danach sagt er bei jedem Ding „Stimmt“, „Stimmt nicht“ oder „Umbenennen“ und wählt für eine erkannte Lampe ihr Gerät; ohne Modell auf der Box sagt das Blatt das,
 Und ein Familienmitglied kann nichts davon ändern.
@@ -464,7 +464,7 @@ Und Roberts WLAN-Messung kommt aus Homes' `sauger.json` und liegt nur auf dem Ge
 
 ### A-74 Roberts Karten im Blatt der Ebenen
 Wenn ein Admin das Blatt der Ebenen öffnet,
-Dann sieht er unter „Roberts Karten“ die Karten, die auf diesem Geschoss liegen, und darunter die anderen, jede mit Bild, Name, Sauger und wer sie wohin gelegt hat,
+Dann sieht er dort zuerst nur, was man oft tut (die Ebenen, „Roberts Karte ausrichten“, den Grundriss); erst „Roberts Karten verwalten“ zeigt unter „Roberts Karten“ die Karten, die auf diesem Geschoss liegen, und darunter die anderen, jede mit Bild, Name, Sauger und wer sie wohin gelegt hat (ein Bild, das nicht kommt, bleibt ein leerer Rahmen), und „Als 3D-Datei speichern“ (A-43),
 Und wählt er für eine Karte ein Geschoss oder „keine Etage“, steht sofort „Speichert …“ darunter und danach der Satz des Servers; geht es schief, sagt ein Satz warum und die Wahl bleibt wie vorher,
 Und „Löschen“ fragt erst und nimmt die Karte dann weg, bis Robert sie neu zeichnet; ein Familienmitglied sieht nichts davon.
 
@@ -551,6 +551,11 @@ Wenn Homes keine der neuen Angaben schickt (kein `tippen`, keine Helligkeit, kei
 Dann schaltet ein Tipp auf ein Gerät, das sich schalten lässt, es um wie bisher, auch eine Jalousie,
 Und im Blatt stehen nur Zustand und Schalter, kein Regler, keine Farbe, kein „Auf“ „Stopp“ „Zu“ und kein „Hier saugen“,
 Und nichts wirft einen Fehler.
+
+### A-93 Ein Raum hat überall einen Namen
+Wenn der Plan einen Raum anders nennt als Home Assistant („Wohnen“, in HA „Wohnzimmer“),
+Dann heißt er im ganzen Rundgang so wie auf der Karte: im Blatt des Raums, in den Blättern und Zeilen seiner Geräte und Möbel, in der Suche, unter seinen Fotos und im Rundgang drinnen,
+Und den Namen aus Home Assistant sieht man nur dort, wo man den Bereich wählt („Raum ändern“).
 
 ### A-92 Robert im Blatt, und ein Raum allein gesaugt
 Wenn jemand Robert auf der Karte antippt,

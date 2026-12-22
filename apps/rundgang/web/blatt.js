@@ -26,7 +26,7 @@
 import { h, fragen, raeumeStarten } from './raeume.js';
 import { ebenenStarten, neueKarten, kartenName } from './ebenen.js';
 import { artWort, kurzName } from './geraete.js';
-import { raumName } from './plan.js';
+import { planName } from './plan.js';
 import { wertung } from './karte.js';
 
 const PLAN_KANTE = 3072; // px a plan picture is made in the browser before it is sent
@@ -55,9 +55,9 @@ const komma = (x, n = 2) => x.toFixed(n).replace('.', ',');
 export function blattStarten({ haus, dinge, erzaehle, innen, karte, exportieren }) {
   const el = document.getElementById('blatt'), frageEl = document.getElementById('frage');
   const sucheKnopf = document.getElementById('suche'), ebenenKnopf = document.getElementById('ebenen');
-  const raeume = raeumeStarten({ dinge, erzaehle, alsJpeg, foto: (hr, k) => dinge.foto(hr, k),
+  const raeume = raeumeStarten({ dinge, erzaehle, alsJpeg, foto: (hr, k, titel) => dinge.foto(hr, k, titel),
     benannt: (E, i) => { const t = el.querySelector('h2'); if (t && jetzt && jetzt.art === 'raum') t.textContent = raumTitel(E, i); } });
-  const raumTitel = (E, i) => { const hr = dinge.raumVonPlan(E.id, i); return raumName((E.roh.raeume[i] || {}).anzeige || (hr && hr.name) || E.raeume[i].name); };
+  const raumTitel = (E, i) => planName({ ...E.raeume[i], anzeige: (E.roh.raeume[i] || {}).anzeige || E.raeume[i].anzeige });
   const karten = ebenenStarten({ dinge, erzaehle, geaendert: () => frageNeu() });
   let jetzt = null; // what the sheet shows: {art, id, …, zeichen (its live state as drawn)}
   let laeuft = false; // a switch under way from the sheet
@@ -310,7 +310,7 @@ export function blattStarten({ haus, dinge, erzaehle, innen, karte, exportieren 
     for (const m of dinge.liste) if (m.name && !(m.mitGeraet && geraeteIds.has(m.mitGeraet))) aus.push({ art: 'ding', name: m.name, raumName: m.raumName, typ: m.art, form: m.form, etage: m.etage, x: m });
     for (const e of haus.etagen) e.raeume.forEach((r, i) => {
       if (r.fremd || !r.begehbar || !r.name || /^hohlraum/i.test(r.name)) return;
-      const hr = dinge.raumVonPlan(e.id, i), name = raumName((e.roh.raeume[i] || {}).anzeige || (hr && hr.name) || r.name);
+      const name = planName({ ...r, anzeige: (e.roh.raeume[i] || {}).anzeige || r.anzeige });
       aus.push({ art: 'raum', name, raumName: '', typ: 'raum', form: 'raum', etage: e.id, x: i });
     });
     return aus;
@@ -346,6 +346,7 @@ export function blattStarten({ haus, dinge, erzaehle, innen, karte, exportieren 
 
   // ---- the layers ----
   const datum = (t) => { const d = new Date(t); return isNaN(d) ? 'unbekannt' : d.toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }); };
+  let verwaltenOffen = false;
   function ebenen() {
     const E = karte.E, k = (dinge.robertsKarte || {})[E.id], w = (dinge.wlan || {})[E.id], g = (dinge.grundrissBild || {})[E.id];
     const schalter = (name, wort, da, hinweis) => h('button', { class: 'eintrag', type: 'button', role: 'switch', 'aria-checked': String(!!dinge.ebenen[name]), 'data-ebene': name,
@@ -367,10 +368,20 @@ export function blattStarten({ haus, dinge, erzaehle, innen, karte, exportieren 
         k || ((dinge.kartenGrund || {})[E.id] === 'ausrichten' || (dinge.kartenGrund || {})[E.id] === 'neu') ? knopf('Roberts Karte ausrichten', () => ausrichten(), { 'data-ausrichten': true }) : null,
         hoch, g ? knopf('Grundriss ausrichten', () => { if (karte.grundrissLegen()) hand(karte.modus, 'Zieh ihn mit einem Finger, mit zweien drehen und vergrößern.'); }, { 'data-grundriss-legen': true }) : null,
         g ? knopf('Grundriss löschen', (e) => grundrissWeg(e.currentTarget), { 'data-grundriss-weg': true }) : null), satzEl());
+      // seldom: Robert's kept maps and the 3D file wait behind one button (open again while the sheet is redrawn)
       const kartenEl = h('div', { 'data-karten': true });
-      teile.push(kartenEl, h('h3', { text: 'Selten' }), h('div', { class: 'tun' }, knopf('Als 3D-Datei speichern', (e) => exportieren(e.currentTarget, el.querySelector('[data-satz]')), { 'data-glb': true })));
+      const verwalten = h('div', { 'data-verwalten': true, hidden: !verwaltenOffen }, kartenEl,
+        h('div', { class: 'tun' }, knopf('Als 3D-Datei speichern', (e) => exportieren(e.currentTarget, el.querySelector('[data-satz]')), { 'data-glb': true })));
+      const auf = knopf('Roberts Karten verwalten', () => {
+        verwaltenOffen = verwalten.hidden;
+        verwalten.hidden = !verwaltenOffen;
+        auf.setAttribute('aria-expanded', String(verwaltenOffen));
+        erzaehle('verwalten', { auf: verwaltenOffen, etage: E.id });
+        if (verwaltenOffen) karten.zeigen(E, null, kartenEl);
+      }, { 'data-verwalten-auf': true, 'aria-expanded': String(verwaltenOffen) });
+      teile.push(h('div', { class: 'tun' }, auf), verwalten);
       oeffnen('ebenen', 'ebenen', teile);
-      karten.zeigen(E, null, kartenEl);
+      if (verwaltenOffen) karten.zeigen(E, null, kartenEl);
       return;
     }
     oeffnen('ebenen', 'ebenen', teile);
@@ -404,7 +415,7 @@ export function blattStarten({ haus, dinge, erzaehle, innen, karte, exportieren 
     if (ok) { await dinge.holen(); ebenen(); }
     sagen(j.satz, ok ? 'fertig' : 'fehler');
   }
-  ebenenKnopf.addEventListener('click', () => { if (karte.modus) return; if (jetzt && jetzt.art === 'ebenen') zu(); else ebenen(); });
+  ebenenKnopf.addEventListener('click', () => { if (karte.modus) return; if (jetzt && jetzt.art === 'ebenen') zu(); else { verwaltenOffen = false; ebenen(); } });
 
   // ---- Robert's new map: one card at the bottom ----
   let kartenListe = [], geholt = 0;

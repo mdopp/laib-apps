@@ -25,6 +25,7 @@
 // `schaltfehler`, `foto`; window.rundgang.dinge for tests.
 
 import { formBauen, einzahl, farbeFuer } from './formen.js';
+import { planName } from './plan.js';
 import { norm, hoeheVon, formVon, formAusDing, geraeteGruppen, liveVon, farbeCss, kurz } from './geraete.js';
 
 const TAKT = 4000; // ms between two asks for the devices' state
@@ -282,7 +283,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
           // schluessel, owner 2026-12-21: „Die Deckenspots kann ich nicht verschieben“); of the recognised ones, one
           // placed once (chairs around a table: not)
           const schluessel = m.schluessel || m.name;
-          stand.liste.push({ etage: e.id, raum: hr.id, raumName: hr.name || hr.id, name: m.name, ding: schluessel, k: `${e.id}/${hr.id}/${schluessel}`, art: m.art, form: m.form || null,
+          stand.liste.push({ etage: e.id, raum: hr.id, raumName: planName(r), name: m.name, ding: schluessel, k: `${e.id}/${hr.id}/${schluessel}`, art: m.art, form: m.form || null,
             x: m.x, y: m.y, w: m.w, b: m.b, t: m.t, h: m.hoehe_m, umriss: m.umriss || null,
             mitGeraet: m.geraet || null, vonHand: !!m.von_hand, ausKarte: !!m.aus_karte, einrichtung: !!m.einrichtung,
             ziehbar: m.art !== 'unbekannt' && (!!m.einrichtung || namen.get(m.name) === 1) });
@@ -367,7 +368,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
           g.traverse((o) => { if (o.isMesh && !o.userData.ohneExport) { o.userData.geraet = d.id; getroffen.push(o); } });
         }
         const g = stand.geraete.get(d.id).d; // a blind sits on its wall
-        stand.geraeteListe.push({ etage: e.id, raum: d.raum, raumName: namen.get(d.raum) || (r && r.name) || d.raum, id: d.id, name: d.name,
+        stand.geraeteListe.push({ etage: e.id, raum: d.raum, raumName: (r && planName(r)) || namen.get(d.raum) || d.raum, id: d.id, name: d.name,
           art: d.art, form: d.form || null, moebel: d.moebel || null, x: g.x, y: g.y, ohnePlatz, vonHand: !!d.platz && !(teile[0] && teile[0].m.einrichtung),
           amDing: !!(teile[0] && teile[0].m.einrichtung) || d.form === 'zusatz', fenster: !!d.fenster, mit: mit.get(d.id) || [] });
       }
@@ -533,10 +534,10 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     bild.add(rand);
     bild.position.set(x, r.boden + 2.0, -y); // above a cupboard's height
     bild.lookAt(x + n[0], r.boden + 2.0, -(y + n[1]));
-    bild.userData = { foto: hr, ort: [x, y] };
+    bild.userData = { foto: hr, titel: planName(r), ort: [x, y] };
     gruppe.add(bild);
     getroffen.push(bild);
-    etikett(gruppe, `Fotos: ${hr.name} (${hr.fotos.length})`, x + n[0] * 0.2, y + n[1] * 0.2, r.boden + 2.4).userData.ort = [x, y];
+    etikett(gruppe, `Fotos: ${planName(r)} (${hr.fotos.length})`, x + n[0] * 0.2, y + n[1] * 0.2, r.boden + 2.4).userData.ort = [x, y];
     stand.fotos++;
   }
 
@@ -858,17 +859,17 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     const rect = welt.getBoundingClientRect();
     const o = treffer(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1));
     if (o && o.userData.geraet) imGang(o.userData.geraet);
-    else if (o && o.userData.foto) fotoZeigen(o.userData.foto, 0);
+    else if (o && o.userData.foto) fotoZeigen(o.userData.foto, 0, o.userData.titel);
   });
 
-  function fotoZeigen(hr, i) {
+  function fotoZeigen(hr, i, titel = hr.name) {
     const n = hr.fotos.length, k = ((i % n) + n) % n;
     erzaehle('foto', { raum: hr.id, nr: k + 1 });
     fotoEl.querySelector('img').src = `foto/${hr.id}/${hr.fotos[k]}`;
-    fotoEl.querySelector('img').alt = `Foto: ${hr.name}`;
-    fotoEl.querySelector('p').textContent = `${hr.name} · Foto ${k + 1} von ${n}`;
+    fotoEl.querySelector('img').alt = `Foto: ${titel}`;
+    fotoEl.querySelector('p').textContent = `${titel} · Foto ${k + 1} von ${n}`;
     fotoEl.querySelector('[data-weiter]').hidden = n < 2;
-    fotoEl.querySelector('[data-weiter]').onclick = () => fotoZeigen(hr, k + 1);
+    fotoEl.querySelector('[data-weiter]').onclick = () => fotoZeigen(hr, k + 1, titel);
     fotoEl.hidden = false;
   }
   fotoEl.querySelector('[data-zu]').addEventListener('click', () => { fotoEl.hidden = true; });
@@ -930,7 +931,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     // a sensor's readings the plan names (its anzeige), as Homes words them
     werte(id) { const v = stand.geraete.get(id); return v ? (v.d.anzeige || []).map((x) => stand.werte && stand.werte.get(x)).filter(Boolean) : []; },
     // a room's photo, big (k: which), from the map's room sheet
-    foto: (hr, k) => fotoZeigen(hr, k),
+    foto: (hr, k, titel) => fotoZeigen(hr, k, titel),
     // after a change (a place saved, a map laid): an ask already under way left before it, so wait for it and ask anew
     async holen() { if (laufend) await laufend; return neuHolen(); },
     // asked again and built anew whatever came (a room's area changed in „Einrichten“)
