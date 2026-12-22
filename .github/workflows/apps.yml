@@ -8,9 +8,7 @@ on:
     branches: [main]
   pull_request:
 permissions:
-  contents: read
-  packages: write
-  id-token: write # cosign signs keyless with this workflow's identity (laib ADR 0034, laib#1520)
+  contents: read # only `image` may write and sign: no test, and nothing a test installs, holds that right
 jobs:
   list:
     runs-on: ubuntu-24.04
@@ -65,6 +63,10 @@ jobs:
     # main: :latest and :<sha>; a pull request from this repo: :<its head>, the image its Inbox card
     # names (laib-app ship, laib#1332) — built before the owner's tap, run only after it
     if: needs.list.outputs.apps != '[]' && (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository)
+    permissions:
+      contents: read
+      packages: write
+      id-token: write # cosign signs keyless with this workflow's identity (laib ADR 0034, laib#1520)
     runs-on: ubuntu-24.04
     strategy:
       matrix:
