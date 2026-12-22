@@ -2354,7 +2354,7 @@ test('ablauf:A-84 ablauf:A-82 a new map of Robert is one card on the map for an 
   await page.screenshot({ path: info.outputPath('wlan-og.png') });
 });
 
-// ---- one picture of the house (zeichnung.js): the family's top view is one list, kept for Homes ----
+// ---- one picture of the house (zeichnung.js): the family's top view is one list, the map's canvas paints it ----
 
 // a css token's colour as a canvas paints it on the page's background, [r, g, b]
 const tokenFarbe = (page, name) => page.evaluate((n) => {
@@ -2369,8 +2369,8 @@ test('ablauf:A-87 the family\'s map paints the floor\'s one list: the walls, the
   await expect.poll(() => karte(page, 'etage')).toBe('erdgeschoss');
   await expect.poll(() => page.evaluate(() => (window.rundgangKarte.zeichnung || {}).geraete?.length || 0)).toBeGreaterThan(5);
   const { z, kreise, etiketten } = await page.evaluate(() => ({ z: window.rundgangKarte.zeichnung, kreise: window.rundgangKarte.symbole, etiketten: window.rundgangKarte.etiketten }));
-  expect(Object.keys(z)).toEqual(['etage', 'ha_etage', 'name', 'rahmen', 'raeume', 'treppen', 'waende', 'moebel', 'geraete']);
-  expect(z).toMatchObject({ etage: 'erdgeschoss', ha_etage: 'erdgeschoss', name: 'Erdgeschoss' });
+  expect(Object.keys(z)).toEqual(['etage', 'name', 'rahmen', 'raeume', 'treppen', 'waende', 'moebel', 'geraete']);
+  expect(z).toMatchObject({ etage: 'erdgeschoss', name: 'Erdgeschoss' });
   const auf = (p) => page.evaluate((q) => window.rundgangKarte.aufSchirm(q), p);
   const leinwand = await page.locator('#plan').boundingBox();
   // each device's symbol is where the list says (to the centimetre the list keeps), in the list's order
@@ -2378,7 +2378,7 @@ test('ablauf:A-87 the family\'s map paints the floor\'s one list: the walls, the
   for (const [i, g] of z.geraete.entries()) {
     const p = await auf([g.x, g.y]);
     expect(Math.hypot(p.x - leinwand.x - kreise[i].x, p.y - leinwand.y - kreise[i].y), g.entity).toBeLessThan(0.01 * p.mPx + 1);
-    expect(['licht', 'tv', 'lautsprecher', 'rollo', 'schalter', 'heizung', 'sauger', 'sensor']).toContain(g.art);
+    expect(['licht', 'tv', 'lautsprecher', 'rollo', 'schalter', 'heizung', 'sauger', 'sensor', 'schloss']).toContain(g.art);
   }
   expect(z.geraete.some((g) => g.x !== g.ax || g.y !== g.ay)).toBe(true); // a symbol pushed aside keeps its place beside it
   // the rooms' names stand where the list says, with the words it says; the stairwell's „Treppe“ too
@@ -2544,46 +2544,20 @@ test('ablauf:A-93 a room has one name everywhere, the map\'s: its sheet, the row
   await page.unroute('**/haus.json');
 });
 
-test('ablauf:A-85 an admin\'s page keeps each floor\'s list for Homes, sends only a changed one; a family member\'s never', async ({ page }) => {
-  const fs = require('fs'), path = require('path'), crypto = require('crypto');
-  const ordner = path.join(process.env.RUNDGANG_E2E_BILDER, 'zeichnungen');
-  // the family member's page of beforeEach: built, and nothing sent
+test('ablauf:A-85 nothing of the map goes to Homes any more: an admin\'s page sends no list, the Rundgang has no door for one', async ({ page, request }) => {
   const gesendet = [];
-  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/zeichnung/')) gesendet.push(r.url()); });
-  await geladen(page);
-  await expect.poll(() => page.evaluate(() => window.rundgangDinge.bau)).toBeGreaterThan(0);
-  await page.waitForTimeout(1500); // the page looks every second whether to send: it never does
+  page.on('request', (r) => { if (r.method() === 'POST' && r.url().includes('/zeichnung')) gesendet.push(r.url()); });
+  await admin(page);
+  await expect.poll(() => karte(page, 'symbole').then((q) => q.length)).toBeGreaterThan(5);
+  await page.waitForTimeout(1500); // the page used to look every second whether to send: it never does now
   expect(gesendet).toEqual([]);
   expect(ereignisse('zeichnung')).toEqual([]);
-  // an admin's: each floor sent, as the server keeps none yet
-  fs.rmSync(ordner, { recursive: true, force: true });
-  await page.setExtraHTTPHeaders({ 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'michael', 'Remote-Groups': 'family,admins' });
-  await page.reload();
-  await geladen(page);
-  await expect.poll(() => ereignisse('zeichnung').map((e) => `${e.etage} ${e.ergebnis}`).sort(), { timeout: 15_000 }).toEqual(['1_og neu', 'erdgeschoss neu', 'keller neu']);
-  for (const e of ereignisse('zeichnung')) {
-    const kept = JSON.parse(fs.readFileSync(path.join(ordner, `${e.etage}.json`), 'utf8'));
-    const { hash, ...ohne } = kept;
-    expect(hash).toBe(e.hash);
-    expect(crypto.createHash('sha256').update(JSON.stringify(ohne)).digest('hex')).toBe(hash); // its hash is of exactly the list
-    expect(Object.keys(kept)).toEqual(['etage', 'ha_etage', 'name', 'rahmen', 'raeume', 'treppen', 'waende', 'moebel', 'geraete', 'hash']);
-    expect(kept.etage).toBe(e.etage);
-    expect(kept.raeume.length).toBeGreaterThan(0);
-    const [x0, y0, x1, y1] = kept.rahmen;
-    expect(x1).toBeGreaterThan(x0); expect(y1).toBeGreaterThan(y0);
-  }
-  const eg = JSON.parse(fs.readFileSync(path.join(ordner, 'erdgeschoss.json'), 'utf8'));
-  expect(eg).toMatchObject({ ha_etage: 'erdgeschoss', name: 'Erdgeschoss' });
-  expect(eg.geraete.map((g) => g.entity)).toContain('light.stehlampe');
-  expect(eg.raeume.find((r) => r.name === 'Wohnzimmer')).toMatchObject({ art: 'raum', area: 'wohnzimmer' });
-  // again: the same lists, nothing sent
-  const vorher = log.length;
-  gesendet.length = 0;
-  await page.reload();
-  await geladen(page);
-  await expect.poll(() => log.slice(vorher).filter((l) => l.ereignis === 'zeichnung').map((e) => `${e.etage} ${e.ergebnis}`).sort(), { timeout: 15_000 })
-    .toEqual(['1_og gleich', 'erdgeschoss gleich', 'keller gleich']);
-  expect(gesendet).toEqual([]);
+  const geraete = await (await request.get('geraete.json', { headers: { 'Remote-Groups': 'family,admins' } })).json();
+  expect(geraete).not.toHaveProperty('zeichnungen');
+  // Homes' old doors are gone, also with its key
+  const homes = { 'X-Rundgang-Proxy': '', Authorization: 'Bearer e2e-homes' };
+  expect((await request.post('zeichnung/erdgeschoss', { headers: { 'Remote-Groups': 'family,admins' }, data: {} })).status()).toBe(404);
+  expect((await request.get('intern/hauskarte.json', { headers: homes })).status()).toBe(404);
 });
 
 test('ablauf:A-88 the help shows once on the way into the walk, small at the bottom, and fades; after a step it never comes back', async ({ page }, info) => {

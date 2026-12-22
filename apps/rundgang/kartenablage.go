@@ -15,8 +15,8 @@ package main
 //     name says a floor goes there, „EG“ ≈ Erdgeschoss; a robot's one map, none put, the floor of its own area); a
 //     map it judged is not decided again; fehlt: since the robot stopped reporting it;
 //   - kartenplaetze.json {entity: {x, y, etage, karte}}: a device's place as fractions of a map picture (what Homes
-//     kept before the move), served to Homes' Hauskarte as it is until that map is laid on its floor
-//     (roboterkarte.json), then in metres in platz.json (hausmodell.go plaetzeLegen, every takt).
+//     kept before the move), waiting until that map is laid on its floor (roboterkarte.json), then in metres in
+//     platz.json (hausmodell.go plaetzeLegen, every takt).
 //
 // A floor's maps (etagenKarte) and their pictures come from here alone. One '[rundgang]' line for each thing it keeps,
 // decides, forgets or an admin does.
@@ -563,7 +563,7 @@ func (a *kartenAblage) liste(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(map[string]any{"karten": out})
 }
 
-// bildSenden: GET karten/<vacuum>/<id> (and Homes' /intern/hauskarte/karte/…), the kept picture
+// bildSenden: GET karten/<vacuum>/<id>, the kept picture
 func (a *kartenAblage) bildSenden(w http.ResponseWriter, r *http.Request) {
 	b, typ, err := a.bild(r.PathValue("sauger"), r.PathValue("id"))
 	if err != nil {

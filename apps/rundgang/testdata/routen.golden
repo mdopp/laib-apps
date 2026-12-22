@@ -13,10 +13,7 @@ admin POST /grundriss/{etage}/lage
 admin POST /karten/{sauger}/{id}
 admin POST /platz
 admin POST /raum
-admin POST /zeichnung/{etage}
 intern GET /intern/erkennen
-intern GET /intern/hauskarte.json
-intern GET /intern/hauskarte/karte/{sauger}/{id}
 intern POST /intern/erkennen/start
 intern POST /intern/erkennen/wort
 offen GET /healthz

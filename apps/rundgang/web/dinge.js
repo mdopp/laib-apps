@@ -230,7 +230,6 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     stand.geraeteListe = [];
     stand.gezeichnet = [];
     stand.darfStellen = !!antwort.darf_stellen;
-    stand.bau = (stand.bau || 0) + 1; // each answer that changed the house (zeichnung.js builds the floors' lists anew)
     stand.kartenGrund = {};
     stand.robertsKarte = {};
     stand.wlan = {};
@@ -752,7 +751,6 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
       const lage = (k) => k && k.px_zu_m; // how Robert's map and his Wi-Fi lie: laid anew, the house is built anew
       const form = JSON.stringify(j.etagen.map((e) => [e.id, e.raeume, e.grundriss_bild, lage(e.roberts_karte), lage(e.wlan), e.geraete.map((d) => [d.id, d.raum, d.name, d.platz])]));
       stand.werte = new Map(j.etagen.flatMap((e) => e.geraete.map((d) => [d.id, d.zustand])));
-      stand.zeichnungen = j.zeichnungen || {}; // what the server keeps of each floor's list (an admin's answer: their hashes)
       if (form !== bekannt) { bekannt = form; bauen(j); return; }
       for (const e of j.etagen) for (const d of e.geraete) { const v = stand.geraete.get(d.id); if (v && !stand.laeuft.has(d.id)) zeigen(v, liveVon(d)); }
       stand.werte = new Map(j.etagen.flatMap((e) => e.geraete.map((d) => [d.id, d.zustand])));
@@ -904,8 +902,6 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     // how many things of the walk are device id (a stereo pair: 2), each lit and a tap
     teileVon(id) { const v = stand.geraete.get(id); return v ? 1 + (v.mehr || []).length : 0; },
     get darfStellen() { return stand.darfStellen; },
-    get bau() { return stand.bau || 0; },
-    get zeichnungen() { return stand.zeichnungen || {}; },
     get kartenGrund() { return stand.kartenGrund; },
     get robertsKarte() { return stand.robertsKarte; },
     // for „Einrichten“: each floor's plan picture, Homes' rooms of a floor, the one a room of the plan (its index) is

@@ -80,6 +80,25 @@ func (b *bilder) pfad(teile ...string) string {
 	return filepath.Join(append([]string{b.dir}, teile...)...)
 }
 
+// zeichnungenWeg deletes, once, the floors' lists an admin's page kept for Homes' Hauskarte until 2026-12-22
+// (zeichnungen/<floor>.json): nothing reads them since the one map is the Rundgang's (Homes ADR 0008). Logs
+// `aufgeraeumt` {ordner, dateien} when it deleted any; a second start finds nothing
+func (b *bilder) zeichnungenWeg() {
+	ordner := b.pfad("zeichnungen")
+	es, err := os.ReadDir(ordner)
+	if errors.Is(err, os.ErrNotExist) {
+		return
+	}
+	if err == nil {
+		err = os.RemoveAll(ordner)
+	}
+	if err != nil {
+		log.Printf("rundgang: zeichnungen: %v", err)
+		return
+	}
+	zeile(map[string]any{"ereignis": "aufgeraeumt", "ordner": "zeichnungen", "dateien": len(es)})
+}
+
 // bildNeu is in, a JPEG or PNG, as a new JPEG of at most kante pixels (0: the size by its shape, a photo's or a
 // panorama's), and its size
 func bildNeu(in []byte, kante int) ([]byte, int, int, error) {

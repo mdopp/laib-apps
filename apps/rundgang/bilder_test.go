@@ -268,3 +268,30 @@ func slicesHas(xs []any, x string) bool {
 	}
 	return false
 }
+
+// Ablauf A-85: the floors' lists kept for Homes' Hauskarte until 2026-12-22 are deleted once at start, said in one
+// line; the pictures beside them stay; a second start finds nothing and says nothing
+func TestZeichnungenWeg(t *testing.T) {
+	b := &bilder{dir: t.TempDir()}
+	for _, d := range []string{"zeichnungen/erdgeschoss.json", "zeichnungen/1_og.json", "grundriss/erdgeschoss.jpg"} {
+		if err := os.MkdirAll(filepath.Dir(b.pfad(d)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(b.pfad(d), []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	zeilen := protokoll(t, b.zeichnungenWeg)
+	if _, err := os.Stat(b.pfad("zeichnungen")); !os.IsNotExist(err) {
+		t.Errorf("zeichnungen/ still there: %v", err)
+	}
+	if _, err := os.Stat(b.pfad("grundriss/erdgeschoss.jpg")); err != nil {
+		t.Errorf("a picture went too: %v", err)
+	}
+	if e := ereignisse(zeilen, "aufgeraeumt"); len(e) != 1 || e[0]["ordner"] != "zeichnungen" || e[0]["dateien"] != 2.0 {
+		t.Errorf("the line: %v", zeilen)
+	}
+	if zeilen := protokoll(t, b.zeichnungenWeg); len(zeilen) != 0 {
+		t.Errorf("the second start: %v", zeilen)
+	}
+}

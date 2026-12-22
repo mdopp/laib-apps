@@ -123,8 +123,7 @@ func (ks *kartenStand) ebene(id string) map[string]any {
 }
 
 // karteBild: GET /karte/<floor>.png, the picture under the floor's plan, the top view's layer „Roberts Karte“ (for
-// everyone since 2026-12-21, owner: „wenn wir Karten übereinander legen, sieht man das nur beim Editieren statt immer“;
-// the household sees the same map in Homes' Hauskarte)
+// everyone since 2026-12-21, owner: „wenn wir Karten übereinander legen, sieht man das nur beim Editieren statt immer“)
 func (p *platzer) karteBild(w http.ResponseWriter, r *http.Request) {
 	id, ok := strings.CutSuffix(r.PathValue("datei"), ".png")
 	p.mu.Lock()

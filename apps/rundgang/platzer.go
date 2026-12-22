@@ -115,7 +115,7 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 }
 
 // geraeteStellen: a device an admin placed in the top view (platz.json under its room and its entity id, as a thing's
-// name) stands there, before Homes' own place on its Hauskarte (Homes ADR 0008: the house model places)
+// name) stands there, before the place Homes names (Homes ADR 0008: the house model places)
 func geraeteStellen(em map[string]any, etage string, eigen map[string]map[string]eigenPlatz) {
 	ds, _ := em["geraete"].([]any)
 	for _, x := range ds {
