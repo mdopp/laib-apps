@@ -10,11 +10,11 @@ package main
 
 import (
 	"github.com/mdopp/laib-apps/apps/rundgang/ablage"
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"math"
 	"net/http"
 	"os"
@@ -50,8 +50,8 @@ type etagenKarte struct {
 }
 
 var (
-	errNeuGezeichnet = errors.New("Robert hat die Karte neu gezeichnet – sie muss neu ausgerichtet werden.")
-	errKarteFehlt    = errors.New("Der Rundgang hat die Karte dieses Geschosses gerade nicht")
+	errNeuGezeichnet = protokoll.Errorf("Robert hat die Karte neu gezeichnet – sie muss neu ausgerichtet werden.")
+	errKarteFehlt    = protokoll.Errorf("Der Rundgang hat die Karte dieses Geschosses gerade nicht")
 )
 
 const grundNeu, grundFehlt = "neu", "fehlt"
@@ -80,14 +80,14 @@ func karteNachPasspunkten(bild []byte, typ string, rk *roboterkarte) (*karte, er
 		return nil, err
 	}
 	if rk.BildPx != [2]int{0, 0} && rk.BildPx != [2]int{k.w, k.h} {
-		return nil, fmt.Errorf("%w (das Bild ist %d×%d Pixel, ausgerichtet war es auf %d×%d)", errNeuGezeichnet, k.w, k.h, rk.BildPx[0], rk.BildPx[1])
+		return nil, protokoll.Errorf("%w (das Bild ist %d×%d Pixel, ausgerichtet war es auf %d×%d)", errNeuGezeichnet, k.w, k.h, rk.BildPx[0], rk.BildPx[1])
 	}
 	zuM, ok := rk.zuM()
 	if ok {
 		k.zuPx, ok = zuM.umgekehrt()
 	}
 	if !ok {
-		return nil, errors.New("die drei Passpunkte der roboterkarte liegen auf einer Linie oder fehlen")
+		return nil, protokoll.Errorf("die drei Passpunkte der roboterkarte liegen auf einer Linie oder fehlen")
 	}
 	k.pixelM = 1 / math.Sqrt(math.Abs(k.zuPx.det()))
 	k.quelle = "passpunkte"
@@ -141,7 +141,7 @@ func (p *platzer) karteBild(w http.ResponseWriter, r *http.Request) {
 // roboterkarteSetzen keeps rk as floor etage's Robert's map in roboterkarte.json
 func (p *platzer) roboterkarteSetzen(etage string, rk *roboterkarte) error {
 	if p.ueber == "" {
-		return errors.New("kein roboterkarte.json")
+		return protokoll.Errorf("kein roboterkarte.json")
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -6,12 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"math"
 	"slices"
 	"strings"
 	"sync"
-	"time"
+
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 // platzer places the things of Homes' answer on the plan, once per change (the plan's file, a room's things, a
@@ -71,7 +71,7 @@ func (p *platzer) setzen(antwort []byte, extra map[string]any) []byte {
 	}
 	eigen, err := p.eigen.lesen()
 	if err != nil {
-		log.Printf("rundgang: %s: %v (no admin's place applied)", p.eigen.pfad, err)
+		protokoll.Printf("rundgang: %s: %v (no admin's place applied)", protokoll.Wort(p.eigen.pfad), err)
 	}
 	karten := map[string]*kartenStand{}
 	for _, eg := range paare(geschosse, a) {
@@ -142,7 +142,7 @@ func (p *platzer) plan() ([]planGeschoss, []byte, error) {
 	}
 	ueber, ub, uerr := roboterkartenLesen(p.ueber)
 	if uerr != nil {
-		log.Printf("rundgang: %s: %v (the plan's own roboterkarte applies)", p.ueber, uerr)
+		protokoll.Printf("rundgang: %s: %v (the plan's own roboterkarte applies)", protokoll.Wort(p.ueber), uerr)
 	}
 	for i, g := range plan.Geschosse {
 		if rk := ueber[g.ID]; rk != nil {
@@ -190,7 +190,7 @@ func (p *platzer) stellenAlle(schluessel string, alle []stelle, karten map[strin
 		fertig = platzErgebnis{raeume: map[string][]moebel{}}
 		for g, ks := range karten {
 			if ks.err != nil {
-				zeile(map[string]any{"ereignis": "karte", "etage": g, "grund": ks.err.Error()})
+				zeile(map[string]any{"ereignis": "karte", "etage": g, "grund": protokoll.Text(ks.err)})
 			}
 		}
 		for _, s := range alle {
@@ -243,7 +243,7 @@ func (p *platzer) karteNachPlan(haID string, g planGeschoss) *kartenStand {
 	}
 	switch {
 	case hb == nil && andere:
-		return &kartenStand{err: fmt.Errorf("%w (%s nennt die Karte %s nicht mehr)", errNeuGezeichnet, rk.Sauger, rk.Karte)}
+		return &kartenStand{err: protokoll.Errorf("%w (%s nennt die Karte %s nicht mehr)", errNeuGezeichnet, rk.Sauger, rk.Karte)}
 	case hb == nil:
 		return &kartenStand{err: errKarteFehlt}
 	}
@@ -251,13 +251,13 @@ func (p *platzer) karteNachPlan(haID string, g planGeschoss) *kartenStand {
 	return p.gelesen(g.ID, "passpunkte "+hb.Karte+" "+hb.Stand+" "+string(fit), func() (*karte, error) {
 		bild, typ, err := p.ablage.bild(hb.Sauger, hb.Karte)
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", errBildFehlt, err)
+			return nil, protokoll.Errorf("%w: %w", errBildFehlt, err)
 		}
 		k, err := karteNachPasspunkten(bild, typ, rk)
 		if k != nil {
 			k.stand, k.namen = hb.Stand, []string{hb.Karte, hb.Name, hex.EncodeToString([]byte(hb.Name))}
 			t, d := bewerten(k, g)
-			zeile(map[string]any{"ereignis": "karte", "etage": g.ID, "quelle": k.quelle, "karte": hb.Karte, "stand": hb.Stand,
+			zeile(map[string]any{"ereignis": "karte", "etage": g.ID, "quelle": protokoll.Wort(k.quelle), "karte": hb.Karte, "stand": hb.Stand,
 				"treffer": rund(t), "abdeckung": rund(d), "m_pro_px": rund(k.pixelM)})
 		}
 		return k, err
@@ -265,7 +265,7 @@ func (p *platzer) karteNachPlan(haID string, g planGeschoss) *kartenStand {
 }
 
 // errBildFehlt: the kept picture did not read from its file (asked for again next time)
-var errBildFehlt = errors.New("das Bild der Karte fehlt")
+var errBildFehlt = protokoll.Errorf("das Bild der Karte fehlt")
 
 // gelesen: floor id's map read by lesen, once per schluessel (the picture's time and how it is laid); a picture
 // that did not read from its file is read again next time
@@ -290,13 +290,11 @@ func (p *platzer) gelesen(id, schluessel string, lesen func() (*karte, error)) *
 	return &ks
 }
 
+// zeile tells what happened; shown of its words are the floor and the
+// program's own (what became of it, why): a room, a thing, a rule that names one, a person
+// are marks (protokoll).
 func zeile(v any) {
-	b, _ := json.Marshal(v)
-	var m map[string]any
-	_ = json.Unmarshal(b, &m)
-	m["t"] = time.Now().UnixMilli()
-	b, _ = json.Marshal(m)
-	log.Printf("[rundgang] %s", b)
+	protokoll.Zeile(v, "etage", "ordner", "weg", "warum", "grund", "verworfen", "fehler", "stand", "art")
 }
 
 func raumStellen(g planGeschoss, hr homesRaum, k *karte, eigen map[string]eigenPlatz) []moebel {

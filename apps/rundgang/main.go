@@ -16,7 +16,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"log"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -24,6 +23,7 @@ import (
 
 	"github.com/mdopp/laib-apps/apps/rundgang/erkennen"
 	"github.com/mdopp/laib-apps/apps/rundgang/ki"
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 const proxyHeader = "X-Rundgang-Proxy" // the header laib renders for the route's proxySecret
@@ -32,7 +32,7 @@ const proxyHeader = "X-Rundgang-Proxy" // the header laib renders for the route'
 var web embed.FS
 
 // errKeinHaus: the plan is not there yet (the page says so in German)
-var errKeinHaus = errors.New("kein Haus hinterlegt")
+var errKeinHaus = protokoll.Errorf("kein Haus hinterlegt")
 
 // hausLesen is the house's plan, as JSON with its floors ("geschosse"), from one file.
 // bilderOrdner is where the house's pictures and the rooms' words are kept: RUNDGANG_BILDER, else beside the plan
@@ -55,7 +55,7 @@ func hausLesen(pfad string) ([]byte, error) {
 		Geschosse []json.RawMessage `json:"geschosse"`
 	}
 	if err := json.Unmarshal(b, &plan); err != nil || len(plan.Geschosse) == 0 {
-		return nil, fmt.Errorf("%s ist kein Hausplan mit Geschossen", pfad)
+		return nil, protokoll.Errorf("%s ist kein Hausplan mit Geschossen", pfad)
 	}
 	return (&bilder{dir: bilderOrdner(pfad)}).raeumeAnwenden(b), nil // an admin's names and areas of its rooms (bilder.go)
 }
@@ -153,7 +153,7 @@ func hinweis(w http.ResponseWriter, err error) {
 	titel, satz := "Noch kein Haus hinterlegt", "Sobald der Plan des Hauses auf der Box liegt, kannst du hier durchs Haus gehen."
 	code := http.StatusNotFound
 	if !errors.Is(err, errKeinHaus) {
-		log.Printf("rundgang: %v", err)
+		protokoll.Printf("rundgang: %v", err)
 		titel, satz, code = "Der Hausplan ist nicht lesbar", "Die Datei mit dem Plan ist da, aber kaputt. Sag es dem, der die Box betreut.", http.StatusInternalServerError
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
@@ -164,17 +164,18 @@ func hinweis(w http.ResponseWriter, err error) {
 }
 
 func main() {
+	protokoll.Schluessel(os.Getenv("PROXY_SECRET"))
 	addr := os.Getenv("LISTEN")
 	if addr == "" {
 		addr = ":8080"
 	}
 	pfad := os.Getenv("RUNDGANG_HAUS")
 	if _, err := hausLesen(pfad); err != nil {
-		log.Printf("rundgang: %s: %v", pfad, err)
+		protokoll.Printf("rundgang: %s: %v", protokoll.Wort(pfad), err)
 	} else {
-		log.Printf("rundgang: Hausplan %s gelesen", pfad)
+		protokoll.Printf("rundgang: Hausplan %s gelesen", protokoll.Wort(pfad))
 	}
-	log.Printf("rundgang listens on %s", addr)
+	protokoll.Printf("rundgang listens on %s", protokoll.Wort(addr))
 	platzPfad := os.Getenv("RUNDGANG_PLATZ") // an admin's places; beside the plan unless named
 	if platzPfad == "" && pfad != "" {
 		platzPfad = filepath.Join(filepath.Dir(pfad), "platz.json")
@@ -191,7 +192,7 @@ func main() {
 		hs.erk = &erkennung{p: erkennen.Open(filepath.Dir(pfad), ki.Neu(os.Getenv("MODEL_URL"), os.Getenv("MODEL_LEASE"), os.Getenv("MODEL_KEY"))),
 			hs: hs, frisch: 10 * time.Second}
 		if hs.erk.p.KI == nil {
-			log.Printf("rundgang: no model proxy (MODEL_URL, MODEL_KEY): furniture is not recognised, what is kept is shown")
+			protokoll.Printf("rundgang: no model proxy (MODEL_URL, MODEL_KEY): furniture is not recognised, what is kept is shown")
 		}
 		ab := &kartenAblage{b: hs.bild, hs: hs, p: hs.platz, haus: hs.erk.hausVonHomes, takt: time.Minute}
 		hs.platz.ablage = ab
@@ -199,5 +200,5 @@ func main() {
 	}
 	srv := &http.Server{Addr: addr, Handler: handler(os.Getenv("PROXY_SECRET"), pfad, hs), ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 2 * time.Minute, WriteTimeout: 2 * time.Minute, IdleTimeout: 3 * time.Minute} // a photo of 20 MB in the house's Wi-Fi; no answer is a stream
-	log.Fatal(srv.ListenAndServe())
+	protokoll.Fatalf("rundgang: %v", srv.ListenAndServe())
 }

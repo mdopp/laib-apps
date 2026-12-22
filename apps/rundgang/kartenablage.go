@@ -29,7 +29,6 @@ import (
 	"fmt"
 	"image/png"
 	"io"
-	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -41,6 +40,7 @@ import (
 	"time"
 
 	"github.com/mdopp/laib-apps/apps/rundgang/ablage"
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 const (
@@ -178,7 +178,7 @@ func (a *kartenAblage) lesen() (modell, error) {
 			err = json.Unmarshal(raw, t)
 		}
 		if err != nil {
-			return m, fmt.Errorf("%s: %w", modellDateien[i], err)
+			return m, protokoll.Errorf("%s: %w", modellDateien[i], err)
 		}
 	}
 	return m, nil
@@ -187,7 +187,7 @@ func (a *kartenAblage) lesen() (modell, error) {
 // aendern reads the model, changes it by f and writes each file f changed
 func (a *kartenAblage) aendern(f func(m *modell) error) error {
 	if a == nil || a.b == nil || a.b.dir == "" {
-		return errors.New("kein Ordner für Roberts Karten")
+		return protokoll.Errorf("kein Ordner für Roberts Karten")
 	}
 	a.mu.Lock()
 	defer a.mu.Unlock()
@@ -228,11 +228,11 @@ func (a *kartenAblage) bewahren(v, k string, bild []byte, typ string, stand time
 	pfad := a.bildPfad(v, k, typ)
 	_, _, w, h, err := bildRahmen(bild, typ)
 	if pfad == "" || err != nil {
-		return fmt.Errorf("keine Karte, die der Rundgang behält: %v", err)
+		return protokoll.Errorf("keine Karte, die der Rundgang behält: %v", err)
 	}
 	return a.aendern(func(m *modell) error {
 		if _, da := m.Karten[v][k]; !da && len(m.Karten[v]) >= maxKarten {
-			return fmt.Errorf("%s hat schon %d Karten", v, maxKarten)
+			return protokoll.Errorf("%s hat schon %d Karten", v, maxKarten)
 		}
 		if err := os.MkdirAll(filepath.Dir(pfad), 0o755); err != nil {
 			return err
@@ -268,7 +268,7 @@ func bildRahmen(bild []byte, typ string) (vb, platz [4]float64, w, h int, err er
 		}
 		return vb, platz, img.Bounds().Dx(), img.Bounds().Dy(), nil
 	}
-	return vb, platz, 0, 0, fmt.Errorf("ein Bild vom Typ %q liest der Rundgang nicht", typ)
+	return vb, platz, 0, 0, protokoll.Errorf("ein Bild vom Typ %q liest der Rundgang nicht", typ)
 }
 
 // bild is the picture kept of robot v's map by its id (its name in hex, or its name) and its type
@@ -299,7 +299,7 @@ func (p *platzer) kartenAblage() *kartenAblage {
 func (a *kartenAblage) schleife() {
 	for {
 		if err := a.abgleichen(); err != nil {
-			log.Printf("rundgang: Roberts Karten: %v", err)
+			protokoll.Printf("rundgang: Roberts Karten: %v", err)
 		}
 		time.Sleep(a.takt)
 	}
@@ -320,7 +320,7 @@ func (a *kartenAblage) abgleichen() error {
 		Sauger []saugerHA `json:"sauger"`
 	}
 	if err := json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&q); err != nil {
-		return fmt.Errorf("sauger.json: %w", err)
+		return protokoll.Errorf("sauger.json: %w", err)
 	}
 	a.ml.Lock()
 	a.letzte = q.Sauger
@@ -361,7 +361,7 @@ func (a *kartenAblage) neuesBild(s saugerHA) error {
 		err = errors.New(res.Status)
 	}
 	if err != nil {
-		return fmt.Errorf("Bild von %s: %w", s.ID, err)
+		return protokoll.Errorf("Bild von %s: %w", s.ID, err)
 	}
 	k, _ := url.PathUnescape(res.Header.Get("X-Karte"))
 	if k == "" {
@@ -533,7 +533,7 @@ func (a *kartenAblage) eigeneEtage() string {
 func (a *kartenAblage) liste(w http.ResponseWriter, r *http.Request) {
 	m, err := a.lesen()
 	if err != nil {
-		log.Printf("rundgang: Roberts Karten: %v", err)
+		protokoll.Printf("rundgang: Roberts Karten: %v", err)
 		satzAntwort(w, http.StatusInternalServerError, "Roberts Karten lassen sich gerade nicht lesen.")
 		return
 	}
@@ -645,5 +645,5 @@ func fehlerText(err error) string {
 	if err == nil {
 		return ""
 	}
-	return err.Error()
+	return protokoll.Text(err)
 }

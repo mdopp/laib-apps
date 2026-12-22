@@ -116,7 +116,7 @@ func TestKartenVonHomes(t *testing.T) {
 	}
 	f.sauger = strings.Replace(robertHA, "STAND", "2026-12-21T08:00:00Z", 1)
 	var err error
-	zeilen := protokoll(t, func() { err = ab.abgleichen() })
+	zeilen := mitschrift(t, func() { err = ab.abgleichen() })
 	m, _ := ab.lesen()
 	if err != nil || f.wieOft("/bild") != 1 || m.Karten["vacuum.robert"]["EG"].W != kartenB || m.Karten["vacuum.robert"]["EG"].H != kartenH {
 		t.Fatalf("the active map kept: %v %+v", err, m.Karten)
@@ -137,7 +137,7 @@ func TestKartenVonHomes(t *testing.T) {
 	if len(entschieden) != 2 || len(ereignisse(zeilen, "karte_bewahrt")) != 1 {
 		t.Errorf("the log: %v", zeilen)
 	}
-	zeilen = protokoll(t, func() { err = ab.abgleichen() })
+	zeilen = mitschrift(t, func() { err = ab.abgleichen() })
 	if f.wieOft("/bild") != 1 || len(ereignisse(zeilen, "karte_entschieden")) != 0 {
 		t.Errorf("the same picture and the judged maps again: %v %v", f.gefragt, zeilen)
 	}
@@ -153,7 +153,7 @@ func TestKartenVonHomes(t *testing.T) {
 		t.Fatalf("missing since: %+v", m.Stand)
 	}
 	jetzt = jetzt.Add(15 * 24 * time.Hour)
-	zeilen = protokoll(t, func() { ab.abgleichen() })
+	zeilen = mitschrift(t, func() { ab.abgleichen() })
 	m, _ = ab.lesen()
 	if _, da := m.Karten["vacuum.robert"]["EG"]; da || len(ereignisse(zeilen, "karte_vergessen")) != 1 {
 		t.Errorf("forgotten: %+v %v", m.Karten, zeilen)
@@ -246,7 +246,7 @@ func TestKartenEinrichten(t *testing.T) {
 	}
 	var code int
 	var j map[string]any
-	zeilen := protokoll(t, func() {
+	zeilen := mitschrift(t, func() {
 		code, j = senden(t, h, "POST", "/karten/vacuum.robert/"+id, []byte(`{"etage":"1_og"}`), alsAdmin)
 	})
 	if l = kartenListe(t, h); code != 200 || !strings.Contains(j["satz"].(string), "Gespeichert") || l[0]["etage"] != "1_og" || l[0]["von"] != "admin" || len(ereignisse(zeilen, "karte_etage")) != 1 {
@@ -262,7 +262,7 @@ func TestKartenEinrichten(t *testing.T) {
 	if code, _ := senden(t, h, "DELETE", "/karten/vacuum.robert/"+id, nil, viaCaddy); code != 403 {
 		t.Errorf("a family member deletes: %d", code)
 	}
-	zeilen = protokoll(t, func() { code, j = senden(t, h, "DELETE", "/karten/vacuum.robert/"+id, nil, alsAdmin) })
+	zeilen = mitschrift(t, func() { code, j = senden(t, h, "DELETE", "/karten/vacuum.robert/"+id, nil, alsAdmin) })
 	if l = kartenListe(t, h); code != 200 || len(l) != 1 || len(ereignisse(zeilen, "karte_weg")) != 1 {
 		t.Fatalf("deleted: %d %v %v", code, j, l)
 	}
@@ -324,7 +324,7 @@ func TestPlatzWartetAufKarte(t *testing.T) {
 	if err := ab.p.roboterkarteSetzen("erdgeschoss", demoRoboterkarte()); err != nil {
 		t.Fatal(err)
 	}
-	zeilen := protokoll(t, func() { ab.abgleichen() })
+	zeilen := mitschrift(t, func() { ab.abgleichen() })
 	eigen, _ := ab.p.eigen.lesen()
 	p, da := eigen["erdgeschoss/wohnzimmer"]["light.stehlampe"]
 	l := ab.lage(modellVon(t, ab), etagenPaar{em: map[string]any{"id": "erdgeschoss"}, g: demoMitKarte(t, ab.p)})

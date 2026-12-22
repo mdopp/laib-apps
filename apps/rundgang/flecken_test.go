@@ -10,6 +10,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 // the demo's things as e2e/homes-fake.js sends them
@@ -27,8 +29,8 @@ var demoKueche = []moebel{
 	{Name: "Hängeleuchte über dem Esstisch", Art: "lampe", Breite: 0.4, Tiefe: 0.4, Hoehe: 1.6},
 }
 
-// protokoll: the '[rundgang]' lines f writes, as maps
-func protokoll(t *testing.T, f func()) []map[string]any {
+// mitschrift: the '[rundgang]' lines f writes, as maps
+func mitschrift(t *testing.T, f func()) []map[string]any {
 	t.Helper()
 	var buf bytes.Buffer
 	log.SetOutput(&buf)
@@ -47,6 +49,9 @@ func protokoll(t *testing.T, f func()) []map[string]any {
 	}
 	return out
 }
+
+// merk is what stands in the log for a string people named
+func merk(s string) string { return protokoll.Text(protokoll.Errorf("%s", s)) }
 
 func nahe(a, b, tol float64) bool { return math.Abs(a-b) <= tol }
 
@@ -133,7 +138,7 @@ func TestZuordnungDemo(t *testing.T) {
 	k := demoKarte(t, false)
 	g := demoGeschoss(t, "erdgeschoss")
 	var wz, kue []moebel
-	zeilen := protokoll(t, func() {
+	zeilen := mitschrift(t, func() {
 		wz = raumStellen(g, homesRaum{ID: "wohnzimmer", Name: "Wohnzimmer", Moebel: demoWohnzimmer}, k, nil)
 		kue = raumStellen(g, homesRaum{ID: "kueche", Name: "Küche", Moebel: demoKueche}, k, nil)
 	})
@@ -177,7 +182,7 @@ func TestZuordnungDemo(t *testing.T) {
 		}
 	}
 	for _, w := range []string{"Ecksofa", "Regal", "Couchtisch", "Esstisch", "Unbekanntes Möbelstück", "zu klein für ein unbekanntes Möbelstück"} {
-		if !zu[w] {
+		if !zu[w] && !zu[merk(w)] {
 			t.Errorf("no line for %s: %v", w, zu)
 		}
 	}
@@ -190,7 +195,7 @@ func TestOhneKarteWieVorher(t *testing.T) {
 	gezeichnet, _ := auslesen("wohnzimmer", slices.Clone(demoWohnzimmer)) // what is drawn, as the service does it
 	vorher, _ := demoRaum(t, "wohnzimmer").stellen("wohnzimmer", gezeichnet, nil)
 	var jetzt []moebel
-	protokoll(t, func() { jetzt = raumStellen(g, homesRaum{ID: "wohnzimmer", Moebel: demoWohnzimmer}, nil, nil) })
+	mitschrift(t, func() { jetzt = raumStellen(g, homesRaum{ID: "wohnzimmer", Moebel: demoWohnzimmer}, nil, nil) })
 	a, _ := json.Marshal(vorher)
 	b, _ := json.Marshal(jetzt)
 	if !bytes.Equal(a, b) {
@@ -220,7 +225,7 @@ func TestOhneKarteWieVorher(t *testing.T) {
 				Raeume     []struct{ Moebel []moebel }
 			}
 		}
-		protokoll(t, func() { json.Unmarshal(p.setzen(antwort, nil), &out) }) // the plan furnishes the cellar and the Bad: two floors added
+		mitschrift(t, func() { json.Unmarshal(p.setzen(antwort, nil), &out) }) // the plan furnishes the cellar and the Bad: two floors added
 		if len(out.Etagen) != 3 || out.Etagen[0].KarteGrund != c.grund || out.Etagen[0].Raeume[0].Moebel[0].AusKarte != c.ausKarte {
 			t.Errorf("%s: %+v", c.name, out)
 		}
@@ -233,7 +238,7 @@ func TestEigenerPlatzVorKarte(t *testing.T) {
 	k := demoKarte(t, false)
 	g := demoGeschoss(t, "erdgeschoss")
 	stelle := func(e map[string]eigenPlatz) (out []moebel) {
-		protokoll(t, func() { out = raumStellen(g, homesRaum{ID: "wohnzimmer", Moebel: demoWohnzimmer}, k, e) })
+		mitschrift(t, func() { out = raumStellen(g, homesRaum{ID: "wohnzimmer", Moebel: demoWohnzimmer}, k, e) })
 		return out
 	}
 	ms := stelle(map[string]eigenPlatz{"Ecksofa": {X: 1.3, Y: 2.2, W: 0.2}})

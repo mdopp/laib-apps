@@ -38,7 +38,7 @@ func einrichtungSetzen(t *testing.T, antwort string, eigen map[string]map[string
 	}
 	p := &platzer{haus: "demo/haus.json", eigen: e}
 	var b []byte
-	log := protokoll(t, func() { b = p.setzen([]byte(antwort), nil) })
+	log := mitschrift(t, func() { b = p.setzen([]byte(antwort), nil) })
 	var a struct{ Etagen []einrichtungsEtage }
 	if err := json.Unmarshal(b, &a); err != nil {
 		t.Fatalf("%v: %s", err, b)
@@ -103,13 +103,13 @@ func TestEinrichtungGenau(t *testing.T) {
 		switch r, _ := l["raum"].(string); {
 		case l["ereignis"] == "einrichtung":
 			zeilen[r] = l
-		case l["ereignis"] == "platz" && r == "bad":
+		case l["ereignis"] == "platz" && r == merk("bad"):
 			t.Errorf("a rule placed in the Bad: %v", l)
 		}
 	}
-	b := zeilen["1_og/bad"]
-	if b == nil || b["dinge"] != 20.0 || !strings.Contains(sprint(b["verbunden"]), "light.bad") || !strings.Contains(sprint(b["nicht_verbunden"]), "media_player.bad") ||
-		b["homes_dinge_nicht_gezeichnet"] != 2.0 || b["quelle"] != "ausgedacht, für die Tests" || zeilen["keller/vorrat"] == nil || zeilen["1_og/atelier"] == nil || len(zeilen) != 3 {
+	b := zeilen[merk("1_og/bad")]
+	if b == nil || b["dinge"] != 20.0 || len(b["verbunden"].([]any)) != 1 || len(b["nicht_verbunden"].([]any)) != 1 || strings.Contains(sprint(b), "light.bad") ||
+		b["homes_dinge_nicht_gezeichnet"] != 2.0 || b["quelle"] != merk("ausgedacht, für die Tests") || zeilen[merk("keller/vorrat")] == nil || zeilen[merk("1_og/atelier")] == nil || len(zeilen) != 3 {
 		t.Errorf("one einrichtung line per room: %v", zeilen)
 	}
 }

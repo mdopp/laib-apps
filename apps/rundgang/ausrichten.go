@@ -27,6 +27,8 @@ import (
 	"net/http"
 	"slices"
 	"time"
+
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 const (
@@ -379,7 +381,7 @@ func (a ausrichter) karteHolen(etage string) (planGeschoss, etagenKarte, *karte,
 	}
 	i := slices.IndexFunc(geschosse, func(g planGeschoss) bool { return g.ID == etage })
 	if i < 0 {
-		return planGeschoss{}, etagenKarte{}, nil, fmt.Errorf("der Hausplan kennt kein Geschoss %q", etage)
+		return planGeschoss{}, etagenKarte{}, nil, protokoll.Errorf("der Hausplan kennt kein Geschoss %q", etage)
 	}
 	g := geschosse[i]
 	res, err := a.h.holen("GET", "/intern/rundgang.json", nil)
@@ -420,7 +422,7 @@ func (a ausrichter) vorschlagen(w http.ResponseWriter, r *http.Request) {
 	etage := r.PathValue("etage")
 	g, hb, k, err := a.karteHolen(etage)
 	if err != nil {
-		zeile(map[string]any{"ereignis": "ausrichten", "etage": etage, "grund": err.Error()})
+		zeile(map[string]any{"ereignis": "ausrichten", "etage": etage, "grund": protokoll.Text(err)})
 		satzAntwort(w, http.StatusServiceUnavailable, "Roberts Karte dieses Geschosses ist gerade nicht da.")
 		return
 	}
@@ -491,7 +493,7 @@ func (a ausrichter) uebernehmen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := a.h.platz.roboterkarteSetzen(etage, &q.Vorschlag); err != nil {
-		zeile(map[string]any{"ereignis": "uebernommen", "etage": etage, "grund": err.Error()})
+		zeile(map[string]any{"ereignis": "uebernommen", "etage": etage, "grund": protokoll.Text(err)})
 		satzAntwort(w, http.StatusInternalServerError, "Das ließ sich nicht speichern. Versuch es gleich noch einmal.")
 		return
 	}

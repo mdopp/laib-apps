@@ -54,7 +54,7 @@ func TestPlatzNurAdmin(t *testing.T) {
 		var a geraeteAntwort
 		var code int
 		var body string
-		protokoll(t, func() { code, body, _ = get(t, h, "/geraete.json", hdr) })
+		mitschrift(t, func() { code, body, _ = get(t, h, "/geraete.json", hdr) })
 		if code != 200 || json.Unmarshal([]byte(body), &a) != nil {
 			t.Fatalf("%d %s", code, body)
 		}
@@ -130,7 +130,7 @@ func TestPlatzNurAdmin(t *testing.T) {
 		os.Chmod(dir, 0o500)
 		defer os.Chmod(dir, 0o700)
 		code, body := 0, ""
-		protokoll(t, func() { code, body = post(t, h, "/platz", stellen, admin) })
+		mitschrift(t, func() { code, body = post(t, h, "/platz", stellen, admin) })
 		if code != 503 || !strings.Contains(body, "darf auf der Box noch nichts ablegen") {
 			t.Errorf("a folder read only: %d %s", code, body)
 		}
