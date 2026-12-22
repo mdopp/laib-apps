@@ -5,9 +5,10 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"net/http"
 	"regexp"
+
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 // homes is the way to Homes (HOMES_URL, its own port on the box, never through Caddy; HOMES_TOKEN, the
@@ -30,7 +31,7 @@ var geraetRE, nameRE = regexp.MustCompile(`^[a-z_]+\.[a-z0-9_]+$`), regexp.MustC
 // holen asks Homes; an error when it did not answer, refused the key or broke
 func (h homes) holen(method, pfad string, body []byte) (*http.Response, error) {
 	if h.url == "" {
-		return nil, errors.New("HOMES_URL unset")
+		return nil, protokoll.Errorf("HOMES_URL unset")
 	}
 	req, err := http.NewRequest(method, h.url+pfad, bytes.NewReader(body))
 	if err != nil {
@@ -61,7 +62,7 @@ func (h homes) frage(w http.ResponseWriter, method, pfad string, body []byte) {
 }
 
 func nichtDa(w http.ResponseWriter, method, pfad string, err error) {
-	log.Printf("rundgang: Homes %s %s: %v", method, pfad, err)
+	protokoll.Printf("rundgang: Homes %s %s: %v", protokoll.Wort(method), protokoll.Wort(pfad), err)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusServiceUnavailable)
 	io.WriteString(w, nichtErreichbar)

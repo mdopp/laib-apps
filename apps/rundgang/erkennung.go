@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"log"
 	"math"
 	"net/http"
 	"os"
@@ -13,6 +12,7 @@ import (
 	"time"
 
 	"github.com/mdopp/laib-apps/apps/rundgang/erkennen"
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 // erkennung is „Möbel erkennen“ in the Rundgang (Homes ADR 0008 step 3, owner 2026-12-19: „Auslagern“): the
@@ -104,7 +104,7 @@ func (e *erkennung) einsetzen(b []byte) []byte {
 	all, err := e.p.Alle()
 	var a map[string]any
 	if err != nil || json.Unmarshal(b, &a) != nil {
-		log.Printf("rundgang: erkennen: the furniture not put in: %v", err)
+		protokoll.Printf("rundgang: erkennen: the furniture not put in: %v", err)
 		return b
 	}
 	e.merken(b)
@@ -205,14 +205,14 @@ type sichtRaum struct {
 func (e *erkennung) sicht(w http.ResponseWriter, _ *http.Request) {
 	all, err := e.p.Alle()
 	if err != nil {
-		log.Printf("rundgang: erkennen: %v", err)
+		protokoll.Printf("rundgang: erkennen: %v", err)
 		satzAntwort(w, http.StatusInternalServerError, "Die Ergebnisse lassen sich gerade nicht lesen.")
 		return
 	}
 	var namen map[string]string
 	var ks map[string][]erkennen.Kandidat
 	if b, err := e.hausVonHomes(); err != nil {
-		log.Printf("rundgang: erkennen: Homes' devices: %v (no device to link)", err)
+		protokoll.Printf("rundgang: erkennen: Homes' devices: %v (no device to link)", err)
 	} else {
 		namen, ks = hausGeraete(b)
 	}
@@ -274,7 +274,7 @@ func (e *erkennung) starten(w http.ResponseWriter, r *http.Request) {
 	for _, id := range q.Fotos {
 		b, err := e.foto(q.Raum, id)
 		if err != nil {
-			log.Printf("rundgang: erkennen room %s photo %s: %v", q.Raum, id, err)
+			protokoll.Printf("rundgang: erkennen room %s photo %s: %v", q.Raum, id, err)
 			satzAntwort(w, http.StatusNotFound, "Diese Fotos hat der Raum nicht mehr; lade die Seite neu.")
 			return
 		}
@@ -286,7 +286,7 @@ func (e *erkennung) starten(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, erkennen.ErrKeinModell):
 		satzAntwort(w, http.StatusServiceUnavailable, "Auf der Box läuft kein Sprachmodell.")
 	default:
-		log.Printf("rundgang: erkennen room %s: started with %d photos", q.Raum, len(fotos))
+		protokoll.Printf("rundgang: erkennen room %s: started with %d photos", q.Raum, len(fotos))
 		satzAntwort(w, http.StatusAccepted, "Läuft.")
 	}
 }
@@ -331,7 +331,7 @@ func (e *erkennung) wort(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, os.ErrNotExist):
 		satzAntwort(w, http.StatusNotFound, "Diesen Raum oder dieses Ding gibt es so nicht mehr.")
 	default:
-		log.Printf("rundgang: erkennen room %s: %v", q.Raum, err)
+		protokoll.Printf("rundgang: erkennen room %s: %v", q.Raum, err)
 		satzAntwort(w, http.StatusInternalServerError, "Nicht gespeichert.")
 	}
 }

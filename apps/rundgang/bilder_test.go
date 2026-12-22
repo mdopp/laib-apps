@@ -87,7 +87,7 @@ func TestGrundrissEinrichten(t *testing.T) {
 	}
 	var code int
 	var j map[string]any
-	zeilen := protokoll(t, func() { code, j = senden(t, h, "POST", "/grundriss/erdgeschoss", plan, alsAdmin) })
+	zeilen := mitschrift(t, func() { code, j = senden(t, h, "POST", "/grundriss/erdgeschoss", plan, alsAdmin) })
 	if code != 200 || j["breite"] != 3072.0 || j["hoehe"] != 2304.0 || zeilen[len(zeilen)-1]["ereignis"] != "grundriss" {
 		t.Fatalf("upload: %d %v %v", code, j, zeilen)
 	}
@@ -281,7 +281,7 @@ func TestZeichnungenWeg(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	zeilen := protokoll(t, b.zeichnungenWeg)
+	zeilen := mitschrift(t, b.zeichnungenWeg)
 	if _, err := os.Stat(b.pfad("zeichnungen")); !os.IsNotExist(err) {
 		t.Errorf("zeichnungen/ still there: %v", err)
 	}
@@ -291,7 +291,7 @@ func TestZeichnungenWeg(t *testing.T) {
 	if e := ereignisse(zeilen, "aufgeraeumt"); len(e) != 1 || e[0]["ordner"] != "zeichnungen" || e[0]["dateien"] != 2.0 {
 		t.Errorf("the line: %v", zeilen)
 	}
-	if zeilen := protokoll(t, b.zeichnungenWeg); len(zeilen) != 0 {
+	if zeilen := mitschrift(t, b.zeichnungenWeg); len(zeilen) != 0 {
 		t.Errorf("the second start: %v", zeilen)
 	}
 }

@@ -9,16 +9,15 @@ package main
 
 import (
 	"github.com/mdopp/laib-apps/apps/rundgang/ablage"
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 
 	"encoding/json"
 	"errors"
-	"log"
 	"math"
 	"net/http"
 	"os"
 	"strings"
 	"sync"
-	"time"
 )
 
 // eigenPlatz is one thing's place by an admin: its middle in the plan's metres, its turn; the size and outline it
@@ -103,7 +102,7 @@ func (e *eigene) setzen(ort, ding string, p *eigenPlatz) error {
 	return ablage.Ersetzen(e.pfad, b)
 }
 
-var errVoll = errors.New("zu viele eigene Plätze")
+var errVoll = protokoll.Errorf("zu viele eigene Plätze")
 
 func satzAntwort(w http.ResponseWriter, code int, satz string) {
 	w.Header().Set("Content-Type", "application/json")
@@ -139,20 +138,18 @@ func (e *eigene) platzSetzen(w http.ResponseWriter, r *http.Request) {
 	err := e.setzen(q.Etage+"/"+q.Raum, q.Ding, p)
 	switch {
 	case err == nil:
-		b, _ := json.Marshal(struct {
-			T        int64  `json:"t"`
+		zeile(struct {
 			Ereignis string `json:"ereignis"`
 			Wer      string `json:"wer"`
 			Ort      string `json:"ort"`
 			Ding     string `json:"ding"`
 			Platz    any    `json:"platz"`
-		}{time.Now().UnixMilli(), "eigen", r.Header.Get("Remote-User"), q.Etage + "/" + q.Raum, q.Ding, p})
-		log.Printf("[rundgang] %s", b)
+		}{"eigen", r.Header.Get("Remote-User"), q.Etage + "/" + q.Raum, q.Ding, p})
 		satzAntwort(w, http.StatusOK, satz)
 	case errors.Is(err, errVoll):
 		satzAntwort(w, http.StatusInsufficientStorage, "Es sind schon 500 Möbel von Hand gestellt; setz erst eines zurück.")
 	default:
-		log.Printf("rundgang: %s: %v", e.pfad, err)
+		protokoll.Printf("rundgang: %s: %v", protokoll.Wort(e.pfad), err)
 		satzAntwort(w, http.StatusServiceUnavailable, "Der Platz ließ sich nicht speichern: der Rundgang darf auf der Box noch nichts ablegen. Sag es dem, der die Box betreut.")
 	}
 }

@@ -11,14 +11,14 @@ package main
 import (
 	"bytes"
 	"encoding/base64"
-	"errors"
-	"fmt"
 	"image"
 	"image/png"
 	"math"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 // karte is a robot's map, read: per pixel whether the robot cleaned it, and the way from metres to its pixels
@@ -95,7 +95,7 @@ func bildLesen(bild []byte, typ string) (*karte, [4]float64, [4]float64, error) 
 	case "image/svg+xml":
 		img, roh, vb, platz, err = svgLesen(bild)
 	default:
-		return nil, vb, platz, fmt.Errorf("ein Bild vom Typ %q liest der Rundgang nicht", typ)
+		return nil, vb, platz, protokoll.Errorf("ein Bild vom Typ %q liest der Rundgang nicht", typ)
 	}
 	if err != nil {
 		return nil, vb, platz, err
@@ -111,7 +111,7 @@ func bildLesen(bild []byte, typ string) (*karte, [4]float64, [4]float64, error) 
 		}
 	}
 	if n == 0 {
-		return nil, vb, platz, errors.New("auf dem Bild ist kein Boden in den Farben des Saugers")
+		return nil, vb, platz, protokoll.Errorf("auf dem Bild ist kein Boden in den Farben des Saugers")
 	}
 	return k, vb, platz, nil
 }
@@ -123,7 +123,7 @@ func pngLesen(b []byte) (image.Image, error) {
 		return nil, err
 	}
 	if c.Width > karteKante || c.Height > karteKante {
-		return nil, fmt.Errorf("%d×%d Pixel sind keine Karte eines Saugroboters", c.Width, c.Height)
+		return nil, protokoll.Errorf("%d×%d Pixel sind keine Karte eines Saugroboters", c.Width, c.Height)
 	}
 	return png.Decode(bytes.NewReader(b))
 }
@@ -136,13 +136,13 @@ func svgLesen(bild []byte) (image.Image, []byte, [4]float64, [4]float64, error) 
 	m := viewBoxRE.FindSubmatch(bild)
 	im := imageRE.FindSubmatch(bild)
 	if m == nil || im == nil {
-		return nil, nil, vb, platz, errors.New("die Karte hat kein eingebettetes Bild mit viewBox")
+		return nil, nil, vb, platz, protokoll.Errorf("die Karte hat kein eingebettetes Bild mit viewBox")
 	}
 	for i := range 4 {
 		vb[i], _ = strconv.ParseFloat(string(m[i+1]), 64)
 	}
 	if vb[2] <= 0 || vb[3] <= 0 {
-		return nil, nil, vb, platz, errors.New("die viewBox der Karte ist leer")
+		return nil, nil, vb, platz, protokoll.Errorf("die viewBox der Karte ist leer")
 	}
 	roh, err := base64.StdEncoding.DecodeString(strings.Join(strings.Fields(string(im[1])), ""))
 	if err == nil {
@@ -151,7 +151,7 @@ func svgLesen(bild []byte) (image.Image, []byte, [4]float64, [4]float64, error) 
 			return svgPlatz(img, roh, im[0], vb)
 		}
 	}
-	return nil, nil, vb, platz, fmt.Errorf("das Bild in der Karte: %w", err)
+	return nil, nil, vb, platz, protokoll.Errorf("das Bild in der Karte: %w", err)
 }
 
 // svgPlatz: where the <image> tag tag puts the PNG img in the viewBox vb (one without a size has its own)
@@ -164,7 +164,7 @@ func svgPlatz(img image.Image, roh, tag []byte, vb [4]float64) (image.Image, []b
 		}
 	}
 	if platz[2] <= 0 || platz[3] <= 0 {
-		return nil, nil, vb, platz, errors.New("das Bild in der Karte hat keine Größe")
+		return nil, nil, vb, platz, protokoll.Errorf("das Bild in der Karte hat keine Größe")
 	}
 	return img, roh, vb, platz, nil
 }

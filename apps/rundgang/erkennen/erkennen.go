@@ -8,7 +8,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -19,6 +18,7 @@ import (
 
 	"github.com/mdopp/laib-apps/apps/rundgang/ablage"
 	"github.com/mdopp/laib-apps/apps/rundgang/ki"
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 // Modell is a vision model asked, with its name where the box's catalogue has none.
@@ -96,10 +96,10 @@ type Probe struct {
 }
 
 // ErrLaeuft: a run is going already.
-var ErrLaeuft = errors.New("a probe runs")
+var ErrLaeuft = protokoll.Errorf("a probe runs")
 
 // ErrKeinModell: the box has no model proxy (MODEL_URL, MODEL_KEY); the lists kept are still read.
-var ErrKeinModell = errors.New("no model proxy")
+var ErrKeinModell = protokoll.Errorf("no model proxy")
 
 // Open keeps its answers in dir; c nil (no model proxy): nothing is recognised, what is kept is still read and judged.
 func Open(dir string, c *ki.Client) *Probe {
@@ -165,7 +165,7 @@ func (p *Probe) lauf(raum string, fotos [][]byte) {
 			vorher = m.ID
 		}
 		a.Sekunden = time.Since(los).Seconds()
-		log.Printf("rundgang: erkennen room %s model %s: %d things, error %q (%s), tries %d, %.0f s", raum, m.ID, len(a.Dinge), a.Fehler, a.Grund, a.Versuche, a.Sekunden)
+		protokoll.Printf("rundgang: erkennen room %s model %s: %d things, error %q (%s), tries %d, %.0f s", raum, protokoll.Wort(m.ID), len(a.Dinge), protokoll.Wort(a.Fehler), protokoll.Wort(a.Grund), a.Versuche, a.Sekunden)
 		out = append(out, a)
 	}
 	p.gib(&genommen) // stage 2 asks the household model only, as it is in place
@@ -182,7 +182,7 @@ func (p *Probe) lauf(raum string, fotos [][]byte) {
 		all[raum] = out
 		return nil
 	}); err != nil {
-		log.Printf("rundgang: erkennen room %s: %v", raum, err)
+		protokoll.Printf("rundgang: erkennen room %s: %v", raum, err)
 	}
 }
 
@@ -195,13 +195,13 @@ func (p *Probe) modell(raum string, a *Antwort, fotos [][]byte, genommen *bool) 
 		if a.Grund != "laden" || time.Since(los)+pause > p.Laden {
 			break
 		}
-		log.Printf("rundgang: erkennen room %s model %s: not loaded, asked again in %s", raum, a.Modell, pause)
+		protokoll.Printf("rundgang: erkennen room %s model %s: not loaded, asked again in %s", raum, protokoll.Wort(a.Modell), pause)
 		p.setze(func(s *Stand) { s.Laedt, s.Startet = true, true })
 		time.Sleep(pause)
 		p.frage(a, fotos, Frage, genommen)
 	}
 	if a.Fehler == "kaputt" && a.Grund != "fehler" && a.Grund != "laden" {
-		log.Printf("rundgang: erkennen room %s model %s: broken (%s), asked once more", raum, a.Modell, a.Grund)
+		protokoll.Printf("rundgang: erkennen room %s model %s: broken (%s), asked once more", raum, protokoll.Wort(a.Modell), protokoll.Wort(a.Grund))
 		p.setze(func(s *Stand) { s.Nochmal, s.Startet = true, false })
 		p.frage(a, fotos, Frage+Streng, genommen)
 	}
@@ -230,7 +230,7 @@ func (p *Probe) gib(genommen *bool) {
 	if *genommen {
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
-		log.Printf("rundgang: erkennen: lease given back: %v", p.KI.Gib(ctx))
+		protokoll.Printf("rundgang: erkennen: lease given back: %v", p.KI.Gib(ctx))
 		*genommen = false
 	}
 }
@@ -275,7 +275,7 @@ func (p *Probe) frage(a *Antwort, fotos [][]byte, frage string, genommen *bool) 
 	default:
 		a.Fehler, a.Grund = "kaputt", "fehler"
 	}
-	log.Printf("rundgang: erkennen model %s: %s (%s): %v", a.Modell, a.Fehler, a.Grund, err)
+	protokoll.Printf("rundgang: erkennen model %s: %s (%s): %v", protokoll.Wort(a.Modell), protokoll.Wort(a.Fehler), protokoll.Wort(a.Grund), err)
 }
 
 // rohDing is a thing as a model writes it: the size may be a string, a list or a number.
@@ -397,7 +397,7 @@ func (p *Probe) Urteilen(raum, name, urteil string) error {
 // Verbinden keeps the owner's word on which HA device the thing name in raum is: an entity id,
 // Keine (none of them), or "" (Homes matches it again); still hides its „nicht schaltbar“ line.
 func (p *Probe) Verbinden(raum, name, geraet string, still bool) error {
-	log.Printf("rundgang: erkennen room %s thing %q: device %q, line hidden %v (the owner's)", raum, name, geraet, still)
+	protokoll.Printf("rundgang: erkennen room %s thing %q: device %q, line hidden %v (the owner's)", raum, name, geraet, still)
 	return p.wort(raum, name, func(d *Ding) {
 		if still {
 			d.Still = true
@@ -414,12 +414,12 @@ func (p *Probe) Umbenennen(raum, name, neu string) error {
 	if len(neu) > 80 || strings.ContainsAny(neu, "\n\r") || neu != "" && Schluessel(neu) == "" {
 		return ErrName
 	}
-	log.Printf("rundgang: erkennen room %s thing %q: named %q (the owner's)", raum, name, neu)
+	protokoll.Printf("rundgang: erkennen room %s thing %q: named %q (the owner's)", raum, name, neu)
 	return p.wort(raum, name, func(d *Ding) { d.Neu = map[bool]string{false: neu}[Schluessel(neu) == Schluessel(d.Name)] })
 }
 
 // ErrName: a name that is none (empty of words, over 80 letters, more than one line).
-var ErrName = errors.New("not a name")
+var ErrName = protokoll.Errorf("not a name")
 
 // wort changes the owner's word on the thing name in raum (the Hand answer's, made when missing), the rest of it kept.
 func (p *Probe) wort(raum, name string, f func(*Ding)) error {

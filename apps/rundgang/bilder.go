@@ -26,7 +26,6 @@ import (
 	"image/jpeg"
 	_ "image/png" // a PNG plan or photo is taken too
 	"io"
-	"log"
 	"math"
 	"net/http"
 	"os"
@@ -38,6 +37,7 @@ import (
 	"time"
 
 	"github.com/mdopp/laib-apps/apps/rundgang/ablage"
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 const (
@@ -51,7 +51,7 @@ const (
 )
 
 // errBild is a file that is no picture the Rundgang takes
-var errBild = errors.New("kein JPEG- oder PNG-Bild")
+var errBild = protokoll.Errorf("kein JPEG- oder PNG-Bild")
 
 // grundriss is a floor's plan picture: its size as kept, when it came, and where it lies (three of its pixels and
 // their metres; none: not laid yet); Quelle says how it was laid (hand; homes: one laid by Homes' plan, taken over
@@ -93,7 +93,7 @@ func (b *bilder) zeichnungenWeg() {
 		err = os.RemoveAll(ordner)
 	}
 	if err != nil {
-		log.Printf("rundgang: zeichnungen: %v", err)
+		protokoll.Printf("rundgang: zeichnungen: %v", err)
 		return
 	}
 	zeile(map[string]any{"ereignis": "aufgeraeumt", "ordner": "zeichnungen", "dateien": len(es)})
@@ -334,7 +334,7 @@ func (b *bilder) raeume() (map[string]raumEigen, error) {
 func (b *bilder) raeumeAnwenden(plan []byte) []byte {
 	eigen, err := b.raeume()
 	if err != nil {
-		log.Printf("rundgang: raeume.json: %v (the plan's rooms as they are)", err)
+		protokoll.Printf("rundgang: raeume.json: %v (the plan's rooms as they are)", err)
 		return plan
 	}
 	var a map[string]any
@@ -420,7 +420,7 @@ func (b *bilder) grundrissHochladen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := b.grundrissSetzen(etage, jpg, bw, bh); err != nil {
-		log.Printf("rundgang: grundriss %s: %v", etage, err)
+		protokoll.Printf("rundgang: grundriss %s: %v", protokoll.Wort(etage), err)
 		satzAntwort(w, http.StatusInternalServerError, "Der Grundriss ließ sich nicht speichern.")
 		return
 	}
@@ -453,7 +453,7 @@ func (b *bilder) grundrissLegen(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		log.Printf("rundgang: grundriss %s: %v", etage, err)
+		protokoll.Printf("rundgang: grundriss %s: %v", protokoll.Wort(etage), err)
 		satzAntwort(w, http.StatusInternalServerError, "Die Lage ließ sich nicht speichern.")
 		return
 	}
@@ -474,7 +474,7 @@ func (b *bilder) grundrissLoeschen(w http.ResponseWriter, r *http.Request) {
 		err = os.Remove(b.pfad("grundrisse", etage+".jpg"))
 	}
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		log.Printf("rundgang: grundriss %s: %v", etage, err)
+		protokoll.Printf("rundgang: grundriss %s: %v", protokoll.Wort(etage), err)
 		satzAntwort(w, http.StatusInternalServerError, "Der Grundriss ließ sich nicht löschen.")
 		return
 	}
@@ -504,7 +504,7 @@ func (b *bilder) fotoHochladen(w http.ResponseWriter, r *http.Request) {
 		satzAntwort(w, http.StatusConflict, fmt.Sprintf("Ein Raum hat höchstens %d Fotos – lösch erst eines.", maxFotos))
 		return
 	case err != nil:
-		log.Printf("rundgang: foto %s: %v", raum, err)
+		protokoll.Printf("rundgang: foto %s: %v", raum, err)
 		satzAntwort(w, http.StatusInternalServerError, "Das Foto ließ sich nicht speichern.")
 		return
 	}
@@ -525,7 +525,7 @@ func (b *bilder) fotoLoeschen(w http.ResponseWriter, r *http.Request) {
 	os.Remove(b.pfad("raumfotos", raum, id+".klein.jpg"))
 	b.mu.Unlock()
 	if err != nil {
-		log.Printf("rundgang: foto %s/%s: %v", raum, id, err)
+		protokoll.Printf("rundgang: foto %s/%s: %v", raum, id, err)
 		satzAntwort(w, http.StatusInternalServerError, "Das Foto ließ sich nicht löschen.")
 		return
 	}
@@ -561,7 +561,7 @@ func (b *bilder) raumSetzen(w http.ResponseWriter, r *http.Request) {
 	}
 	b.mu.Unlock()
 	if err != nil {
-		log.Printf("rundgang: raeume.json: %v", err)
+		protokoll.Printf("rundgang: raeume.json: %v", err)
 		satzAntwort(w, http.StatusInternalServerError, "Der Raum ließ sich nicht speichern.")
 		return
 	}
@@ -581,7 +581,7 @@ func (b *bilder) einsetzen(antwort []byte) []byte {
 	}
 	gs, err := b.grundrisse()
 	if err != nil {
-		log.Printf("rundgang: grundrisse.json: %v", err)
+		protokoll.Printf("rundgang: grundrisse.json: %v", err)
 	}
 	etagen, _ := a["etagen"].([]any)
 	for _, x := range etagen {

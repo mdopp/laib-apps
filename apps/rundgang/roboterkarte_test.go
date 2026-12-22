@@ -162,7 +162,7 @@ func TestRoboterkarteImRundgang(t *testing.T) {
 		hs.platz = &platzer{haus: haus, ueber: ueber, eigen: &eigene{}, ablage: demoAblage(t, t.TempDir(), karten...)}
 		h := handler(geheim, haus, hs)
 		var a ebenenAntwort
-		zeilen := protokoll(t, func() {
+		zeilen := mitschrift(t, func() {
 			code, body, _ := get(t, h, "/geraete.json", hdr)
 			if code != 200 || json.Unmarshal([]byte(body), &a) != nil {
 				t.Fatalf("%d %s", code, body)
@@ -187,7 +187,7 @@ func TestRoboterkarteImRundgang(t *testing.T) {
 	}
 	gelegt := false
 	for _, z := range zeilen {
-		gelegt = gelegt || z["ereignis"] == "karte" && z["quelle"] == "passpunkte" && z["treffer"].(float64) > 0.95 && z["karte"] == "4547"
+		gelegt = gelegt || z["ereignis"] == "karte" && z["quelle"] == "passpunkte" && z["treffer"].(float64) > 0.95 && z["karte"] == merk("4547")
 	}
 	if !gelegt || eg.RobertsKarte == nil || eg.RobertsKarte["quelle"] != "passpunkte" || !strings.HasPrefix(eg.RobertsKarte["bild"].(string), "karte/erdgeschoss.png") {
 		t.Errorf("the log line and the admin's layer: %v %+v", zeilen, eg.RobertsKarte)
@@ -246,7 +246,7 @@ func TestAusrichten(t *testing.T) {
 	}
 	var code int
 	var body string
-	zeilen := protokoll(t, func() { code, body, _ = get(t, h, "/ausrichten/erdgeschoss", admin) })
+	zeilen := mitschrift(t, func() { code, body, _ = get(t, h, "/ausrichten/erdgeschoss", admin) })
 	if code != 200 || json.Unmarshal([]byte(body), &a) != nil {
 		t.Fatalf("%d %s", code, body)
 	}
@@ -285,7 +285,7 @@ func TestAusrichten(t *testing.T) {
 		t.Fatalf("%d %s", code, body)
 	}
 	var e ebenenAntwort
-	protokoll(t, func() { _, body, _ = get(t, h, "/geraete.json", admin) })
+	mitschrift(t, func() { _, body, _ = get(t, h, "/geraete.json", admin) })
 	if json.Unmarshal([]byte(body), &e) != nil || e.Etagen[0].KarteGrund != "" || !finde1(t, e.Etagen[0].Raeume[0].Moebel, "Ecksofa").AusKarte {
 		t.Errorf("after „Übernehmen“: %s", body)
 	}
@@ -327,7 +327,7 @@ func TestAusrichtenVonHand(t *testing.T) {
 	sp := map[bool]int{true: 1, false: 0}[soll.det() < 0]
 	von := fmt.Sprintf("%g,%g,%g,%g,%d", w+4*math.Pi/180, s, soll[2]+0.3, soll[5]-0.25, sp)
 	var code2 int
-	zeilen := protokoll(t, func() { code2, body, _ = get(t, h, "/ausrichten/erdgeschoss?von="+von, admin) })
+	zeilen := mitschrift(t, func() { code2, body, _ = get(t, h, "/ausrichten/erdgeschoss?von="+von, admin) })
 	if code2 != 200 || json.Unmarshal([]byte(body), &j) != nil || j.Vorschlag.Treffer < 0.95 || !strings.HasPrefix(j.Vorschlag.Hinweis, "von Hand") {
 		t.Fatalf("near the hand's pose: %d %+v", code2, j.Vorschlag)
 	}

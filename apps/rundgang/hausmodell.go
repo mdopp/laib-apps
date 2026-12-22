@@ -11,10 +11,11 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net/http"
 	"os"
 	"strings"
+
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 // eigenLesen is an admin's places; none without them
@@ -70,7 +71,7 @@ func (a *kartenAblage) lage(m modell, eg etagenPaar) *kartenLage {
 // hausPaare is Homes' floors paired with the plan's, and Homes' answer read
 func (a *kartenAblage) hausPaare() ([]etagenPaar, error) {
 	if a.p == nil || a.haus == nil {
-		return nil, errors.New("kein Hausplan")
+		return nil, protokoll.Errorf("kein Hausplan")
 	}
 	b, err := a.haus()
 	var h map[string]any
@@ -78,7 +79,7 @@ func (a *kartenAblage) hausPaare() ([]etagenPaar, error) {
 		err = json.Unmarshal(b, &h)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("Homes' Haus: %w", err)
+		return nil, protokoll.Errorf("Homes' Haus: %w", err)
 	}
 	geschosse, _, err := a.p.plan()
 	return paare(geschosse, h), err

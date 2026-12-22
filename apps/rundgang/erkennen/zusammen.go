@@ -4,11 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
 	"maps"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 // Stage 2 of Liste (owner 2026-12-19: „Einiges entdecken beide Systeme, aber nennen es
@@ -119,7 +120,7 @@ func pruefen(roh string, a, b []string) ([]Gruppe, string) {
 			}
 		}
 		if len(namen) == 0 || !schlicht(g.Name, namen) {
-			return nil, fmt.Sprintf("Name %q nicht aus %q", g.Name, namen)
+			return nil, "ein Name nicht aus seiner Gruppe"
 		}
 		if len(namen) > 1 {
 			out = append(out, Gruppe{Name: strings.TrimSpace(g.Name), Namen: namen})
@@ -166,7 +167,7 @@ func (p *Probe) ordnen(raum, name string, as []Antwort) (z Antwort, ok bool) {
 		}
 	}
 	if len(listen[0]) == 0 || len(listen[1]) == 0 {
-		log.Printf("rundgang: erkennen room %s stage 2: nothing left to merge (%d+%d)", raum, len(listen[0]), len(listen[1]))
+		protokoll.Printf("rundgang: erkennen room %s stage 2: nothing left to merge (%d+%d)", raum, len(listen[0]), len(listen[1]))
 		return z, false
 	}
 	p.setze(func(s *Stand) { s.Name, s.Ordnet, s.Laedt, s.Nochmal, s.Startet = name, true, false, false, false })
@@ -176,13 +177,13 @@ func (p *Probe) ordnen(raum, name string, as []Antwort) (z Antwort, ok bool) {
 	roh, err := p.KI.JSON(ctx, "gruppen", ordnenSystem, ordnenFrage(listen[0], listen[1]), ordnenSchema, 1500)
 	gs, grund := pruefen(roh, listen[0], listen[1])
 	if err != nil {
-		grund = err.Error()
+		grund = protokoll.Text(err)
 	}
 	if grund != "" {
-		log.Printf("rundgang: erkennen room %s stage 2 model %s: not used (%s) after %.0f s; stage 1 stands", raum, p.KI.Model, grund, time.Since(los).Seconds())
+		protokoll.Printf("rundgang: erkennen room %s stage 2 model %s: not used (%s) after %.0f s; stage 1 stands", raum, protokoll.Wort(p.KI.Model), protokoll.Wort(grund), time.Since(los).Seconds())
 		return z, false
 	}
-	log.Printf("rundgang: erkennen room %s stage 2 model %s: %d+%d things left, %d groups merged, %.0f s", raum, p.KI.Model, len(listen[0]), len(listen[1]), len(gs), time.Since(los).Seconds())
+	protokoll.Printf("rundgang: erkennen room %s stage 2 model %s: %d+%d things left, %d groups merged, %.0f s", raum, protokoll.Wort(p.KI.Model), len(listen[0]), len(listen[1]), len(gs), time.Since(los).Seconds())
 	return Antwort{Modell: Zusammen, Name: name, Gruppen: gs, Sekunden: time.Since(los).Seconds()}, true
 }
 
@@ -194,8 +195,8 @@ func erzaehlen(raum string, as []Antwort) {
 		sicher += map[bool]int{true: 1}[len(e.Von) >= 2]
 		stufen[e.Stufe]++
 		if e.Stufe > 0 {
-			log.Printf("rundgang: erkennen room %s: %q merged by stage %d from %q (%s)", raum, e.Name, e.Stufe, e.Auch, strings.Join(e.Von, "+"))
+			protokoll.Printf("rundgang: erkennen room %s: %q merged by stage %d from %q (%s)", raum, e.Name, e.Stufe, e.Auch, protokoll.Wort(strings.Join(e.Von, "+")))
 		}
 	}
-	log.Printf("rundgang: erkennen room %s: %d things, %d by both models, merged %d by stage 1 and %d by stage 2", raum, len(l), sicher, stufen[1], stufen[2])
+	protokoll.Printf("rundgang: erkennen room %s: %d things, %d by both models, merged %d by stage 1 and %d by stage 2", raum, len(l), sicher, stufen[1], stufen[2])
 }

@@ -15,6 +15,8 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
+
+	"github.com/mdopp/laib-apps/apps/rundgang/protokoll"
 )
 
 // Leaser is the lease's holder for the recognition.
@@ -71,7 +73,7 @@ func (c *Client) do(ctx context.Context, method, u, key string, body []byte) ([]
 		return nil, &HTTPFehler{Method: method, URL: u, Status: resp.StatusCode, Text: string(out[:min(len(out), 2000)])}
 	}
 	if len(out) > maxAnswer {
-		return nil, fmt.Errorf("ki: %s: the answer is over %d bytes", u, maxAnswer)
+		return nil, protokoll.Errorf("ki: %s: the answer is over %d bytes", u, maxAnswer)
 	}
 	return out, nil
 }
@@ -115,7 +117,7 @@ func (c *Client) Bereit(ctx context.Context, model string) error {
 	}
 	var l struct{ State, Alias, Holder, Until string }
 	if err := json.Unmarshal(raw, &l); err != nil {
-		return fmt.Errorf("ki: the lease: %w", err)
+		return protokoll.Errorf("ki: the lease: %w", err)
 	}
 	if (l.State != "ready" && l.State != "none") || l.Alias != model {
 		return &NotLoaded{State: l.State, Alias: l.Alias, Holder: l.Holder, Until: l.Until}
@@ -163,7 +165,7 @@ func (c *Client) chat(ctx context.Context, anfrage map[string]any) (string, bool
 		}
 	}
 	if json.Unmarshal(raw, &ans) != nil || len(ans.Choices) == 0 {
-		return "", false, fmt.Errorf("ki: %v answered no chat completion", anfrage["model"])
+		return "", false, protokoll.Errorf("ki: %v answered no chat completion", anfrage["model"])
 	}
 	return ans.Choices[0].Message.Content, ans.Choices[0].FinishReason == "length", nil
 }
@@ -199,7 +201,7 @@ func (c *Client) Modelle(ctx context.Context) ([]Modell, error) {
 	}
 	var out struct{ Data []Modell }
 	if err := json.Unmarshal(raw, &out); err != nil {
-		return nil, fmt.Errorf("ki: llama's models: %w", err)
+		return nil, protokoll.Errorf("ki: llama's models: %w", err)
 	}
 	ms := out.Data[:0]
 	for _, m := range out.Data {
