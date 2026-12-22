@@ -15,6 +15,8 @@ test.beforeEach(async ({ page }) => {
     const t = m.text();
     if (t.startsWith('[rundgang] ')) log.push(JSON.parse(t.slice('[rundgang] '.length)));
   });
+  // the page's test hooks: the walk on the test's clock, a wait for frames drawn (rundgang.js, window.RUNDGANG_E2E)
+  await page.addInitScript(() => { window.RUNDGANG_E2E = true; });
   await page.goto('/');
   await page.waitForFunction(() => window.rundgang && window.rundgang.raum, null, { timeout: 15_000 });
 });
@@ -22,20 +24,19 @@ test.afterEach(() => expect(fehler, 'script errors').toEqual([]));
 
 const rg = (page) => page.evaluate(() => ({ ...window.rundgang.position, etage: window.rundgang.etage, raum: window.rundgang.raum, lauf: window.rundgang.lauf }));
 const setze = (page, wo) => page.evaluate((w) => window.rundgang.setze(w), wo);
-async function halte(page, taste, ms) {
-  await page.keyboard.down(taste);
-  await page.waitForTimeout(ms);
-  await page.keyboard.up(taste);
+// a key held ms long on the walk's own clock (steps of 1/60 s): as far on a slow machine as on a fast one
+const halte = (page, taste, ms) => page.evaluate(([t, s]) => window.rundgang.gehen(t, s), [taste, ms / 1000]);
+// walk forward until the page says so, at most 30 s of walking; each step's eye, floor and tread on the walk's clock
+async function geheBis(page, bedingung) {
+  const { gelungen, spur } = await page.evaluate((b) => {
+    const f = eval(`(${b})`), spur = window.rundgang.gehen('w', 30, f);
+    return { gelungen: f(), spur };
+  }, bedingung.toString());
+  expect(gelungen, `walked until ${bedingung}`).toBe(true);
+  return spur;
 }
-// walk forward until the page says so (a slow machine draws few frames: time alone is no measure)
-async function geheBis(page, bedingung, timeout = 15_000) {
-  await page.keyboard.down('w');
-  try {
-    await page.waitForFunction(bedingung, null, { timeout, polling: 50 });
-  } finally {
-    await page.keyboard.up('w');
-  }
-}
+// the picture after a change: two more frames drawn, however long that takes
+const gemalt = (page, n = 2) => page.evaluate((k) => window.rundgang.bilder(k), n);
 const ereignisse = (name) => log.filter((l) => l.ereignis === name);
 
 test('ablauf:A-25 starts inside a room at eye height and walking forward moves', async ({ page }) => {
@@ -47,14 +48,23 @@ test('ablauf:A-25 starts inside a room at eye height and walking forward moves',
   expect(ereignisse('start')[0]).toMatchObject({ etagen: 3, raum: 'wohnzimmer' });
   await expect(page.locator('#ort')).toHaveText('Erdgeschoss · Wohnzimmer');
 
+  // the real key: held, it walks
   await setze(page, { x: 1.0, y: 1.0, blick: 0 });
+  await page.keyboard.down('w');
+  try {
+    await page.waitForFunction(() => window.rundgang.position.y > 1.3, null, { timeout: 15_000 });
+  } finally {
+    await page.keyboard.up('w');
+  }
+  // a second of it is walking pace, 1.4 m/s
+  await setze(page, { x: 1.0, y: 1.0, blick: 0 });
+  const l0 = (await rg(page)).lauf;
   await halte(page, 'w', 1000);
   const b = await rg(page);
   const weg = Math.hypot(b.x - 1.0, b.y - 1.0);
-  expect(weg).toBeGreaterThan(0.3);
-  expect(weg).toBeLessThan(2.2); // walking pace, 1.4 m/s
+  expect(weg).toBeCloseTo(1.4, 1);
   expect(Math.abs(b.x - 1.0)).toBeLessThan(0.01); // forward with blick 0 is to the back (+y), straight
-  expect(b.lauf - a.lauf).toBeCloseTo(weg, 1);
+  expect(b.lauf - l0).toBeCloseTo(weg, 1);
 });
 
 test('ablauf:A-26 a wall stops you, a door lets you through', async ({ page }) => {
@@ -65,7 +75,7 @@ test('ablauf:A-26 a wall stops you, a door lets you through', async ({ page }) =
   let p = await rg(page);
   expect(p.y).toBeGreaterThan(0.39);
   expect(p.y).toBeLessThan(0.45);
-  expect(ereignisse('wand').map((w) => w.wand)).toContain('vorn');
+  await expect.poll(() => ereignisse('wand').map((w) => w.wand)).toContain('vorn');
 
   // the wall to the back rooms where it has no door: still in the living room
   await setze(page, { x: 2.4, y: 3.0, blick: 0 });
@@ -80,19 +90,12 @@ test('ablauf:A-26 a wall stops you, a door lets you through', async ({ page }) =
   await geheBis(page, () => window.rundgang.position.y > 4.5);
   p = await rg(page);
   expect(p.raum).toBe('küche');
-  expect(ereignisse('raum').map((r) => r.name)).toContain('küche');
+  await expect.poll(() => ereignisse('raum').map((r) => r.name)).toContain('küche');
 });
 
-// the eye in every frame, recorded in the page (a slow machine draws few frames: the page's own clock)
-const augeAufzeichnen = (page) => page.evaluate(() => {
-  window.augen = [];
-  const mal = (t) => { window.augen.push({ t, auge: window.rundgang.position.auge, flaeche: window.rundgang.position.flaeche }); window.augenId = requestAnimationFrame(mal); };
-  window.augenId = requestAnimationFrame(mal);
-});
-const augen = (page) => page.evaluate(() => { cancelAnimationFrame(window.augenId); return window.augen; });
 // standing still on what you stand on: the eye at its height plus 1.65 within 2 cm
 async function stehtAuf(page) {
-  await page.waitForTimeout(400);
+  await page.evaluate(() => window.rundgang.gehen('', 1)); // a second standing: the eye settles
   const p = await rg(page);
   expect(Math.abs(p.auge - (p.flaeche + 1.65)), `Auge ${p.auge} über ${p.flaeche}`).toBeLessThan(0.02);
   return p;
@@ -109,9 +112,7 @@ test('ablauf:A-27 the stair is walked: step by step the eye rises, slower, witho
 
   // up the first flight from the hall: each tread 1.3/7 m higher, the eye with it
   await setze(page, { x: 5.575, y: 4.3, blick: 0 });
-  await augeAufzeichnen(page);
-  await geheBis(page, () => (window.rundgang.position.teil || {}).stufe >= 5);
-  const kurven = await augen(page);
+  const kurven = await geheBis(page, () => (window.rundgang.position.teil || {}).stufe >= 5);
   const p = await stehtAuf(page);
   expect(p.teil).toMatchObject({ art: 'lauf', i: 0 });
   expect(p.flaeche).toBeCloseTo(((p.teil.stufe + 1) * 1.3) / 7, 3);
@@ -121,11 +122,12 @@ test('ablauf:A-27 the stair is walked: step by step the eye rises, slower, witho
     if (dt > 0) expect(Math.abs(kurven[i].auge - kurven[i - 1].auge) / dt).toBeLessThan(1.6);
   }
   expect(new Set(kurven.map((k) => k.flaeche.toFixed(3))).size).toBeGreaterThanOrEqual(4); // step by step
-  // slower on the steps (0.84 m/s) than the 1.4 m/s on the floor: four treads, timed by the page's own events,
-  // must come out under the midpoint (a slow machine's frames make the timing coarse)
-  const st = ereignisse('stufe').filter((e) => e.treppe === 1 && e.lauf === 0);
-  const a = st.find((e) => e.stufe === 1), b = st.find((e) => e.stufe === 5);
+  // slower on the steps (0.84 m/s) than the 1.4 m/s on the floor: four treads, timed on the walk's clock, must come
+  // out under the midpoint
+  const a = kurven.find((k) => k.stufe === 1), b = kurven.find((k) => k.stufe === 5);
   expect((4 * (1.6 / 6)) / ((b.t - a.t) / 1000)).toBeLessThan(1.12);
+  await expect.poll(() => ereignisse('stufe').filter((e) => e.treppe === 1 && e.lauf === 0).length).toBeGreaterThanOrEqual(5);
+  const st = ereignisse('stufe').filter((e) => e.treppe === 1 && e.lauf === 0);
   expect(st.map((e) => e.hoehe).slice(0, 4)).toEqual([0.186, 0.371, 0.557, 0.743]);
   await expect(page.locator('#ort')).toHaveText('Erdgeschoss · Treppe');
 
@@ -135,7 +137,7 @@ test('ablauf:A-27 the stair is walked: step by step the eye rises, slower, witho
   let q = await rg(page);
   expect(q.x).toBeGreaterThan(5.3);
   expect(q.teil).toMatchObject({ art: 'lauf', i: 0 });
-  expect(ereignisse('wand').map((w) => w.wand)).toContain('geländer');
+  await expect.poll(() => ereignisse('wand').map((w) => w.wand)).toContain('geländer');
 
   // on along the landing and up the second flight: the floor above, its name, its button, its map
   await setze(page, { x: 4.525, y: 6.6, blick: 180, boden: 1.3 });
@@ -151,7 +153,7 @@ test('ablauf:A-27 the stair is walked: step by step the eye rises, slower, witho
   await expect(page.locator('#drinnen')).toBeHidden();
   // looking down the stairwell: the floor below through the hole
   await setze(page, { x: 3.7, y: 5.2, blick: 110, neigung: -0.55 });
-  await page.waitForTimeout(500);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('treppenloch.png') });
 
   // and down again: the second flight, the landing, the first flight, the hall
@@ -164,7 +166,7 @@ test('ablauf:A-27 the stair is walked: step by step the eye rises, slower, witho
   expect(unten).toMatchObject({ etage: 'erdgeschoss', raum: 'flur' });
   expect(unten.flaeche).toBeCloseTo(0, 3);
   await expect(page.locator('#ort')).toHaveText('Erdgeschoss · Flur');
-  expect(ereignisse('etage').filter((e) => e.grund === 'treppe').map((e) => [e.von, e.id])).toContainEqual(['1_og', 'erdgeschoss']); // walked, not set
+  await expect.poll(() => ereignisse('etage').filter((e) => e.grund === 'treppe').map((e) => [e.von, e.id])).toContainEqual(['1_og', 'erdgeschoss']); // walked, not set
 
   // back on the map the floor chips show a floor at once; the walk has none of them
   await page.locator('#zurKarte').click();
@@ -177,7 +179,7 @@ test('ablauf:A-27 the stair is walked: step by step the eye rises, slower, witho
 
 test('ablauf:A-46 the landing leads into the half floor, and back down to the hall', async ({ page }, info) => {
   await setze(page, { x: 5.05, y: 6.5, blick: 0, boden: 1.3 });
-  await page.waitForTimeout(400);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('podest-zum-atelier.png') });
   await geheBis(page, () => window.rundgang.raum === 'atelier');
   const drin = await stehtAuf(page);
@@ -193,13 +195,13 @@ test('ablauf:A-46 the landing leads into the half floor, and back down to the ha
   await setze(page, { blick: 180 });
   await geheBis(page, () => window.rundgang.etage === 'erdgeschoss' && window.rundgang.raum === 'flur');
   expect((await stehtAuf(page)).flaeche).toBeCloseTo(0, 3);
-  expect(ereignisse('treppe').map((e) => e.teil)).toContain('podest');
+  await expect.poll(() => ereignisse('treppe').map((e) => e.teil)).toContain('podest');
 });
 
 test('ablauf:A-53 every door of the house is open from its sill to its lintel, on every floor; a door off a landing starts at the landing', async ({ page }, info) => {
   // the page walks each door itself: rays across its opening against everything built, every floor as cut to its band
   // (RUNDGANG_HAUS=<another plan> runs this against that house)
-  await page.waitForTimeout(300);
+  await expect.poll(() => ereignisse('tuer').length).toBeGreaterThan(5);
   const tueren = ereignisse('tuer');
   expect(tueren.length).toBeGreaterThan(5);
   expect(tueren.filter((t) => !t.frei), 'doors something stands in').toEqual([]);
@@ -208,7 +210,7 @@ test('ablauf:A-53 every door of the house is open from its sill to its lintel, o
     expect(atelier.unten).toBeCloseTo(1.3, 1); // the landing's height, ±2 cm
     expect(Math.abs(atelier.unten - 1.3)).toBeLessThanOrEqual(0.02);
     await setze(page, { x: 5.05, y: 6.5, blick: 0, boden: 1.3 });
-    await page.waitForTimeout(400);
+    await gemalt(page);
     await page.screenshot({ path: info.outputPath('tuer-atelier.png') });
     await geheBis(page, () => window.rundgang.raum === 'atelier'); // and one walks through it
   }
@@ -241,16 +243,16 @@ test('ablauf:A-54 a thing behind a wall is not named; seen from its own room it 
   const stuhl = (await page.evaluate(() => window.rundgangDinge.moebelListe)).find((m) => m.name === 'Stühle' && m.raum === 'küche');
   const sieht = async () => {
     const gesehen = new Set();
-    for (let i = 0; i < 10; i++) { (await page.evaluate(() => window.rundgangDinge.etiketten)).forEach((t) => gesehen.add(t)); await page.waitForTimeout(50); }
+    for (let i = 0; i < 10; i++) { (await page.evaluate(() => window.rundgangDinge.etiketten)).forEach((t) => gesehen.add(t)); await gemalt(page, 1); }
     return [...gesehen];
   };
   // from the living room, a metre away, looking straight at it through the wall
   await setze(page, { x: stuhl.x, y: 3.3, etage: 'erdgeschoss', blick: 0 });
-  await page.waitForTimeout(300);
+  await gemalt(page);
   expect(await sieht()).not.toContain('Stuhl');
   // from the kitchen, as near, it is named
   await setze(page, { x: stuhl.x, y: stuhl.y + 1.0, etage: 'erdgeschoss', blick: 180 });
-  await page.waitForTimeout(300);
+  await gemalt(page);
   expect(await sieht()).toContain('Stuhl');
 });
 
@@ -271,7 +273,7 @@ test('ablauf:A-27 on the phone the thumb on the joystick walks down the cellar s
   expect(p.flaeche).toBeCloseTo(-1.06, 3);
   const blick = await page.evaluate(() => window.rundgang.blick);
   expect(Math.abs(((blick - 270 + 540) % 360) - 180)).toBeLessThan(35); // the winder turned the view toward the landing
-  expect(ereignisse('stufe').filter((e) => e.treppe === 0).length).toBeGreaterThanOrEqual(6);
+  await expect.poll(() => ereignisse('stufe').filter((e) => e.treppe === 0).length).toBeGreaterThanOrEqual(6);
 });
 
 test('ablauf:A-47 a stair the plan gives only its outline is derived and walked', async ({ page }) => {
@@ -327,7 +329,7 @@ test('ablauf:A-25 on the phone the thumb on the joystick walks and one elsewhere
 
 test('ablauf:A-25 the picture is a house, not one colour', async ({ page }, info) => {
   await setze(page, { x: 3.0, y: 0.6, blick: 0 });
-  await page.waitForTimeout(500);
+  await gemalt(page);
   const farben = await page.evaluate(() => {
     const gl = document.querySelector('#welt canvas'), c = document.createElement('canvas');
     c.width = 48; c.height = 48;
@@ -371,7 +373,7 @@ test('ablauf:A-35 outdoors is open, a sliding door is glass, a glass wall is gla
   expect(start.gelaender).toBeGreaterThanOrEqual(2); // the balcony's two open sides, a metre high (the third is the atelier)
   // straight up: in the hall a ceiling, on the balcony the sky; looking out from the balcony: the sky above the
   // railing, not a wall (a wall there would be the wall's colour); the railing stops you
-  const farbe = async (wo, mitte) => { await setze(page, wo); await page.waitForTimeout(400); return himmelAnteil(page, mitte); };
+  const farbe = async (wo, mitte) => { await setze(page, wo); await gemalt(page); return himmelAnteil(page, mitte); };
   const decke = await farbe({ etage: '1_og', x: 3.5, y: 5.0, blick: 0, neigung: 1.5 }, true);
   const himmel = await farbe({ etage: '1_og', x: 3.4, y: 7.5, blick: 0, neigung: 1.5 }, true); // beside the room's name
   const draussen = await farbe({ etage: '1_og', x: 3.4, y: 7.5, blick: 0, neigung: -0.2 });
@@ -387,7 +389,7 @@ test('ablauf:A-35 outdoors is open, a sliding door is glass, a glass wall is gla
   expect((await rg(page)).y).toBeLessThan(8.4);
   // the same from inside, through the glass wall
   await setze(page, { etage: '1_og', x: 3.5, y: 6.7, blick: 20, neigung: 0.1 });
-  await page.waitForTimeout(500);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('glaswand.png') });
   // the kitchen's sliding door: through its open leaf into the garden, its fixed half stops you
   await setze(page, { etage: 'erdgeschoss', x: 1.9, y: 6.5, blick: 0 });
@@ -396,11 +398,11 @@ test('ablauf:A-35 outdoors is open, a sliding door is glass, a glass wall is gla
   await halte(page, 'w', 1500);
   expect((await rg(page)).y).toBeLessThan(7.0);
   await setze(page, { etage: 'erdgeschoss', x: 1.5, y: 5.0, blick: 0, neigung: 0.05 });
-  await page.waitForTimeout(500);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('schiebetuer.png') });
   // a room in its own colours: the living room's stone wall and its dark section
   await setze(page, { etage: 'erdgeschoss', x: 3.0, y: 2.0, blick: 250, neigung: 0.05 });
-  await page.waitForTimeout(500);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('farben.png') });
 });
 
@@ -470,13 +472,13 @@ test('ablauf:A-30 the furniture and the devices from Homes and a room photo the 
   expect(kueche.x).toBeGreaterThan(0.2); expect(kueche.x).toBeLessThan(2.95);
   expect(kueche.y).toBeGreaterThan(4.05); expect(kueche.y).toBeLessThan(7.0);
   await setze(page, { x: 3.2, y: 3.6, blick: 200, neigung: -0.25 });
-  await page.waitForTimeout(600);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('wohnzimmer-moebel.png') });
   // labels: one at a time, the thing you look at, short, never „undefined“; the device you aim at shows its state
   const gesehen = new Set();
   for (const blick of [0, 45, 90, 135, 180, 225, 270, 315]) {
     await setze(page, { x: 3.2, y: 2.0, blick, neigung: -0.1 });
-    await page.waitForTimeout(250);
+    await gemalt(page);
     const e = await page.evaluate(() => window.rundgangDinge.etiketten);
     expect(e.length).toBeLessThanOrEqual(1);
     e.forEach((t) => gesehen.add(t));
@@ -504,7 +506,7 @@ test('ablauf:A-30 the furniture and the devices from Homes and a room photo the 
   });
   // stand in front of the frame: on the longest wall of the living room (the front one, y 0.2), a metre right of its middle, 2 m up
   await setze(page, { x: 4.1, y: 1.4, blick: 180, neigung: 0.29 });
-  await page.waitForTimeout(400);
+  await gemalt(page);
   // a slow runner may not have drawn the new view yet when the tap comes: tap again until it opens (main, 2026-12-19)
   await expect(async () => {
     await page.mouse.click(rahmen.w / 2, rahmen.h / 2);
@@ -529,7 +531,7 @@ test('ablauf:A-31 looking at a lamp and tapping switches it; it glows; an error 
   expect(ereignisse('geschaltet').at(-1)).toMatchObject({ id: 'light.stehlampe', an: !vorher });
   await expect(page.locator('#hinweis')).toHaveText(`Stehlampe: ${vorher ? 'aus' : 'an'}`);
   if (vorher) { await page.locator('#ziel').click(); await expect.poll(() => geraet(page, 'light.stehlampe').then((d) => d.an)).toBe(true); }
-  await page.waitForTimeout(300);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('lampe-an.png') });
   // it glows: the middle of the picture is the lamp's warm colour
   const glut = await page.evaluate(() => {
@@ -579,7 +581,7 @@ test('ablauf:A-33 a lamp Homes linked to the photos hangs over the table it name
   if (vorher) await page.evaluate(() => window.rundgangDinge.schalten('light.kueche'));
   await expect.poll(() => geraet(page, 'light.kueche').then((d) => d.an)).toBe(true);
   await setze(page, { x: 1.6, y: 4.4, blick: 0, neigung: 0.35 });
-  await page.waitForTimeout(600);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('haengeleuchte.png') });
 });
 
@@ -606,14 +608,14 @@ test('ablauf:A-40 the furniture looks like furniture: four chairs under the tabl
   await expect.poll(async () => {
     for (const blick of [0, 40, 80, 120, 160, 200, 240, 280, 320]) {
       await setze(page, { etage: '1_og', x: tisch.x - 1.6, y: tisch.y + 1.0, blick, neigung: -0.4 });
-      await page.waitForTimeout(200);
+      await gemalt(page);
       (await page.evaluate(() => window.rundgangDinge.etiketten)).forEach((t) => gesehen.add(t));
     }
     return [...gesehen];
   }, { timeout: 30_000 }).toContain('Esszimmerstuhl');
   for (const t of gesehen) expect(t).not.toMatch(/stühle/i);
   await setze(page, { etage: '1_og', x: tisch.x - 1.6, y: tisch.y + 1.0, blick: 125, neigung: -0.45 });
-  await page.waitForTimeout(500);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('stuehle.png') });
   // outdoors: a handrail on the balcony's railing, the sky above, the rooms' corners a little darker
   const start = ereignisse('start').at(-1);
@@ -685,7 +687,7 @@ test('ablauf:A-36 ablauf:A-37 where Robert never gets stands the furniture, an L
   expect(unbekannt[0].ziehbar).toBe(false);
   expect(liste.find((m) => m.name === 'Esstisch')).toMatchObject({ ausKarte: true });
   await setze(page, { x: 3.4, y: 1.0, blick: 300, neigung: -0.35 });
-  await page.waitForTimeout(600);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('wohnzimmer-aus-karte.png') });
 });
 
@@ -814,7 +816,7 @@ test('ablauf:A-42 a room the plan furnishes shows exactly its things, in their p
   expect(liste.filter((m) => m.raum === 'vorrat').map((m) => m.name)).toEqual(['Vorratsregal', 'Gefriertruhe', 'Waschmaschine']); // a room Homes does not know
   // the Waschtisch wears its own blue: look at it and read the pixel in the middle
   await setze(page, { etage: '1_og', x: 1.9, y: 5.7, blick: 270, neigung: -0.25 });
-  await page.waitForTimeout(800);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('bad-waschtisch.png') });
   const px = await page.evaluate(() => {
     const c = document.querySelector('#welt canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'), p = new Uint8Array(4);
@@ -823,7 +825,7 @@ test('ablauf:A-42 a room the plan furnishes shows exactly its things, in their p
   });
   expect(px[2], `blue over red at the Waschtisch: ${px}`).toBeGreaterThan(px[0] + 20);
   await setze(page, { etage: '1_og', x: 2.5, y: 6.6, blick: 215, neigung: 0.1 });
-  await page.waitForTimeout(600);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('bad.png') });
 });
 
@@ -969,12 +971,11 @@ test('ablauf:A-51 devices without a place are fanned out, never on one spot; the
 
 test('ablauf:A-51 ablauf:A-90 the map shows every device, none over another; the search finds devices, things and rooms of every floor; a hit opens its sheet; an admin moves a device and gives it back', async ({ page }, info) => {
   await admin(page);
-  await page.waitForTimeout(700);
   const sicht = () => page.evaluate(() => ({ symbole: window.rundgangKarte.symbole, etiketten: window.rundgangKarte.etiketten, geraete: window.rundgangKarte.geraete }));
-  let s = await sicht();
   // every device of the Erdgeschoss has its symbol (those without a place in the Wohnzimmer too), none on another
-  expect(s.symbole.map((x) => x.id).sort()).toEqual(['cover.kuechenjalousie', 'cover.wohnzimmer', 'light.kueche', 'light.leselampe', 'light.regal', 'light.stehlampe', 'light.treppe',
+  await expect.poll(async () => (await sicht()).symbole.map((x) => x.id).sort()).toEqual(['cover.kuechenjalousie', 'cover.wohnzimmer', 'light.kueche', 'light.leselampe', 'light.regal', 'light.stehlampe', 'light.treppe',
     'light.wandlicht', 'lock.haustuer', 'media_player.radio', 'media_player.soundbar', 'media_player.tv', 'switch.backofen', 'vacuum.robert']);
+  let s = await sicht();
   for (const [i, a] of s.symbole.entries()) for (const b of s.symbole.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.id} ${b.id}`).toBeGreaterThanOrEqual(2 * a.r);
   // the labels: the rooms' names, none over another
   expect(s.etiketten.length).toBeGreaterThanOrEqual(3);
@@ -1064,7 +1065,7 @@ test('ablauf:A-52 the stove is a black box stove, glass door and side window, lo
     expect(teile.tvOben).toBeCloseTo(0.07 + 0.72, 2); // on its foot on the box
   }
   await setze(page, { x: ofen.x + 0.9, y: ofen.y + 1.5, blick: (Math.atan2(-0.9, -1.5) * 180) / Math.PI, neigung: -0.12 });
-  await page.waitForTimeout(800);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('kaminofen.png') });
 });
 
@@ -1105,14 +1106,14 @@ test('ablauf:A-55 spots in the ceiling, a pendant, a floor uplighter, a strip an
   await expect(page.locator('#hinweis span')).toHaveText('Bewegungsmelder Bad: Bewegung · 18,5 °C');
   // look at the Bad: the spots, the uplighter's purple wall
   await setze(page, { etage: '1_og', x: 1.2, y: 4.6, blick: 70, neigung: 0.15 });
-  await page.waitForTimeout(800);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('bad-spots-fluter.png') });
   // the map: the spots as rings, the sensor as a dot, the devices' symbols at their things, none on another
   await admin(page);
   await etage(page, '1 OG');
-  await page.waitForTimeout(700);
-  const s = await page.evaluate(() => window.rundgangKarte.symbole);
-  expect(s.map((x) => x.id)).toEqual(expect.arrayContaining(['light.badspots', 'light.fluter', 'switch.spiegelleuchte', 'binary_sensor.bad_bewegung']));
+  const symbole = () => page.evaluate(() => window.rundgangKarte.symbole);
+  await expect.poll(async () => (await symbole()).map((x) => x.id)).toEqual(expect.arrayContaining(['light.badspots', 'light.fluter', 'switch.spiegelleuchte', 'binary_sensor.bad_bewegung']));
+  const s = await symbole();
   for (const [i, a] of s.entries()) for (const b of s.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.y - b.y), `${a.id} ${b.id}`).toBeGreaterThanOrEqual(2 * a.r);
   const spots = (await page.evaluate(() => window.rundgangKarte.geraete)).find((d) => d.id === 'light.badspots');
   expect(spots).toMatchObject({ amDing: true, ziehbar: false, x: 2.3, y: 4.6 });
@@ -1137,7 +1138,7 @@ test('ablauf:A-56 a blind with no place stands over its room\'s window, shut or 
   expect(r.y).toBeGreaterThan(6.85); expect(r.y).toBeLessThan(7.1);
   expect(r).toMatchObject({ an: false, behang: 2.1 });
   await setze(page, { x: 1.5, y: 4.6, blick: 0, neigung: 0 });
-  await page.waitForTimeout(700);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('kueche-jalousie-zu.png') });
   // a Homes that says its tap only opens the sheet (`tippen: blatt`): tapped in the walk it says its state and where it is worked
   expect((await page.evaluate(() => window.rundgangDinge.zustand('cover.kuechenjalousie'))).tippen).toBe('blatt');
@@ -1149,7 +1150,7 @@ test('ablauf:A-56 a blind with no place stands over its room\'s window, shut or 
   await expect.poll(async () => (await rollo()).an).toBe(true);
   r = await rollo();
   expect(r.behang).toBeCloseTo(0.1, 2); // drawn up into its box
-  await page.waitForTimeout(300);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('kueche-jalousie-offen.png') });
   const liste = await page.evaluate(() => window.rundgangDinge.geraeteListe);
   expect(liste.find((d) => d.id === 'cover.kuechenjalousie')).toMatchObject({ ohnePlatz: false, fenster: true });
@@ -1170,7 +1171,7 @@ test('ablauf:A-57 in the walk the joystick is always there; dragging its knob wa
   for (const b of [...(await page.locator('#kopf button').all()), page.locator('#karte')]) expect(trifft(r, await b.boundingBox())).toBe(false);
   await page.screenshot({ path: info.outputPath('joystick.png') });
   await setze(page, { x: 2.5, y: 3.0, blick: 0, neigung: 0 });
-  await page.waitForTimeout(300);
+  await gemalt(page);
   const wo = () => page.evaluate(() => ({ ...window.rundgang.position, blick: window.rundgang.blick }));
   const vorher = await wo();
   // the knob pushed up (forward) with the mouse, as a finger would: the view walks forward (+y at blick 0)
@@ -1178,15 +1179,15 @@ test('ablauf:A-57 in the walk the joystick is always there; dragging its knob wa
   await page.mouse.move(mx, my);
   await page.mouse.down();
   await page.mouse.move(mx, my - 40, { steps: 4 });
-  await page.waitForTimeout(700);
+  await page.waitForFunction((y) => window.rundgang.position.y > y + 0.2, vorher.y, { timeout: 15_000 });
   const unterwegs = await wo();
   expect(unterwegs.y - vorher.y).toBeGreaterThan(0.2);
   expect(Math.abs(unterwegs.x - vorher.x)).toBeLessThan(0.1);
   expect(await page.locator('#stick i').evaluate((e) => getComputedStyle(e).transform)).not.toBe('none');
   await page.mouse.up();
-  await page.waitForTimeout(200);
+  await gemalt(page);
   const los = await wo();
-  await page.waitForTimeout(500);
+  await gemalt(page, 10);
   const danach = await wo();
   expect(Math.hypot(danach.x - los.x, danach.y - los.y)).toBeLessThan(0.01); // let go: it stops
   await expect.poll(() => page.locator('#stick i').evaluate((e) => getComputedStyle(e).transform)).toMatch(/none|matrix\(1, 0, 0, 1, 0, 0\)/);
@@ -1194,7 +1195,7 @@ test('ablauf:A-57 in the walk the joystick is always there; dragging its knob wa
   await page.mouse.move(vp.width * 0.7, vp.height * 0.5);
   await page.mouse.down();
   await page.mouse.move(vp.width * 0.7 + 100, vp.height * 0.5, { steps: 5 });
-  await page.waitForTimeout(400);
+  await gemalt(page);
   await page.mouse.up();
   const gedreht = await wo();
   expect(Math.abs(gedreht.blick - danach.blick)).toBeGreaterThan(10);
@@ -1362,14 +1363,14 @@ test('ablauf:A-61 no ceiling lets the floor above show through, every floor; a s
   for (const p of [{ etage: 'erdgeschoss', x: 2.0, y: 2.0 }, { etage: 'erdgeschoss', x: 1.5, y: 5.5 }, { etage: 'keller', x: 1.5, y: 2.0 }, { etage: '1_og', x: 2.0, y: 2.5 }]) {
     for (const blick of [45, 225]) {
       await setze(page, { ...p, blick, neigung: 0.9 });
-      await page.waitForTimeout(300);
+      await gemalt(page);
       const s = await page.evaluate(() => window.rundgang.durchscheinen());
       expect(s.anteil, `${p.etage} ${p.x},${p.y} ${blick}`).toBeLessThan(0.002);
     }
   }
   // right under a spot of the Bad: a ring of a few centimetres, no disc
   await setze(page, { etage: '1_og', x: 2.3, y: 5.4, blick: 0, neigung: 1.5 });
-  await page.waitForTimeout(400);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('spot-ueber-mir.png') });
   const gross = await page.evaluate(() => window.rundgangDinge.geraete.find((g) => g.id === 'light.badspots'));
   expect(gross).toMatchObject({ form: 'spot' });
@@ -1401,7 +1402,7 @@ test('ablauf:A-62 Robert\'s Wi-Fi is a layer: three colours on the map, their le
   // in the walk: the same layer, the floor tinted
   expect(await page.evaluate(() => window.rundgangDinge.wlanSichtbar)).toBeTruthy();
   await setze(page, { etage: 'erdgeschoss', x: 3.0, y: 2.0, blick: 0, neigung: -0.6 });
-  await page.waitForTimeout(500);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('3d-wlan.png') });
   await aufDieKarte(page);
   await ebenen(page);
@@ -1429,7 +1430,7 @@ test('ablauf:A-63 an oven and a microwave in a tall cabinet show their fronts on
   expect(rollen).toEqual(expect.arrayContaining(['ofenglas', 'anzeige', 'griff']));
   // standing in front of the cabinet, looking at the oven: the middle of the picture is its dark door, not the cupboard
   await setze(page, { etage: '1_og', x: 4.35, y: 7.8, boden: 1.3, blick: 90, neigung: -0.62 });
-  await page.waitForTimeout(800);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('backofen.png') });
   const px = await page.evaluate(() => {
     const c = document.querySelector('#welt canvas'), gl = c.getContext('webgl2') || c.getContext('webgl'), p = new Uint8Array(4);
@@ -1459,10 +1460,10 @@ test('ablauf:A-64 a basin, a toilet, the stair\'s fittings: open treads, the wal
   await page.evaluate(() => window.rundgangDinge.schalten('light.treppe'));
   await expect.poll(lichter).toEqual([{ an: true }, { an: true }, { an: true }, { an: true }]);
   await setze(page, { etage: 'erdgeschoss', x: 5.0, y: 4.3, blick: 20, neigung: 0.15 });
-  await page.waitForTimeout(600);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('treppe.png') });
   await setze(page, { etage: '1_og', x: 1.3, y: 5.0, blick: 120, neigung: -0.3 });
-  await page.waitForTimeout(600);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('bad-wc.png') });
   await fetch(`${fake}/fake/stand`, { method: 'POST' });
 });
@@ -1490,10 +1491,10 @@ test('ablauf:A-65 the top floor wears its roof: pitched planes over it, no wall 
   const vorn = await oben(1.0, 1.0), first = await oben(1.0, 3.7), hinten = await oben(1.0, 6.5);
   expect(first.z).toBeGreaterThan(vorn.z + 2); expect(first.z).toBeGreaterThan(hinten.z + 2);
   await setze(page, { etage: 'erdgeschoss', x: -6, y: -5, blick: 45, neigung: 0.25 });
-  await page.waitForTimeout(600);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('dach-aussen.png') });
   await setze(page, { etage: '1_og', x: 2.4, y: 5.3, blick: 340, neigung: 0.45 });
-  await page.waitForTimeout(600);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('dach-bad-dachfenster.png') });
 });
 
@@ -1506,11 +1507,11 @@ test('ablauf:A-66 a blind the plan links hangs over both its glass doors, and a 
   expect(rollo.behang).toBeCloseTo(2.0, 1); // shut, down over the door
   expect((await page.evaluate(() => window.rundgangDinge.geraeteListe)).find((d) => d.id === 'cover.balkon')).toMatchObject({ ohnePlatz: false, fenster: true });
   await setze(page, { etage: '1_og', x: 4.3, y: 5.6, blick: 0, neigung: 0 });
-  await page.waitForTimeout(600);
+  await gemalt(page);
   await page.screenshot({ path: info.outputPath('balkon-jalousie-zu.png') });
   // walk through the shut door to the balcony
   await setze(page, { etage: '1_og', x: 3.55, y: 6.6, blick: 0, neigung: 0 });
-  await page.waitForTimeout(300);
+  await gemalt(page);
   await geheBis(page, () => window.rundgang.position.y > 7.6);
   expect(await page.evaluate(() => window.rundgang.raum)).toBe('balkon');
 });
@@ -1634,10 +1635,11 @@ test('ablauf:A-68 every thing of the plan moves (a spot of four), a cupboard is 
   // zoomed in on the Bad, so a spot is big enough for a finger
   const bad = await page.evaluate(() => window.rundgangKarte.aufSchirm([1.6, 5.5]));
   await page.mouse.move(bad.x, bad.y);
-  await page.mouse.wheel(0, -900);
-  await page.waitForTimeout(400);
-  const wo = (k) => page.evaluate((n) => window.rundgangKarte.ding(n), k);
   const mPx = async () => (await page.evaluate(() => window.rundgangKarte.aufSchirm([0, 0]))).mPx;
+  const vorZoom = await mPx();
+  await page.mouse.wheel(0, -350); // about 1.7 times
+  await expect.poll(mPx).toBeGreaterThan(vorZoom * 1.5);
+  const wo = (k) => page.evaluate((n) => window.rundgangKarte.ding(n), k);
   // the third of four „Deckenspot“: tapped (its lamp's sheet), „Verschieben“, 40 cm on, „Fertig“: saved under its count
   const s0 = await wo('Deckenspot#3'), andere0 = await wo('Deckenspot#2');
   expect(s0.m.ziehbar).toBe(true);
@@ -2604,8 +2606,10 @@ test('ablauf:A-88 the help shows once on the way into the walk, small at the bot
   await page.reload();
   await hinein();
   await expect.poll(() => log.slice(vorher).filter((l) => l.ereignis === 'hilfe').map((l) => l.zustand)).toContain('gezeigt');
-  // a step: it goes, and is remembered on the device
-  await halte(page, 'w', 300);
+  // a step (the real key): it goes, and is remembered on the device
+  await page.keyboard.down('w');
+  await expect.poll(() => log.filter((l) => l.ereignis === 'hilfe').at(-1)).toMatchObject({ zustand: 'weg', grund: 'taste' });
+  await page.keyboard.up('w');
   await expect.poll(() => log.filter((l) => l.ereignis === 'hilfe').at(-1)).toMatchObject({ zustand: 'weg', grund: 'taste' });
   await expect(hilfe).toHaveCSS('opacity', '0');
   vorher = log.length;

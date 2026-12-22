@@ -43,6 +43,7 @@ module.exports = defineConfig({
   reporter: [['list']],
   use: {
     ...devices['Pixel 7'],
+    deviceScaleFactor: 1, // the phone's size, a quarter of its pixels: SwiftShader draws each on the CPU
     baseURL: `http://127.0.0.1:${port}`,
     locale: 'de-DE',
     extraHTTPHeaders: { 'X-Rundgang-Proxy': 'e2e', 'Remote-User': 'anna' },
