@@ -164,7 +164,6 @@ func hinweis(w http.ResponseWriter, err error) {
 }
 
 func main() {
-	protokoll.Schluessel(os.Getenv("PROXY_SECRET"))
 	addr := os.Getenv("LISTEN")
 	if addr == "" {
 		addr = ":8080"

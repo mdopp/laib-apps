@@ -126,6 +126,6 @@
 #   its doors went, 402 lines: zeichnung.go (a floor's list kept for Homes), /intern/hauskarte.json and its pictures'
 #   door (hausmodell.go), the lists' hashes in geraete.json; a one-time cleanup of the kept zeichnungen/ came in (the
 #   coordinator, 2026-12-22; need + 1)
-# 11,115: the Rundgang's log names no room, thing or person (the privacy finding, the coordinator 2026-12-22; the raise to be
-#   OK'd by the owner): apps/rundgang/protokoll, the same package as Homes' internal/protokoll, and its check for the tests
-11115 apps
+# 11,108: the Rundgang's log names no room, thing or person (the privacy finding, the coordinator 2026-12-22; the
+#   owner's standing approval for the Rundgang, need + 1): apps/rundgang/protokoll, the same package as Homes' internal/protokoll, and its check for the tests
+11108 apps
