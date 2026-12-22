@@ -9,7 +9,7 @@
 // window.rundgang is the hook for tests.
 import * as THREE from './three.min.js';
 import { dingeStarten } from './dinge.js';
-import { draufsichtStarten } from './draufsicht.js';
+import { karteStarten } from './karte.js';
 import { exportStarten } from './export.js';
 import { dachLesen, dachBauen, wandAnDach } from './dach.js';
 import { grundMalen, raumName, pfeilMalen, bilderLader, karteVon, grundrissVon, bildMalen, wlanMalen } from './plan.js';
@@ -1122,24 +1122,60 @@ async function los() {
     sicht: (q) => sichtFrei(ich.e, [ich.x, ich.y], q, ich.boden + AUGE) });
   // a stair's step lights are its device's too: lit with it, a tap switches it
   for (const S of haus.treppen) if (S.ausstattung && S.ausstattung.licht && S.ausstattung.licht.geraet) window.rundgangDinge.lichter(S.ausstattung.licht.geraet, S.stufenlichter || []);
-  // the top view (2D) for everyone, with the devices live; an admin's mode in it drags and turns the furniture (draufsicht.js)
-  const zweiD = draufsichtStarten({ haus, ich, dinge: window.rundgangDinge, erzaehle, innen,
-    knoepfeZeigen: (id) => { for (const [eid, k] of knoepfe) k.setAttribute('aria-pressed', String(eid === id)); } });
+  // the page opens on the one map (karte.js); a room's „Hineingehen“ is the way into the walk, „Zur Karte“ the one way
+  // back to the same place on the map (its floor, zoom and the room's sheet)
+  const drinnenEl = document.getElementById('drinnen');
+  let zurueck = null; // where the walk was entered from: {e, i, sicht}
+  function drinnen(grund) {
+    if (document.body.dataset.ansicht === '3d') return;
+    document.body.dataset.ansicht = '3d';
+    drinnenEl.hidden = false;
+    ich.drinWar = true;
+    groesse();
+    letzt = performance.now();
+    erzaehle('ansicht', { ansicht: '3d', grund, etage: ich.e.id, raum: ich.raum ? ich.raum.name : null });
+    hilfeZeigen();
+  }
+  // a free spot of room r near its middle: no wall, and no thing of the floor within 30 cm (one stands beside the sofa,
+  // never in it)
+  function freiIn(e, r) {
+    const [mx, my] = mitte(r.umriss), dinge = (window.rundgangDinge.liste || []).filter((m) => m.etage === e.id && (m.h ?? 1) > 0.05);
+    const imDing = ([x, y]) => dinge.some((m) => {
+      const c = Math.cos(-(m.w || 0)), s = Math.sin(-(m.w || 0)), dx = x - m.x, dy = y - m.y;
+      return Math.abs(c * dx - s * dy) < m.b / 2 + 0.3 && Math.abs(s * dx + c * dy) < m.t / 2 + 0.3;
+    });
+    for (let k = 0; k < 600; k++) {
+      const a = k * 2.4, d = 0.05 * Math.sqrt(k), p = [mx + Math.cos(a) * d, my + Math.sin(a) * d];
+      if (innen(p, r.umriss) && !hindernis(e, haus, p) && !imDing(p)) return p;
+    }
+    return null;
+  }
+  function hinein(e, i, sicht) {
+    const r = e.raeume[i];
+    let p = r && freiIn(e, r);
+    if (!p || !raumBei(e, p)) p = startPunkt(e);
+    zurueck = { e, i, sicht };
+    if (e !== ich.e) etageSetzen(e, 'hineingehen');
+    ich.teil = null; ich.S = null;
+    Object.assign(ich, { x: p[0], y: p[1], blick: weitesterBlick(e, haus, p), neigung: 0 });
+    stellen(e, p, bodenBei(e, p) ?? e.boden);
+    ich.boden = ich.flaeche;
+    ich.raum = undefined;
+    raumPruefen();
+    drinnen('hineingehen');
+  }
+  document.getElementById('zurKarte').addEventListener('click', () => {
+    drinnenEl.hidden = true;
+    tasten.clear();
+    erzaehle('ansicht', { ansicht: 'karte', etage: ich.e.id, raum: ich.raum ? ich.raum.name : null });
+    const z = zurueck && zurueck.e === ich.e ? zurueck : { e: ich.e, i: ich.raum ? ich.e.raeume.indexOf(ich.raum) : -1, sicht: null };
+    karteSicht.zurueck(z.e, z.i, z.sicht);
+  });
   // an admin's „Als 3D-Datei speichern“: the same scene as a glTF file (export.js)
-  exportStarten({ THREE, haus, erzaehle, raumName });
+  const exportieren = exportStarten({ THREE, haus, erzaehle, raumName });
+  const karteSicht = karteStarten({ haus, ich, dinge: window.rundgangDinge, erzaehle, innen, mitte, hinein, exportieren });
 
   // ---- floors, stairs, rooms ----
-  const etagenKnoepfe = document.getElementById('etagen');
-  const knoepfe = new Map();
-  for (const e of [...haus.etagen].sort((a, b) => a.boden - b.boden)) {
-    const k = document.createElement('button');
-    k.textContent = e.name;
-    k.dataset.etage = e.id;
-    // in 3D: go there; in the top view: show that floor, you stay where you are
-    k.addEventListener('click', () => (zweiD.offen ? zweiD.etage(e.id) : wechsle(e.id, 'knopf')));
-    knoepfe.set(e.id, k);
-    etagenKnoepfe.appendChild(k);
-  }
 
   function raumBei(e, p) {
     return e.raeume.find((r) => r.begehbar && innen(p, r.umriss)) || null;
@@ -1162,7 +1198,6 @@ async function los() {
     const von = ich.e;
     ich.e = ziel;
     for (const e of haus.etagen) e.draussen.visible = e === ziel;
-    for (const [eid, k] of knoepfe) k.setAttribute('aria-pressed', String(eid === ziel.id));
     ich.raum = undefined;
     erzaehle('etage', { id: ziel.id, name: ziel.name, grund, ...(grund === 'treppe' ? { von: von.id } : {}) });
     raumPruefen();
@@ -1209,6 +1244,7 @@ async function los() {
   const stickEl = document.getElementById('stick'), knauf = stickEl.querySelector('i');
   const taste = (e) => (e.code && e.code.startsWith('Key') ? e.code.slice(3).toLowerCase() : e.key.toLowerCase());
   window.addEventListener('keydown', (e) => {
+    if (document.body.dataset.ansicht !== '3d') return; // on the map the keys are the page's (the search's field)
     tasten.add(taste(e));
     if (e.key.startsWith('Arrow')) e.preventDefault();
     if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(taste(e))) hilfeWeg('taste');
@@ -1304,6 +1340,7 @@ async function los() {
   }
   let letzt = performance.now(), sek = letzt, bilder = 0;
   function schritt(jetzt) {
+    if (document.body.dataset.ansicht !== '3d') { letzt = jetzt; sek = jetzt; bilder = 0; return; } // on the map nothing of the walk runs
     const dt = Math.min(0.2, (jetzt - letzt) / 1000); // a step stays shorter than a wall is thick
     letzt = jetzt;
     let fw = stick.f, sw = stick.s;
@@ -1352,8 +1389,7 @@ async function los() {
       sp.material.opacity = 0.9 * Math.max(0, Math.min(1, (d - 1.5) / 1.5));
     });
     dinge();
-    // the admin's top view covers the screen: the floors behind it are not drawn (a phone's battery; a slow GPU)
-    if (draufsichtFeld.hidden) renderer.render(szene, kamera);
+    renderer.render(szene, kamera);
     karte();
     bilder++;
     if (jetzt - sek >= 1000) {
@@ -1386,15 +1422,14 @@ async function los() {
     const w = ebenen.wlan && (D.wlan || {})[id];
     if (w) wlanMalen(kx, w, mass, tok);
     const liste = (D && D.geraeteListe) || [];
-    const mitGeraeten = !D || ebenen.geraete !== false; // the layer „Geräte“
-    if (!kartenSymbole || kartenSymbole.liste !== liste || kartenSymbole.id !== id || kartenSymbole.mit !== mitGeraeten) {
-      kartenSymbole = { liste, id, mit: mitGeraeten, symbole: mitGeraeten ? symboleLegen(liste.filter((d) => d.etage === id), px, KLEIN, 1) : [] };
+    if (!kartenSymbole || kartenSymbole.liste !== liste || kartenSymbole.id !== id) {
+      kartenSymbole = { liste, id, symbole: symboleLegen(liste.filter((d) => d.etage === id), px, KLEIN, 1) };
     }
     const live = (gid) => (D && D.zustand(gid)) || {};
     symboleMalen(kx, kartenSymbole.symbole, KLEIN, { tok, dpr: KLEIN / 13, live });
     pfeilMalen(kx, px([ich.x, ich.y]), ich.blick, 14, tok);
     const k = W / (kc.clientWidth || W); // canvas px a css px
-    kartenStand = { ebenen: [kartenSymbole.mit && 'geraete', unter && 'karte', gb && 'grundriss', w && 'wlan'].filter(Boolean), gezeichnet: kc.gezeichnet,
+    kartenStand = { ebenen: ['geraete', unter && 'karte', gb && 'grundriss', w && 'wlan'].filter(Boolean), gezeichnet: kc.gezeichnet,
       symbole: kartenSymbole.symbole.map((q) => ({ id: q.d.id, x: q.x / k, y: q.y / k, an: !!live(q.d.id).an })) };
   }
 
@@ -1413,8 +1448,12 @@ async function los() {
     etagen: haus.etagen.map((e) => e.id),
     treppen: treppenBeschreiben(haus), // each stair's flights and landings, as the walk has them
     himmel: [f.himmel.r, f.himmel.g, f.himmel.b].map((v) => Math.round(v * 255)), // the sky's colour, linear (for a test's look up)
-    // for tests and pictures: stand somewhere (boden: near which height, on a stair: which tread or landing)
+    get ansicht() { return document.body.dataset.ansicht; },
+    // for tests and pictures: into the walk where you stand; stand somewhere (boden: near which height, on a stair:
+    // which tread or landing), which is inside too
+    drinnen: () => drinnen('test'),
     setze({ x = ich.x, y = ich.y, etage, blick, neigung, boden } = {}) {
+      drinnen('setze');
       const e = (etage && haus.etage(etage)) || ich.e;
       Object.assign(ich, { x, y });
       hilfeWeg('setze', false);
@@ -1430,7 +1469,7 @@ async function los() {
       zeigeOrt();
       return this.position;
     },
-    wechsle: (id) => wechsle(id, 'knopf'),
+    wechsle: (id) => { drinnen('setze'); wechsle(id, 'knopf'); },
     // the ceilings from below, every floor (deckenPruefen); its line in the log too
     decken() { const d = deckenPruefen(haus); erzaehle('decken', d); return d; },
     // the picture from where you stand, once with every floor and once with only yours (and a room another floor also
@@ -1484,8 +1523,6 @@ async function los() {
     treppen: haus.treppen.map((S) => ({ von: S.L.id, nach: S.U.id, quelle: S.quelle, laeufe: S.laeufe.length, podeste: S.podeste.length,
       stufen: S.laeufe.reduce((n, lf) => n + lf.n, 0), gelaender: S.gelaender.length })), treppenteile: treppenZahl });
   for (const t of tuerenPruefen(haus)) erzaehle('tuer', t);
-  hilfeZeigen();
-  const draufsichtFeld = document.getElementById('draufsicht');
   renderer.setAnimationLoop(schritt);
 }
 

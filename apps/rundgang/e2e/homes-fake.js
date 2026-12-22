@@ -23,8 +23,9 @@ const WLAN = { karte: 'EG', gemessen: '2026-12-19T11:23:02Z', stufen: { gut: [[0
 const WLAN_OBEN = { karte: '31415926', gemessen: '2026-12-18T10:00:00Z', stufen: { gut: [[100, 0, 60, 150]], mittel: [], schwach: [[0, 0, 100, 150]] } };
 
 // the robots as Homes relays them from HA (sauger.json): Robert on that map, its Wi-Fi, and his upstairs map, which no
-// name puts on a floor (for „Neue Karte von Robert – welche Etage?“); a second robot upstairs whose
-// one map no name or area puts on a floor (for „Einrichten › Ebenen“); each serves the same picture as its active map
+// name puts on a floor (for the new-map card, „Auf welchem Geschoss …?“); a second robot upstairs whose one map no
+// name or area puts on a floor (the card's first, and the layers' list of maps); each serves the same picture as its
+// active map
 const SAUGER = { sauger: [
   { id: 'vacuum.robert', name: 'Robert', etage: 'erdgeschoss', karte: 'EG', karten: ['EG', '31415926'], bild: { typ: 'image/svg+xml', stand: '2026-12-19T09:00:00Z' }, wlan: WLAN, wlan_karten: [WLAN, WLAN_OBEN] },
   { id: 'vacuum.oben', name: 'Flitzer', etage: '', karte: 'Wohnung', karten: ['Wohnung'], bild: { typ: 'image/svg+xml', stand: '2026-12-20T09:00:00Z' }, wlan: null, wlan_karten: [] },
@@ -65,15 +66,59 @@ function anfang() {
     'light.treppe': { id: 'light.treppe', name: 'Treppenlicht', art: 'licht', raum: 'wohnzimmer', an: false, farbe: [255, 200, 140], schaltbar: true },
     'cover.balkon': { id: 'cover.balkon', name: 'Balkonjalousie', art: 'rollo', raum: 'bad', an: false, schaltbar: true },
     'cover.tor': { id: 'cover.tor', name: 'Kellertor', art: 'rollo', raum: 'kellerflur', an: false, schaltbar: true, geschaetzt: true },
+    // a plug Homes counts as risky to switch by accident (an oven by its name): the tap opens its sheet only
+    'switch.backofen': { id: 'switch.backofen', name: 'Backofen', art: 'schalter', raum: 'kueche', an: false, schaltbar: true },
+    // Robert himself, the robot that cleans the Erdgeschoss (vacuum.*, Homes' relay A1: akku)
+    'lock.haustuer': { id: 'lock.haustuer', name: 'Haustür', art: 'schloss', raum: 'wohnzimmer', an: false, schaltbar: false, zustand: 'abgeschlossen' },
+    'vacuum.robert': { id: 'vacuum.robert', name: 'Robert', art: 'sauger', raum: 'wohnzimmer', an: false, schaltbar: true, zustand: 'wartet an der Station', akku: 86 },
   };
+}
+// what a Homes with the grown relay says of a device (homes internal/pages/rundgang.go, section A1): how a tap acts
+// (`tippen`), a dimmable light's brightness, the colours Homes offers, a blind's height, a sensor's value. ALT=1 in the
+// environment (or POST /fake/alt {"alt": true}, until /fake/stand) answers as a Homes of before (none of these): the
+// Rundgang must work with both
+let ALT_HOMES = process.env.ALT === '1';
+const FARBEN = [{ id: 'warm', name: 'Warmweiß', rgb: [255, 190, 120] }, { id: 'kalt', name: 'Kaltweiß', rgb: [230, 240, 255] }, { id: 'rot', name: 'Rot', rgb: [255, 40, 30] }];
+const DIMMBAR = new Set(['light.stehlampe', 'light.kueche', 'light.badspots', 'light.fluter', 'light.leselampe']);
+const BUNT = new Set(['light.stehlampe', 'light.fluter']);
+function relay(d) {
+  if (ALT_HOMES) return {};
+  const x = {};
+  if (d.art === 'sauger' || d.art === 'fenster' || d.art === 'sensor' || !d.schaltbar || d.art === 'rollo' || d.id === 'switch.backofen') x.tippen = 'blatt';
+  else x.tippen = 'schalten';
+  if (d.art === 'licht' && DIMMBAR.has(d.id)) { x.dimmbar = true; x.hell = d.an ? d._hell ?? 70 : 0; } // 0 while off
+  if (BUNT.has(d.id)) { x.farben = true; x.farbwahl = FARBEN.map(({ id, name }) => ({ id, name })); }
+  if (d.art === 'rollo' && d.id !== 'cover.tor') { x.positionierbar = true; x.position = d._pos ?? (d.an ? 100 : 0); }
+  if (!d.schaltbar && d.zustand) x.wert = d.zustand;
+  if (d.art === 'sauger') x.akku = d.akku;
+  return x;
+}
+// a tap's `tun` (A2): each as Homes' own page does it, refused (403) or out of range (400) in a German sentence
+const SAUGBAR = ['wohnzimmer', 'kueche']; // the rooms Robert can clean alone (each room's `hier_saugen`)
+const TUN = new Set(['hell', 'farbe', 'auf', 'zu', 'stopp', 'position', 'saugen', 'station', 'pause', 'hier_saugen']);
+function tun(d, q) {
+  const w = q.wert, zahl = typeof w === 'number' && w >= 0 && w <= 100;
+  if (!TUN.has(q.tun)) return [400, 'Das kann der Rundgang nicht.'];
+  switch (q.tun) {
+    case 'hell': if (!zahl || d.art !== 'licht') return [400, 'Dieser Wert passt hier nicht.']; d.an = w > 0; d._hell = w > 0 ? Math.round(w) : undefined; return [200];
+    case 'farbe': { const f = FARBEN.find((x) => x.id === w); if (!f || !BUNT.has(d.id)) return [400, 'Dieser Wert passt hier nicht.']; d.farbe = f.rgb; d.an = true; return [200]; }
+    case 'auf': case 'zu': d._pos = q.tun === 'auf' ? 100 : 0; d.an = q.tun === 'auf'; return [200];
+    case 'stopp': return [200];
+    case 'position': if (!zahl || d.art !== 'rollo') return [400, 'Dieser Wert passt hier nicht.']; d._pos = Math.round(w); d.an = w > 0; return [200];
+    case 'saugen': d.zustand = 'saugt'; d.an = true; return [200];
+    case 'station': d.zustand = 'fährt zur Station'; d.an = false; return [200];
+    case 'pause': d.zustand = 'Pause'; return [200];
+    case 'hier_saugen': if (typeof w !== 'string' || !SAUGBAR.includes(w)) return [400, 'Dieser Wert passt hier nicht.']; d.zustand = `saugt: ${w}`; d.an = true; return [200];
+  }
+  return [400, 'Das kann der Rundgang nicht.'];
 }
 let geraete = anfang(), weg = false;
 // a device as Homes sends it; geschaetzt as an older Homes said it (without its plan_px), never read
-const zustand = (d) => ({ ...d, zustand: d.zustand ? d.zustand : d.art === 'rollo' ? (d.an ? 'offen' : 'zu') : d.art === 'lautsprecher' ? (d.an ? 'spielt' : 'Pause') : d.an ? 'an' : 'aus', geschaetzt: !d.plan_px });
+const zustand = ({ _pos, _hell, ...d }) => ({ ...d, zustand: d.zustand ? d.zustand : d.art === 'rollo' ? (_pos > 0 && _pos < 100 ? `${_pos} % offen` : d.an ? 'offen' : 'zu') : d.art === 'lautsprecher' ? (d.an ? 'spielt' : 'Pause') : d.an ? 'an' : 'aus', geschaetzt: !d.plan_px, ...relay({ ...d, _pos, _hell }) });
 
 function haus() {
   const alle = Object.values(geraete).map(zustand);
-  const raum = (id, name, fotos, moebel) => ({ id, name, fotos, moebel });
+  const raum = (id, name, fotos, moebel) => ({ id, name, fotos, moebel, ...(ALT_HOMES ? {} : { hier_saugen: SAUGBAR.includes(id) ? ['vacuum.robert'] : [] }) });
   return { stand: new Date().toISOString(), etagen: [
     { id: 'keller', name: 'Keller', geraete: alle.filter((d) => d.raum === 'kellerflur'), raeume: [raum('kellerflur', 'Kellerflur', [], [])] },
     { id: 'erdgeschoss', name: 'Erdgeschoss', ...ALT, geraete: alle.filter((d) => ['wohnzimmer', 'kueche'].includes(d.raum)), raeume: [
@@ -114,7 +159,8 @@ http.createServer((req, res) => {
   req.on('end', () => {
     const p = req.url.split('?')[0];
     if (p === '/fake/weg') { weg = JSON.parse(body || '{}').weg; return antwort(res, 200, { weg }); }
-    if (p === '/fake/stand') { geraete = anfang(); weg = false; return antwort(res, 200, {}); }
+    if (p === '/fake/stand') { geraete = anfang(); weg = false; ALT_HOMES = process.env.ALT === '1'; return antwort(res, 200, {}); }
+    if (p === '/fake/alt') { ALT_HOMES = !!JSON.parse(body || '{}').alt; return antwort(res, 200, { alt: ALT_HOMES }); }
     if (weg) return antwort(res, 503, { satz: 'weg' });
     if (req.headers.authorization !== 'Bearer ' + token) return antwort(res, 401, { satz: 'Nur der Rundgang fragt hier, mit seinem Schlüssel.' });
     if (req.method === 'GET' && p === '/intern/rundgang.json') return antwort(res, 200, haus());
@@ -126,7 +172,11 @@ http.createServer((req, res) => {
       if (!q.person) return antwort(res, 403, { satz: 'Der Rundgang hat nicht gesagt, wer schaltet.' });
       if (q.geraet === 'cover.tor') return antwort(res, 403, { satz: 'Tore und Türen schaltest du in Homes, dort fragt es vorher nach.' });
       if (!d) return antwort(res, 403, { satz: 'Das lässt sich im Rundgang nicht schalten.' });
-      d.an = !d.an;
+      if (q.tun != null && !ALT_HOMES) {
+        const [code, satz] = tun(d, q);
+        console.log(JSON.stringify({ tun: q.tun, wert: q.wert, geraet: d.id, code, person: q.person }));
+        if (code !== 200) return antwort(res, code, { satz });
+      } else { d.an = !d.an; if (d.art === 'rollo') d._pos = d.an ? 100 : 0; }
       console.log(JSON.stringify({ geschaltet: d.id, an: d.an, person: q.person }));
       return setTimeout(() => antwort(res, 200, { satz: `${d.name}: ${zustand(d).zustand}`, geraet: zustand(d) }), 300);
     }

@@ -16,7 +16,7 @@
 //   in Homes is `vermutet`, lighter;
 // - a thing whose footprint is Robert's (`aus_karte`, platz.go/flecken.go: where the robot never gets) stands as the
 //   map shows it, an L sofa as an L (`umriss`); a big footprint nobody named is „Unbekanntes Möbelstück“, neutral;
-//   what an admin placed (`von_hand`, the top view, draufsicht.js) stands where he put it;
+//   what an admin placed (`von_hand`, the map, karte.js) stands where he put it;
 // - a device linked to a thing of the photos (the thing's `geraet`, owner 2026-12-19): the thing's
 //   shape and place (a pendant over the table, at the ceiling; a TV on its wall), unless an admin placed the
 //   device; the thing itself is not drawn twice.
@@ -25,6 +25,7 @@
 // `schaltfehler`, `foto`; window.rundgang.dinge for tests.
 
 import { formBauen, einzahl, farbeFuer } from './formen.js';
+import { planName } from './plan.js';
 import { norm, hoeheVon, formVon, formAusDing, geraeteGruppen, liveVon, farbeCss, kurz } from './geraete.js';
 
 const TAKT = 4000; // ms between two asks for the devices' state
@@ -134,9 +135,9 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
   }
   const stand = { geraete: new Map(), moebel: 0, fotos: 0, ohneRaum: 0, erreichbar: null, laeuft: new Set(), orte: {},
     liste: [], geraeteListe: [], gezeichnet: [], darfStellen: false, kartenGrund: {}, robertsKarte: {}, ausKarte: 0, wlan: {}, wlanGrund: {} };
-  // the layers, each remembered on this device: the devices' symbols (on until switched off), Robert's map under the
-  // plan, his Wi-Fi (the plans and the floors in 3D); their row is draufsicht.js'
-  const ebenen = { geraete: true, karte: false, wlan: false, grundriss: false };
+  // the layers, each remembered on this device: Robert's map under the plan, his Wi-Fi (the plans and the floors in
+  // 3D), the plan picture; their switches are the map's layers sheet (blatt.js)
+  const ebenen = { karte: false, wlan: false, grundriss: false };
   for (const k of Object.keys(ebenen)) {
     try { const v = localStorage.getItem('rundgang.ebene.' + k); if (v !== null) ebenen[k] = v === '1'; } catch { /* no storage: as it starts */ }
   }
@@ -282,7 +283,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
           // schluessel, owner 2026-12-21: „Die Deckenspots kann ich nicht verschieben“); of the recognised ones, one
           // placed once (chairs around a table: not)
           const schluessel = m.schluessel || m.name;
-          stand.liste.push({ etage: e.id, raum: hr.id, raumName: hr.name || hr.id, name: m.name, ding: schluessel, k: `${e.id}/${hr.id}/${schluessel}`, art: m.art, form: m.form || null,
+          stand.liste.push({ etage: e.id, raum: hr.id, raumName: planName(r), name: m.name, ding: schluessel, k: `${e.id}/${hr.id}/${schluessel}`, art: m.art, form: m.form || null,
             x: m.x, y: m.y, w: m.w, b: m.b, t: m.t, h: m.hoehe_m, umriss: m.umriss || null,
             mitGeraet: m.geraet || null, vonHand: !!m.von_hand, ausKarte: !!m.aus_karte, einrichtung: !!m.einrichtung,
             ziehbar: m.art !== 'unbekannt' && (!!m.einrichtung || namen.get(m.name) === 1) });
@@ -367,7 +368,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
           g.traverse((o) => { if (o.isMesh && !o.userData.ohneExport) { o.userData.geraet = d.id; getroffen.push(o); } });
         }
         const g = stand.geraete.get(d.id).d; // a blind sits on its wall
-        stand.geraeteListe.push({ etage: e.id, raum: d.raum, raumName: namen.get(d.raum) || (r && r.name) || d.raum, id: d.id, name: d.name,
+        stand.geraeteListe.push({ etage: e.id, raum: d.raum, raumName: (r && planName(r)) || namen.get(d.raum) || d.raum, id: d.id, name: d.name,
           art: d.art, form: d.form || null, moebel: d.moebel || null, x: g.x, y: g.y, ohnePlatz, vonHand: !!d.platz && !(teile[0] && teile[0].m.einrichtung),
           amDing: !!(teile[0] && teile[0].m.einrichtung) || d.form === 'zusatz', fenster: !!d.fenster, mit: mit.get(d.id) || [] });
       }
@@ -533,10 +534,10 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     bild.add(rand);
     bild.position.set(x, r.boden + 2.0, -y); // above a cupboard's height
     bild.lookAt(x + n[0], r.boden + 2.0, -(y + n[1]));
-    bild.userData = { foto: hr, ort: [x, y] };
+    bild.userData = { foto: hr, titel: planName(r), ort: [x, y] };
     gruppe.add(bild);
     getroffen.push(bild);
-    etikett(gruppe, `Fotos: ${hr.name} (${hr.fotos.length})`, x + n[0] * 0.2, y + n[1] * 0.2, r.boden + 2.4).userData.ort = [x, y];
+    etikett(gruppe, `Fotos: ${planName(r)} (${hr.fotos.length})`, x + n[0] * 0.2, y + n[1] * 0.2, r.boden + 2.4).userData.ort = [x, y];
     stand.fotos++;
   }
 
@@ -762,10 +763,12 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     }
   }
 
-  async function schalten(id) {
+  // schalten: one device through Homes, for the person signed in: a tap (no tun), or a tun with its wert (Homes'
+  // section A2: hell, farbe, auf, zu, stopp, position, saugen, station, pause, hier_saugen); the end {ok, satz}
+  async function schalten(id, tun, wert) {
     const v = stand.geraete.get(id);
     if (!v || stand.laeuft.has(id)) return null;
-    if (!v.d.schaltbar) { // a sensor: what it sees and what it measures (its anzeige, as far as Homes sends them)
+    if (!v.d.schaltbar && !tun) { // a sensor: what it sees and what it measures (its anzeige, as far as Homes sends them)
       const werte = (v.d.anzeige || []).map((x) => stand.werte && stand.werte.get(x)).filter(Boolean);
       const was = [v.d.zustand, ...werte].filter(Boolean).join(' · ');
       satz(v.d.form === 'sensor' ? `${v.d.name}: ${was}` : `${v.d.name}: ${v.d.zustand} – das lässt sich im Rundgang nicht schalten.`, 5000);
@@ -777,11 +780,11 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     ziel.textContent = `${v.d.name}: schaltet …`;
     ziel.setAttribute('aria-busy', 'true');
     satz(`${v.d.name}: schaltet …`, 0);
-    erzaehle('schalten', { id });
+    erzaehle('schalten', { id, tun: tun || null, wert: wert ?? null });
     const ab = new AbortController(), uhr = setTimeout(() => ab.abort(), ZEIT);
     let antwort;
     try {
-      const r = await fetch('schalten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ geraet: id }), signal: ab.signal });
+      const r = await fetch('schalten', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(tun ? { geraet: id, tun, wert } : { geraet: id }), signal: ab.signal });
       const j = await r.json().catch(() => ({}));
       antwort = r.ok ? { ok: true, j } : { satz: j.satz || 'Das hat nicht geklappt.' };
     } catch (err) {
@@ -793,12 +796,12 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     let ende;
     if (antwort.ok) {
       zeigen(v, liveVon(antwort.j.geraet));
-      erzaehle('geschaltet', { id, an: v.d.an });
+      erzaehle('geschaltet', { id, an: v.d.an, tun: tun || null });
       ende = { ok: true, satz: antwort.j.satz || `${v.d.name}: ${v.d.zustand}` };
       satz(ende.satz, 2500);
     } else {
       zeigen(v, {});
-      erzaehle('schaltfehler', { id, satz: antwort.satz });
+      erzaehle('schaltfehler', { id, tun: tun || null, satz: antwort.satz });
       ende = { ok: false, satz: antwort.satz };
       satz(antwort.satz, 6000);
     }
@@ -832,29 +835,41 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     if (!neu && (id || null) === gezielt) return;
     gezielt = id || null;
     const v = id && stand.geraete.get(id);
-    ziel.hidden = !(v && v.d.schaltbar);
-    if (v && v.d.schaltbar && !stand.laeuft.has(id)) ziel.textContent = `${v.d.name} schalten`;
+    const tippt = v && v.d.schaltbar && v.d.tippen !== 'blatt';
+    ziel.hidden = !tippt;
+    if (tippt && !stand.laeuft.has(id)) ziel.textContent = `${v.d.name} schalten`;
   }
-  ziel.addEventListener('click', () => gezielt && schalten(gezielt));
-  window.addEventListener('keydown', (e) => { if ((e.key === 'e' || e.key === 'Enter') && gezielt) schalten(gezielt); });
+  // in the walk a tap switches what its tap switches; a blind, a lock, an oven (`tippen: blatt`) say their state and that
+  // the map works them
+  function imGang(id) {
+    const v = stand.geraete.get(id);
+    if (v && v.d.tippen === 'blatt' && v.d.schaltbar) {
+      satz(`${v.d.name}: ${v.d.zustand || ''} – auf der Karte lässt es sich bedienen.`, 5000);
+      erzaehle('sensor', { id, satz: hinweisText.textContent });
+      return;
+    }
+    schalten(id);
+  }
+  ziel.addEventListener('click', () => gezielt && imGang(gezielt));
+  window.addEventListener('keydown', (e) => { if ((e.key === 'e' || e.key === 'Enter') && gezielt && document.body.dataset.ansicht === '3d') imGang(gezielt); });
   let druck = null;
   welt.addEventListener('pointerdown', (e) => { druck = { x: e.clientX, y: e.clientY, t: performance.now() }; });
   welt.addEventListener('pointerup', (e) => {
     if (!druck || performance.now() - druck.t > 350 || Math.hypot(e.clientX - druck.x, e.clientY - druck.y) > 10) return;
     const rect = welt.getBoundingClientRect();
     const o = treffer(new THREE.Vector2(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1));
-    if (o && o.userData.geraet) schalten(o.userData.geraet);
-    else if (o && o.userData.foto) fotoZeigen(o.userData.foto, 0);
+    if (o && o.userData.geraet) imGang(o.userData.geraet);
+    else if (o && o.userData.foto) fotoZeigen(o.userData.foto, 0, o.userData.titel);
   });
 
-  function fotoZeigen(hr, i) {
+  function fotoZeigen(hr, i, titel = hr.name) {
     const n = hr.fotos.length, k = ((i % n) + n) % n;
     erzaehle('foto', { raum: hr.id, nr: k + 1 });
     fotoEl.querySelector('img').src = `foto/${hr.id}/${hr.fotos[k]}`;
-    fotoEl.querySelector('img').alt = `Foto: ${hr.name}`;
-    fotoEl.querySelector('p').textContent = `${hr.name} · Foto ${k + 1} von ${n}`;
+    fotoEl.querySelector('img').alt = `Foto: ${titel}`;
+    fotoEl.querySelector('p').textContent = `${titel} · Foto ${k + 1} von ${n}`;
     fotoEl.querySelector('[data-weiter]').hidden = n < 2;
-    fotoEl.querySelector('[data-weiter]').onclick = () => fotoZeigen(hr, k + 1);
+    fotoEl.querySelector('[data-weiter]').onclick = () => fotoZeigen(hr, k + 1, titel);
     fotoEl.hidden = false;
   }
   fotoEl.querySelector('[data-zu]').addEventListener('click', () => { fotoEl.hidden = true; });
@@ -881,7 +896,7 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     // each thing drawn: its name, its label's word, its shape, its seat and top above its floor
     get moebelListe() { return stand.gezeichnet; },
     get fotos() { return stand.fotos; },
-    // for the top view (draufsicht.js): the things as placed, whether the person may place them, why a floor's are
+    // for the map (karte.js): the things as placed, whether the person may place them, why a floor's are
     // not from Robert's map; holen asks again (after a place was saved)
     get liste() { return stand.liste; },
     // the devices as placed ({etage, raum, raumName, id, name, art, x, y, ohnePlatz, vonHand}), for the top view's list
@@ -912,7 +927,11 @@ export function dingeStarten({ THREE, haus, f, ich, kamera, welt, erzaehle, inne
     ebene,
     get wlanSichtbar() { return [...wlanGruppen].filter(([, g]) => g.visible).map(([id]) => id); },
     // a device's live state for the top view: on, its colour, its words, whether a tap switches it
-    zustand(id) { const v = stand.geraete.get(id); return v && { an: v.d.an, farbe: v.d.farbe, zustand: v.d.zustand, schaltbar: !!v.d.schaltbar, laeuft: stand.laeuft.has(id) }; },
+    zustand(id) { const v = stand.geraete.get(id); return v && { ...liveVon(v.d), schaltbar: !!v.d.schaltbar, laeuft: stand.laeuft.has(id) }; },
+    // a sensor's readings the plan names (its anzeige), as Homes words them
+    werte(id) { const v = stand.geraete.get(id); return v ? (v.d.anzeige || []).map((x) => stand.werte && stand.werte.get(x)).filter(Boolean) : []; },
+    // a room's photo, big (k: which), from the map's room sheet
+    foto: (hr, k, titel) => fotoZeigen(hr, k, titel),
     // after a change (a place saved, a map laid): an ask already under way left before it, so wait for it and ask anew
     async holen() { if (laufend) await laufend; return neuHolen(); },
     // asked again and built anew whatever came (a room's area changed in „Einrichten“)

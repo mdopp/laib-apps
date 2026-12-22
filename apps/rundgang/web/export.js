@@ -1,5 +1,5 @@
 // The house as a 3D file (owner 2026-12-19: „in was für ein Modell-Format … damit es weiter genutzt werden kann“): an
-// admin's „Als 3D-Datei speichern“ in the top view writes glTF 2.0 binary (haus-<datum>.glb), built here from the very
+// admin's „Als 3D-Datei speichern“ (last in the map's layers sheet) writes glTF 2.0 binary (haus-<datum>.glb), built here from the very
 // scene the page shows: the walls with their openings, the floors, ceilings and stairs, each thing in its shape and
 // colours, each device. One node per floor, room and thing, named in German; metres, Y up (the plan's x is x, its y
 // is -z); each node's extras say its floor, room, Home Assistant's area and device. The garden, the sky, the
@@ -10,8 +10,6 @@
 // mesh, {teil: ding|geraet, name, raum, bereich, geraet, form} on a thing's group. '[rundgang] export' tells.
 
 export function exportStarten({ THREE, haus, erzaehle, raumName }) {
-  const knopf = document.querySelector('[data-glb]'), status = document.querySelector('#draufsicht [role=status]');
-  if (!knopf) return;
   const stoffe = new Map(), schwarz = new THREE.Color(0, 0, 0);
   // a material as glTF's: its colour (a pattern's base colour), its transparency and sides, no pictures
   const stoff = (m) => {
@@ -78,7 +76,8 @@ export function exportStarten({ THREE, haus, erzaehle, raumName }) {
   }
 
   let laeuft = false;
-  knopf.addEventListener('click', async () => {
+  // speichern: the file built and downloaded; knopf says „Speichert …“ meanwhile, status the sentence how it ended
+  return async function speichern(knopf, status) {
     if (laeuft) return;
     laeuft = true;
     const text = knopf.textContent;
@@ -106,5 +105,5 @@ export function exportStarten({ THREE, haus, erzaehle, raumName }) {
     knopf.textContent = text;
     knopf.removeAttribute('aria-busy');
     laeuft = false;
-  });
+  };
 }

@@ -292,9 +292,9 @@ func TestAusrichten(t *testing.T) {
 }
 
 // Ablauf A-67: von Hand ausrichten. ?nur=jetzt gibt Roberts Boden als Stichprobe seiner Pixel (für die Anzeige, wie viel
-// davon in den Räumen liegt); ?von= sucht nur in der Nähe einer von Hand gelegten Lage und findet von 40 cm und 4° daneben
-// die Lage der Demo-Karte; eine unlesbare Lage ist ein deutscher Satz; eine von Hand gelegte Lage wird übernommen wie ein
-// Vorschlag.
+// davon in den Räumen liegt); ?von= sucht nur in der Nähe einer von Hand gelegten Lage und findet von 40 cm und 4°,
+// auch von 70 cm und 15° daneben die Lage der Demo-Karte und rastet dort ein; die richtige Lage selbst rastet nicht weg;
+// eine unlesbare Lage ist ein deutscher Satz; eine von Hand gelegte Lage wird übernommen wie ein Vorschlag.
 func TestAusrichtenVonHand(t *testing.T) {
 	ohne := hausMitRoboterkarte(t, nil)
 	ueber := filepath.Join(t.TempDir(), "roboterkarte.json")
@@ -341,6 +341,28 @@ func TestAusrichtenVonHand(t *testing.T) {
 	if !slices.ContainsFunc(zeilen, func(z map[string]any) bool { return z["ereignis"] == "ausrichten" && z["von_hand"] == true }) {
 		t.Errorf("no line: %v", zeilen)
 	}
+	// the snap: from 15° and 70 cm off it snaps onto the demo's pose; from the demo's pose itself it stays
+	var e struct {
+		Einrasten struct {
+			Ja     bool
+			Grund  string
+			Gewinn float64
+		}
+		PxZuM affin `json:"px_zu_m"`
+	}
+	for _, f := range []struct {
+		grad, dx, dy float64
+		ja           bool
+	}{{15, 0.5, -0.5, true}, {-12, -0.6, 0.3, true}, {0, 0, 0, false}} {
+		q := fmt.Sprintf("%g,%g,%g,%g,%d", w+f.grad*math.Pi/180, s, soll[2]+f.dx, soll[5]+f.dy, sp)
+		if code, body, _ := get(t, h, "/ausrichten/erdgeschoss?von="+q, admin); code != 200 || json.Unmarshal([]byte(body), &e) != nil || e.Einrasten.Ja != f.ja {
+			t.Errorf("%v: %d %+v", f, code, e.Einrasten)
+		} else if x, y := e.PxZuM.an(pt{80, 75}); f.ja && math.Hypot(x-soll[2]-soll[0]*80-soll[1]*75, y-soll[5]-soll[3]*80-soll[4]*75) > 0.15 {
+			t.Errorf("%v snapped to (%.2f, %.2f)", f, x, y)
+		} else if !f.ja && e.Einrasten.Grund != "nicht_besser" {
+			t.Errorf("%v: %+v", f, e.Einrasten)
+		}
+	}
 	for _, q := range []string{"1,2,3", "a,b,c,d,e", "NaN,0.05,1,1,0"} {
 		if code, body, _ := get(t, h, "/ausrichten/erdgeschoss?von="+q, admin); code != 400 || !strings.Contains(body, "leg sie noch einmal hin") {
 			t.Errorf("%s: %d %s", q, code, body)
@@ -360,5 +382,32 @@ func TestAusrichtenVonHand(t *testing.T) {
 	alle, _, err := roboterkartenLesen(ueber)
 	if err != nil || alle["erdgeschoss"] == nil || alle["erdgeschoss"].Hinweis != "von Hand ausgerichtet" {
 		t.Errorf("kept: %v %v", alle, err)
+	}
+}
+
+// Ablauf A-67: the snap rule itself: clearly better, near and sure snaps; a small gain, a far pose or a map that
+// covers too little of the floor's rooms keeps the hand's
+func TestEinrasten(t *testing.T) {
+	ps := []pt{{0, 0}, {100, 0}, {0, 100}, {100, 100}}
+	hand := lage{s: 0.05}
+	nah, weit := hand, hand
+	nah.tx, weit.tx = 0.5, 3
+	sicher := 0.6
+	for _, f := range []struct {
+		f      fund
+		vorher float64
+		ja     bool
+		grund  string
+	}{
+		{fund{nah, 0.9, sicher}, 1.4, true, ""},
+		{fund{nah, 0.9, sicher}, 1.48, false, "nicht_besser"},
+		{fund{weit, 0.9, sicher}, 1.2, false, "zu_weit"},
+		{fund{hand, 0.9, sicher}, 1.5, false, "nicht_besser"},
+		{fund{nah, 0.9, einrastenAbdeckung - 0.01}, 1.2, false, "nicht_eindeutig"},
+		{fund{nah, 0.9, einrastenAbdeckung}, 1.2, true, ""},
+	} {
+		if e := einrasten(ps, hand, f.vorher, f.f); e["ja"] != f.ja || e["grund"] != f.grund {
+			t.Errorf("%+v: %v", f, e)
+		}
 	}
 }

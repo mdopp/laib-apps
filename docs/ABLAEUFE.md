@@ -165,11 +165,12 @@ Und die eine Messung, die die Box bisher aufhob, wird beim ersten Start einmal z
 
 ## Rundgang durchs Haus (rundgang)
 
-### A-25 Der Rundgang beginnt in einem Raum, und man geht los
+### A-25 Der Rundgang öffnet auf der Karte, „Hineingehen“ führt in den Raum
 Wenn jemand aus der Familie den Rundgang öffnet,
-Dann steht er in Augenhöhe im größten Raum des Erdgeschosses, sein Name schwebt im Raum, und oben steht „Erdgeschoss · <Raum>“,
-Und mit dem linken Daumen (oder W A S D) geht er, mit dem rechten (oder der Maus) sieht er sich um,
-Und eine kleine Karte in der Ecke zeigt, wo er steht und wohin er schaut.
+Dann sieht er sein Haus von oben, das Erdgeschoss füllt den Bildschirm, oben die Geschosse (von unten nach oben), die Lupe und der Stapel der Ebenen,
+Und tippt er einen Raum an und dann „Hineingehen“, steht er in Augenhöhe in diesem Raum (neben den Möbeln, nie in einem), oben steht „Erdgeschoss · <Raum>“,
+Und mit dem linken Daumen (oder W A S D) geht er, mit dem rechten (oder der Maus) sieht er sich um, eine kleine Karte in der Ecke zeigt, wo er steht und wohin er schaut,
+Und „Zur Karte“ oben links ist der eine Weg zurück: dasselbe Geschoss, so vergrößert wie vorher, das Blatt des Raums offen, und ein Pfeil zeigt, wo er zuletzt stand.
 
 ### A-26 Wände halten auf, Türen lassen durch
 Wenn jemand auf eine Wand zugeht,
@@ -181,10 +182,9 @@ Wenn jemand auf die Treppe zugeht und weitergeht (Daumen nach vorn oder W),
 Dann steigt er Stufe für Stufe, das Auge hebt sich mit jeder Stufe ohne Sprung, und auf den Stufen geht er langsamer,
 Und um eine gewendelte Ecke führt ihn die Treppe herum, der Blick dreht mit,
 Und an der offenen Seite hält ihn das Geländer, er fällt nicht vom Lauf,
-Und oben ist er im anderen Geschoss: oben steht „1 OG · …“, die kleine Karte zeigt dieses Geschoss, sein Knopf leuchtet,
+Und oben ist er im anderen Geschoss: oben steht „1 OG · …“, die kleine Karte zeigt dieses Geschoss, und „Zur Karte“ zeigt dieses Geschoss von oben,
 Und durch das Treppenloch sieht er das Geschoss darüber und darunter,
-Und ein Raum mit eigenem Boden (ein halbes Geschoss) liegt auf seiner Höhe,
-Und die Knöpfe Keller, Erdgeschoss, 1 OG wechseln das Geschoss sofort.
+Und ein Raum mit eigenem Boden (ein halbes Geschoss) liegt auf seiner Höhe.
 
 ### A-28 Ohne Hausplan sagt die Seite es
 Wenn auf der Box noch kein Hausplan liegt,
@@ -249,15 +249,15 @@ Und jede Entscheidung steht im Protokoll.
 ### A-38 Ohne Ausrichtung bleibt alles, wie es war
 Wenn auf einem Geschoss keine Karte von Robert liegt oder die Karte nicht lesbar ist (was Homes noch an Ausrichtung schickt, zählt nicht),
 Dann stehen die Möbel genau wie vorher nach den Regeln,
-Und ein Admin liest in der Draufsicht „Leg Roberts Karte unter „Ebenen“ auf das Geschoss, dann stehen die Möbel genauer.“ (oder warum es sonst nicht geht).
+Und behält der Rundgang eine Karte von Robert, die noch nicht liegt, fragt die Karte einen Admin unten „Robert hat eine neue Karte gezeichnet.“ (A-84).
 
 ### A-39 Ein Admin verschiebt ein Möbel
-Wenn ein Admin im Rundgang „Möbel stellen“ tippt,
-Dann sieht er das Geschoss von oben, tippt ein Möbel an, zieht es an seinen Platz und dreht es am Griff (oder mit zwei Fingern),
-Und beim Loslassen steht sofort „Speichert …“, danach „Gespeichert“ oder in einfachen Worten, warum nicht,
+Wenn ein Admin auf der Karte ein Möbel antippt und in seinem Blatt „Verschieben“ tippt,
+Dann zieht ein Finger es an seinen Platz, zwei Finger drehen es, und unten stehen nur „Fertig“ und „Abbrechen“; ein Ziehen ohne „Verschieben“ schiebt nur die Karte,
+Und „Fertig“ sagt sofort „Speichert …“, danach steht das Blatt des Möbels wieder da mit „Gespeichert“ oder in einfachen Worten, warum nicht (dann bleibt „Fertig“),
 Und das Möbel bleibt dort, auch nach einer neuen Erkennung, die es gleich nennt, vor Roberts Karte und den Regeln,
-Und „Zurücksetzen“ gibt es Roberts Karte und den Regeln zurück,
-Und wer kein Admin ist, sieht den Knopf nicht und darf nichts speichern.
+Und „Abbrechen“ stellt es zurück, „Zurücksetzen“ im Blatt gibt es Roberts Karte und den Regeln zurück,
+Und wer kein Admin ist, sieht im Blatt nur Name und Größe, keinen dieser Knöpfe, und darf nichts speichern.
 
 ### A-40 Die Möbel sehen aus wie Möbel
 Wenn Homes zu einem Raum Möbel kennt,
@@ -279,7 +279,7 @@ Und was ein Admin von Hand gestellt hat, steht, wo er es hingestellt hat,
 Und ein Raum, den Homes nicht kennt (ein Keller ohne Geräte), wird trotzdem eingerichtet gezeigt.
 
 ### A-43 Das Haus als 3D-Datei
-Wenn ein Admin in „Möbel stellen“ „Als 3D-Datei speichern“ tippt,
+Wenn ein Admin im Blatt der Ebenen (der Stapel oben rechts) „Roberts Karten verwalten“ und darunter „Als 3D-Datei speichern“ tippt,
 Dann steht sofort „Speichert …“ auf dem Knopf, und danach lädt der Browser haus-<Datum>.glb herunter und sagt, wie groß sie ist (oder in einfachen Worten, warum nicht),
 Und die Datei ist glTF 2.0: Wände mit Öffnungen, Böden, Decken, Treppen, jedes Möbel in seiner Form und Farbe, je Geschoss, Raum und Ding ein Knoten mit deutschem Namen, in Metern, dazu Raum, Bereich und Gerät,
 Und sie öffnet sich in Blender und jedem glTF-Betrachter,
@@ -290,14 +290,14 @@ Wenn der Hausplan für ein Geschoss Roberts Karte mit drei Passpunkten auf das H
 Dann nimmt der Rundgang die Flecken aus ihr, auch ohne Plan-Foto, und sagt im Protokoll, wie viel von Roberts Boden in den Räumen liegt,
 Und Räume mit eigener Einrichtung bleiben genau so, die anderen Räume des Geschosses bekommen ihre Flecken, auch die, die Homes nicht kennt,
 Und hat Robert die Karte neu gezeichnet (eine andere Kennung oder Größe), wird sie nicht benutzt, das Protokoll sagt es und ein Admin liest „Robert hat die Karte neu gezeichnet – sie muss neu ausgerichtet werden.“,
-Und ein Admin schaltet in „Möbel stellen“ die Ebene „Roberts Karte“ an und sieht die Karte unter dem Plan, so wie sie liegt.
+Und jeder schaltet in den Ebenen „Wo Robert war“ an und sieht die Karte unter dem Plan, so wie sie liegt.
 
 ### A-45 Der Rundgang legt Roberts Karte selbst hin
-Wenn ein Admin bei eingeschalteter Ebene „Roberts Karte“ „Vorschlag suchen“ tippt,
-Dann steht sofort „Sucht …“ auf dem Knopf, und nach ein paar Sekunden liegt der Vorschlag unter dem Plan, mit dem Satz, wie viel von Roberts Boden in den Räumen liegt (und wie viel jetzt),
-Und gesucht wird Drehung, Spiegelung, Maßstab (4,5 bis 5,5 cm je Pixel) und Lage; liegt die Karte schon, bleibt der Vorschlag so gespiegelt wie sie,
-Und „Übernehmen“ speichert ihn neben dem Hausplan (roboterkarte.json, vor dem Feld im Plan), die Möbel stehen danach so; „Verwerfen“ lässt alles, wie es war,
-Und geht es nicht, steht in einfachen Worten, warum; wer kein Admin ist, darf weder suchen noch übernehmen.
+Wenn ein Admin eine Karte von Robert auflegt, die noch nie lag,
+Dann steht sofort „Sucht, wo sie ungefähr liegt …“, und nach ein paar Sekunden liegt sie dort, wo am meisten von Roberts Boden in den Räumen liegt,
+Und gesucht wird Drehung, Spiegelung, Maßstab (4,5 bis 5,5 cm je Pixel) und Lage,
+Und von dort legt er sie von Hand weiter (A-67), „Fertig“ speichert sie neben dem Hausplan (roboterkarte.json, vor dem Feld im Plan), die Möbel stehen danach so,
+Und findet die Suche nichts, liegt sie in der Mitte des Geschosses; wer kein Admin ist, darf weder suchen noch speichern.
 
 ### A-46 Vom Podest ins halbe Geschoss
 Wenn die Treppe ein Podest hat, von dem eine Tür in einen Raum auf halber Höhe geht,
@@ -323,18 +323,17 @@ Und der Rundgang zeichnet das Ding unter dem neuen Namen und als das, was der Na
 Und ein leerer Name gibt den Namen der Modelle zurück.
 
 ### A-51 Ein Gerät finden und an seinen Platz ziehen
-Wenn ein Admin in „Möbel stellen“ ein Gerät sucht (den Fernseher, eine bestimmte Lampe),
-Dann steht jedes Gerät des Geschosses als rundes Zeichen seiner Art da (Lampe, Fernseher, Lautsprecher, Rollo, Schalter, Fühler), keines auf einem anderen, und ein Gerät ohne Platz steht mit den anderen seines Raums um die Raummitte verteilt, nie auf einem Fleck,
-Und die Namen stehen nur, wo sie Platz haben, gekürzt mit „…“ und ohne den Raumnamen davor, keiner über einem anderen; der Name des gewählten steht immer,
-Und „Geräte“ zeigt die Liste nach Räumen mit „noch ohne Platz“, und die Suche findet nach Name, Raum oder Art („TV“ oder „Fernseher“ findet die Fernseher, Soundbars und Lautsprecher, „Lampe“ die Lampen, „Ofen“ den Kaminofen),
-Und ein Tippen wählt es auf dem Plan; gezogen und losgelassen steht sofort „Speichert …“, danach „Gespeichert“, und es steht dort, auch im Rundgang, vor dem Platz aus Homes' Hauskarte,
-Und „Zurücksetzen“ gibt ihm seinen Platz von vorher zurück; findet die Suche nichts, steht dort „Nichts gefunden für „…“.“
+Wenn jemand die Karte eines Geschosses sieht,
+Dann steht jedes Gerät des Geschosses als rundes Zeichen seiner Art da (Lampe, Fernseher, Lautsprecher, Rollo, Schalter, Fühler, Schloss), keines auf einem anderen, und ein Gerät ohne Platz steht mit den anderen seines Raums um die Raummitte verteilt, nie auf einem Fleck,
+Und den Namen eines Geräts zeigt ein Tippen darauf, ohne den Raumnamen davor und nie über einem anderen (A-80),
+Und die Lupe findet nach Name, Raum oder Art („TV“ oder „Fernseher“ findet die Fernseher, Soundbars und Lautsprecher, „Lampe“ die Lampen, „Ofen“ den Kaminofen) (A-90),
+Und ein Admin tippt im Blatt eines Geräts „Verschieben“, zieht es und tippt „Fertig“: sofort „Speichert …“, danach „Gespeichert“, und es steht dort, auch im Rundgang, vor dem Platz aus Homes' Hauskarte.
 
 ### A-52 Der Kaminofen und der Fernseher sehen aus wie sie
 Wenn im Raum ein Kaminofen steht (die Form `kamin`, schmal und niedriger als die Decke) oder ein Fernseher auf einer Kiste,
 Dann steht der Ofen als schwarzer Kastenofen da, vorn eine große Glastür und an der Seite ein Glasfenster, hinter denen das Feuer glüht, darunter das Fach mit dem Holz, oben das Rohr, das hochgeht und nach hinten in die Wand biegt,
 Und der Fernseher ist ein flacher Bildschirm auf seinem Fuß auf der Kiste, der leuchtet, während er spielt,
-Und beide stehen in „Möbel stellen“ mit ihrem Namen, und die Suche findet sie.
+Und ein Tippen auf beide zeigt ihr Blatt mit ihrem Namen, und die Suche findet sie.
 
 ### A-53 Jede Tür ist offen, auf jedem Geschoss und vom Podest aus
 Wenn jemand vor einer Tür steht, auch vor einer Tür vom Podest einer Treppe oder neben dem Kamin,
@@ -353,13 +352,13 @@ Dann ist jedes dieser Dinge das Gerät: es leuchtet in der echten Farbe der Lamp
 Und ein Spot sitzt bündig in der Decke mit einem weichen Lichtkegel darunter, ein Fluter unter 60 cm steht am Boden und taucht die Wand darüber in sein Licht, eine Leiste leuchtet nach unten,
 Und was keine Lampe ist (die Waschmaschine), steht als es selbst da, mit einem kleinen Licht darauf, das an oder aus sagt,
 Und ein Bewegungsmelder ist klein an seiner Wand, sein Licht pulsiert, solange er etwas sieht; ein Tippen sagt, was er sieht und was er misst („18,5 °C“), er schaltet nichts,
-Und das Gerät steht in „Geräte“ an diesem Ding, nicht noch einmal für sich; ein Ding ohne `geraet` ist nur ein Möbel; in der Draufsicht ist ein Spot ein kleiner Ring und ein Melder ein Punkt.
+Und das Gerät steht auf der Karte an diesem Ding, nicht noch einmal für sich; ein Ding ohne `geraet` ist nur ein Möbel; auf der Karte eines Admins ist ein Spot ein kleiner Ring und ein Melder ein Punkt.
 
 ### A-56 Eine Jalousie hängt an ihrem Fenster
 Wenn eine Jalousie (ein `cover`) keinen Platz hat, weder im Plan noch von Homes noch von einem Admin,
 Dann hängt sie über einem Fenster (oder einer Schiebetür) ihres Raums: dem auf der Seite, die ihr Name nennt („Esszimmer…“ auf der Essseite), sonst dem größten,
 Und sie ist so weit unten, wie sie wirklich ist: zu über das ganze Fenster, offen oben in ihrem Kasten,
-Und ein Tippen öffnet oder schließt sie, wie jedes Gerät.
+Und ein Tippen auf sie im Rundgang öffnet oder schließt sie bei einem Homes, das nicht sagt, wie man sie tippt; sagt Homes „nur das Blatt“ (`tippen: blatt`), nennt das Tippen ihren Zustand und dass die Karte sie bedient.
 
 ### A-57 Gehen mit dem Joystick
 Wenn jemand den Rundgang öffnet, auf dem Telefon oder am Computer,
@@ -367,22 +366,23 @@ Dann steht unten links immer ein Joystick, ein Kreis mit einem Knopf, über den 
 Und wer den Knopf zieht, geht in diese Richtung, je weiter, desto schneller (auf einer Treppe die Treppe entlang); beim Loslassen springt er zurück und das Gehen hört auf,
 Und wer anderswo zieht, sieht sich um und geht dabei nicht.
 
-### A-58 Die Draufsicht zoomen
-Wenn jemand in der Draufsicht (2D) mit zwei Fingern auseinanderzieht oder am Computer das Rad dreht,
-Dann wird der Plan dort größer, wo die Finger oder die Maus sind, und zwei Finger schieben ihn; die Namen bleiben gleich groß und lesbar,
-Und „Ganzes Geschoss“ zeigt wieder das ganze Geschoss,
+### A-58 Die Karte zoomen
+Wenn jemand auf der Karte mit zwei Fingern auseinanderzieht oder am Computer das Rad dreht,
+Dann wird der Plan dort größer, wo die Finger oder die Maus sind, und ein Finger oder zwei schieben ihn; die Namen bleiben gleich groß und lesbar,
+Und ein Tipp auf das Geschoss, das gerade gezeigt wird, zeigt wieder das ganze Geschoss,
 Und ein Admin zieht auch vergrößert ein Möbel an seinen Platz.
 
-### A-59 Zwischen 3D und 2D umschalten, die Geräte live
-Wenn jemand im Rundgang unten „2D“ tippt (jeder, nicht nur ein Admin),
-Dann sieht er sein Geschoss von oben mit den Geräten darauf, so wie sie gerade sind: eine Lampe leuchtet in ihrer Farbe, eine Jalousie ist offen oder zu, was spielt, hat einen Ring; sein Platz und seine Blickrichtung sind ein Pfeil,
-Und ein Tippen auf ein Gerät schaltet es wie im Rundgang, mit „… schaltet …“ und danach dem Satz von Homes; die Geschoss-Knöpfe wechseln das Geschoss,
-Und „3D“ bringt ihn zurück, wo er stand und wohin er sah,
-Und „Möbel stellen“ ist für einen Admin ein Modus darin; „Fertig“ beendet ihn.
+### A-59 Ein Tippen schaltet, das Blatt zeigt den Rest
+Wenn jemand auf der Karte eine Lampe, einen Schalter oder einen Fernseher antippt (Homes sagt `tippen: schalten`),
+Dann schaltet es sofort: unten öffnet sich das Blatt des Geräts mit „… schaltet …“ und danach dem Satz von Homes, und das Zeichen leuchtet oder nicht,
+Und im Blatt stehen sein Zustand, der Schalter und, wo Homes es erlaubt, die Helligkeit als Regler und die Farben als Knöpfe (A-89),
+Und eine Jalousie, ein Schloss, ein Backofen, ein Sensor und Robert (`tippen: blatt`) öffnen nur ihr Blatt: die Jalousie mit ihrer Höhe als Regler und „Auf“ „Stopp“ „Zu“, der Sensor mit seinem Wert, Robert wie in A-92,
+Und die Karte wird über dem Blatt kleiner und zeigt das gewählte Ding weiter; ein Tipp auf leeren Boden schließt das Blatt, ein Ziehen schiebt nur die Karte,
+Und geht es nicht, steht der Satz von Homes im Blatt, nach zehn Sekunden ohne Antwort „Keine Antwort – versuch es gleich noch einmal.“
 
 ### A-60 Roberts Karte liegt unter dem Plan, für alle
 Wenn Roberts Karte auf einem Geschoss liegt,
-Dann kann jeder in der Draufsicht „Roberts Karte“ einschalten, nicht nur beim Möbel stellen, und sieht die Karte unter dem Plan,
+Dann kann jeder im Blatt der Ebenen (der Stapel oben rechts) „Wo Robert war“ einschalten und sieht die Karte unter dem Plan,
 Und das Gerät merkt sich, ob sie an ist, auch nach dem nächsten Öffnen.
 
 ### A-61 Durch eine Decke scheint nichts
@@ -392,8 +392,8 @@ Und ein Spot über ihm ist ein kleiner Ring in der Decke, keine große Scheibe.
 
 ### A-62 Roberts WLAN-Messung im Haus
 Wenn Robert auf einer Karte gemessen hat, wie gut das WLAN ist, und der Plan des Geschosses auf genau dieser Karte liegt,
-Dann zeigt die Draufsicht die Ebene „WLAN“ mit gut, mittel und schwach in drei Farben und dem Tag der Messung, und im Rundgang färbt „WLAN“ den Boden leicht,
-Und liegt der Plan auf einer anderen Karte als die Messung, sagt die Draufsicht das in einem Satz, statt etwas Falsches zu zeigen.
+Dann hat das Blatt der Ebenen „WLAN“; eingeschaltet zeigt die Karte gut, mittel und schwach in drei Farben, und nur dann steht im Blatt, was die Farben heißen und von welchem Tag die Messung ist, und im Rundgang färbt „WLAN“ den Boden leicht,
+Und liegt der Plan auf einer anderen Karte als die Messung, sagt das Blatt das in einem Satz, statt etwas Falsches zu zeigen.
 
 ### A-82 Jedes Geschoss zeigt sein eigenes WLAN
 Wenn Robert erst oben auf seiner Karte vom 1 OG gesaugt hat und danach unten auf der vom Erdgeschoss,
@@ -421,34 +421,35 @@ Wenn eine Tür aus Glas ist (eine Schiebetür, „Glas“ im Hinweis) oder ein F
 Dann hängt die Jalousie dort, vor jeder anderen Wahl, eine Jalousie auch über mehreren Öffnungen (die Glasfront und die Terrassentür),
 Und eine geschlossene Jalousie vor einer Tür hält niemanden auf: man geht hindurch.
 
-### A-67 Roberts Karte von Hand ausrichten
-Wenn ein Admin in „Einrichten“ unter „Ebenen“ mit „Roberts Karte“ auf „Karte ausrichten“ tippt,
-Dann liegt Roberts Karte halb durchsichtig über dem Plan, so wie sie jetzt liegt, und darunter steht, wie viel von Roberts Boden in den Räumen liegt, jetzt und vorher,
-Und ein Finger zieht sie, zwei Finger drehen sie (mit „Maßstab frei“ auch größer oder kleiner, sonst fest bei Roberts 5 cm je Pixel), „↺ 1°“, „↻ 1°“ und „Spiegeln“ drehen und wenden sie, am Computer auch Maus, Pfeiltasten, Q und E,
-Und „Vorschlag suchen“ sucht nur in der Nähe der Lage von Hand weiter und legt sie dorthin,
-Und „Übernehmen“ behält die Lage wie einen Vorschlag, und die Karte liegt sofort so da, auch wenn sich sonst nichts auf dem Geschoss ändert; geht das Speichern schief, steht der Grund in einem deutschen Satz da und die Lage bleibt; „Verwerfen“ lässt alles wie vorher.
+### A-67 Roberts Karte von Hand auflegen, sie rastet ein
+Wenn ein Admin im Blatt der Ebenen „Roberts Karte ausrichten“ tippt (oder „Seine Karte“ in Roberts Blatt, oder „Auflegen“ in der Frage nach einer neuen Karte),
+Dann liegt Roberts Karte halb durchsichtig über dem Plan, so wie sie jetzt liegt, und unten stehen nur „Fertig“, „Abbrechen“ und „Spiegeln“,
+Und ein Finger zieht sie, zwei Finger drehen sie (fest bei Roberts 5 cm je Pixel),
+Und beim Loslassen steht „Sucht, wo sie genau passt …“, und der Rundgang sucht in der Nähe (bis 20° gedreht, bis 1 m verschoben); liegt sie dort deutlich besser und ist die Stelle sicher (Roberts Karte deckt dort mindestens die Hälfte der Räume des Geschosses), rastet sie ein („Eingerastet: Sie liegt auf den Wänden.“), sonst bleibt sie, wo die Hand sie hinlegte („Liegt, wie du sie hingelegt hast.“) — eine gut gelegte Karte rastet nie weg, und eine Karte, die an zwei Stellen fast gleich gut passt, rastet nirgends hin,
+Und wer sie danach wieder anfasst, hat sie wieder dort, wo er sie hingelegt hatte, und dieses Loslassen rastet nicht,
+Und „Fertig“ behält die Lage, die Karte liegt sofort so da; geht das Speichern schief, steht der Grund in einem deutschen Satz da und die Lage bleibt; „Abbrechen“ lässt alles wie vorher.
 
 ### A-68 Alles im Plan lässt sich stellen und in der Größe ändern, ein Gerät ist ein Zeichen
-Wenn ein Admin in „Einrichten“ unter „Möbel & Geräte“ einen von mehreren gleich benannten Deckenspots zieht,
+Wenn ein Admin auf der Karte einen von mehreren gleich benannten Deckenspots verschiebt,
 Dann bewegt sich nur dieser und bleibt dort (gespeichert unter seinem Namen und seiner Nummer),
-Und ein gewählter Schrank hat eckige Griffe für Breite und Tiefe und „− 5 cm“, „+ 5 cm“ für die Höhe, gespeichert wie sein Platz; geht das schief, sagt ein Satz warum,
+Und im Blatt eines Schranks machen „−“ und „+“ Breite, Tiefe und Höhe je 5 cm kleiner oder größer und „↺“ „↻“ drehen ihn um 15°, gespeichert wie sein Platz; geht das schief, sagt ein Satz warum,
 Und zwei Lautsprecher, die ein Gerät sind, lassen sich einzeln stellen und sind beide das Gerät,
-Und ein Gerät, das HA mehrfach führt (der Fernseher als tv, tv_2, wohnzimmer_tv), ist in der Draufsicht ein einziges Zeichen.
+Und ein Gerät, das HA mehrfach führt (der Fernseher als tv, tv_2, wohnzimmer_tv), ist auf der Karte ein einziges Zeichen.
 
 ### A-69 Den Grundriss eines Geschosses hochladen und auflegen
-Wenn ein Admin in „Einrichten“ unter „Grundriss“ ein Foto oder Bild des Grundrisses hochlädt,
+Wenn ein Admin im Blatt der Ebenen „Grundriss hochladen“ tippt und ein Foto oder Bild des Grundrisses wählt,
 Dann macht die Seite daraus ein JPEG von höchstens 3072 Pixeln, der Rundgang behält es neu gemacht, und es liegt sofort halb durchsichtig über dem Plan, über das ganze Geschoss gelegt, Roberts Karte darunter, wo es eine gibt,
-Und ein Finger zieht es, zwei Finger drehen und skalieren es (Maßstab immer frei), „− 1 %“, „+ 1 %“, „↺ 1°“, „↻ 1°“, „Spiegeln“ wie bei Roberts Karte,
-Und „Übernehmen“ behält die Lage als drei Passpunkte; geht das schief oder ist es kein Bild, sagt ein deutscher Satz warum, und nichts ist verloren,
-Und jeder in der Familie hat ihn danach in der Draufsicht als Ebene „Grundriss“, ändern kann ihn nur ein Admin; „Löschen“ nimmt ihn weg.
+Und ein Finger zieht es, zwei Finger drehen und skalieren es, „Spiegeln“ wendet es, und „Fertig“ behält die Lage als drei Passpunkte; geht das schief oder ist es kein Bild, sagt ein deutscher Satz warum, und nichts ist verloren,
+Und „Grundriss ausrichten“ legt ihn später wieder von Hand, „Grundriss löschen“ fragt erst und nimmt ihn weg,
+Und jeder in der Familie hat ihn danach in den Ebenen als „Grundriss“, ändern kann ihn nur ein Admin.
 
-### A-70 Räume einrichten: Name, Bereich, Fotos, Möbel erkennen
-Wenn ein Admin in „Einrichten“ unter „Räume“ einen Raum des Plans antippt (oder Homes' Link „Im Haus einrichten“ ihn öffnet),
-Dann sieht er seinen Namen, seinen Bereich in Home Assistant und seine Fotos, die der Rundgang behält,
-Und ein Name oder ein anderer Bereich wird gespeichert und gilt über dem Plan; ohne Bereich sagt die Seite, dass der Raum dann keine Fotos und Geräte hat,
-Und „Foto hinzufügen“ nimmt ein Foto auf oder wählt eines (ein Panorama, mindestens doppelt so breit wie hoch, bleibt breiter), höchstens 30 je Raum; jedes Foto lässt sich löschen,
-Und „Möbel erkennen“ schickt die neuesten Fotos an die Modelle der Box und zeigt, was gerade läuft; danach sagt er bei jedem Ding „Stimmt“, „Stimmt nicht“ oder „Umbenennen“ und wählt für eine erkannte Lampe ihr Gerät; ohne Modell auf der Box sagt die Seite das,
-Und ein Familienmitglied kann das alles nicht: der Link führt es in den Rundgang.
+### A-70 Das Blatt eines Raums: Geräte, Saugen, Fotos, Möbel erkennen
+Wenn jemand auf der Karte einen Raum antippt (oder Homes' Link `?raum=<Bereich>` ihn öffnet),
+Dann zeigt sein Blatt seinen Namen, wie viele seiner Lampen an sind, jedes Gerät als Zeile (ein Tipp schaltet, was ein Tippen schaltet, sonst öffnet er das Blatt des Geräts), „Hier saugen“ (A-92), „Hineingehen“ (A-25) und seine Fotos, die der Rundgang behält (ein Tipp zeigt eines groß),
+Und ein Admin sieht darunter „Foto hinzufügen“ (ein Panorama, mindestens doppelt so breit wie hoch, bleibt breiter; höchstens 30 je Raum; jedes Foto lässt sich löschen), „Möbel erkennen“ und „Raum ändern“; erst dieser Knopf zeigt Name und Bereich in Home Assistant,
+Und ein Name oder ein anderer Bereich wird gespeichert und gilt über dem Plan; ohne Bereich sagt das Blatt, dass der Raum dann keine Fotos und Geräte hat,
+Und „Möbel erkennen“ schickt die neuesten Fotos an die Modelle der Box und zeigt, was gerade läuft; danach sagt er bei jedem Ding „Stimmt“, „Stimmt nicht“ oder „Umbenennen“ und wählt für eine erkannte Lampe ihr Gerät; ohne Modell auf der Box sagt das Blatt das,
+Und ein Familienmitglied kann nichts davon ändern.
 
 ### A-72 Der Rundgang behält Roberts Karten selbst
 Wenn Homes weitergibt, was Home Assistant über die Sauger sagt (`GET /intern/rundgang/sauger.json`, jede Minute gefragt),
@@ -461,22 +462,22 @@ Wenn eine Karte, die der Rundgang behält, auf einem Geschoss liegt,
 Dann nimmt er Liste und Bild nur von sich selbst, nie von Homes: die Möbel stehen auf Roberts Flecken, die Ebene „Roberts Karte“ ist da, „Karte ausrichten“ findet sie,
 Und Roberts WLAN-Messung kommt aus Homes' `sauger.json` und liegt nur auf dem Geschoss ihrer Karte; was Homes' Haus selbst an Karten, Ausrichtung und WLAN nennt, zählt nicht.
 
-### A-74 Roberts Karten unter „Einrichten › Ebenen“
-Wenn ein Admin in „Einrichten“ den Reiter „Ebenen“ öffnet,
-Dann sieht er die Karten, die auf diesem Geschoss liegen, und darunter die anderen, jede mit Bild, Name, Sauger und wer sie wohin gelegt hat,
+### A-74 Roberts Karten im Blatt der Ebenen
+Wenn ein Admin das Blatt der Ebenen öffnet,
+Dann sieht er dort zuerst nur, was man oft tut (die Ebenen, „Roberts Karte ausrichten“, den Grundriss); erst „Roberts Karten verwalten“ zeigt unter „Roberts Karten“ die Karten, die auf diesem Geschoss liegen, und darunter die anderen, jede mit Bild, Name, Sauger und wer sie wohin gelegt hat (ein Bild, das nicht kommt, bleibt ein leerer Rahmen), und „Als 3D-Datei speichern“ (A-43),
 Und wählt er für eine Karte ein Geschoss oder „keine Etage“, steht sofort „Speichert …“ darunter und danach der Satz des Servers; geht es schief, sagt ein Satz warum und die Wahl bleibt wie vorher,
-Und „Löschen“ fragt erst und nimmt die Karte dann weg, bis Robert sie neu zeichnet; ein Familienmitglied kann nichts davon.
+Und „Löschen“ fragt erst und nimmt die Karte dann weg, bis Robert sie neu zeichnet; ein Familienmitglied sieht nichts davon.
 
 ### A-83 Der Name einer Karte sagt ihr Geschoss, wie man ihn auch schreibt
 Wenn eine Karte von Robert „1.OG“, „1. OG“, „OG“ oder „1. Stock“ heißt und Home Assistant das Geschoss „Obergeschoss“ oder „1 OG“ nennt,
 Dann legt der Rundgang die Karte selbst auf dieses Geschoss, wie „EG“ auf das Erdgeschoss,
-Und eine Karte, die nur eine Nummer hat, legt er auf keines: danach fragt „Ebenen“ (A-84).
+Und eine Karte, die nur eine Nummer hat, legt er auf keines: danach fragt die Karte (A-84).
 
-### A-84 Eine neue Karte von Robert fragt nach ihrem Geschoss
-Wenn Robert eine Karte meldet, die auf keinem Geschoss liegt (kein Name sagt eins, kein Admin hat eins oder „keine Etage“ gewählt),
-Dann steht oben in „Einrichten › Ebenen“, auf jedem Geschoss, „Neue Karte von Robert – welche Etage?“ mit ihrem Bild und einem Knopf je Geschoss,
-Und ein Tipp auf ein Geschoss speichert es: der Knopf sagt sofort „Speichert …“, danach steht die Karte mit einem Satz bei ihrem Geschoss, und die Frage ist weg,
-Und geht es schief, sagt ein Satz warum und die Knöpfe sind wieder da.
+### A-84 Eine neue Karte von Robert fragt einmal, unten auf der Karte
+Wenn Robert eine Karte meldet, die auf keinem Geschoss liegt (kein Name sagt eins, kein Admin hat eins oder „keine Etage“ gewählt), oder eine Karte auf einem Geschoss liegt, die noch nicht aufgelegt ist,
+Dann steht für einen Admin unten auf der Karte eine einzige Frage: „Robert hat eine neue Karte gezeichnet.“ mit „Auflegen“ und „Später“,
+Und weiß der Rundgang ihr Geschoss nicht, fragt „Auflegen“ erst „Auf welchem Geschoss hat Robert sie gezeichnet?“ mit einem Knopf je Geschoss: ein Tipp sagt sofort „Speichert …“, und danach liegt die Karte auf diesem Geschoss zum Auflegen von Hand (A-67); geht es schief, sagt ein Satz warum und die Knöpfe sind wieder da,
+Und „Später“ nimmt die Frage für diese Karte auf diesem Gerät weg; ein Familienmitglied sieht sie nie.
 
 ### A-75 Homes' Hauskarte fragt das Hausmodell des Rundgangs
 Wenn Homes mit seinem Schlüssel `GET /intern/hauskarte.json` fragt (nie über die Anmeldung),
@@ -486,7 +487,7 @@ Und ein Platz, der noch auf eine gelegte Karte wartet (`kartenplaetze.json`, als
 
 ### A-85 Ein Admin legt die Zeichnung jedes Geschosses für Homes ab
 Wenn ein Admin den Rundgang öffnet und die Geräte geladen sind,
-Dann zeichnet seine Seite jedes Geschoss so, wie die Draufsicht der Familie es auf einem Telefon ganz zeigt, und schickt jede Zeichnung, die anders ist als die abgelegte,
+Dann zeichnet seine Seite jedes Geschoss so, wie die Karte der Familie es auf einem Telefon ganz zeigt, und schickt jede Zeichnung, die anders ist als die abgelegte,
 Und der Rundgang prüft sie streng und behält sie ganz oder gar nicht; eine falsche lässt die alte stehen,
 Und öffnet er die Seite wieder, ohne dass sich etwas geändert hat, schickt sie nichts,
 Und die Seite eines Familienmitglieds schickt nie eine Zeichnung, und der Rundgang nähme sie nicht.
@@ -497,46 +498,69 @@ Dann steht jedes Geschoss des Plans, das ein Geschoss in Home Assistant ist, dar
 Und danach die Geschosse, die nur eine Karte haben,
 Und die gelegte Karte eines Geschosses sagt, wie ihr Bild auf dem Plan liegt (Anteile des Bilds → Meter), so dass Homes sie unter die Zeichnung legen kann.
 
-### A-87 Die Draufsicht der Familie malt die Zeichnung
-Wenn jemand die Draufsicht öffnet,
-Dann malt sie das Geschoss aus derselben Zeichnung, die Homes bekommt: jede Wand, jedes Gerät da, wo die Zeichnung es hinlegt (beiseitegeschoben mit einem dünnen Strich zu seinem Platz), jeden Raumnamen an seiner Stelle,
-Und sie sieht genauso aus wie vorher.
+### A-87 Die Karte der Familie malt die Zeichnung
+Wenn jemand die Karte öffnet,
+Dann malt sie das Geschoss aus derselben Zeichnung, die Homes bekommt: jede Wand, jedes Gerät da, wo die Zeichnung es hinlegt (beiseitegeschoben mit einem dünnen Strich zu seinem Platz), jeden Raumnamen an seiner Stelle.
 
 ### A-88 Die Hilfe im Rundgang kommt einmal, klein und unten
-Wenn jemand den Rundgang auf einem Gerät zum ersten Mal öffnet,
+Wenn jemand auf einem Gerät zum ersten Mal in einen Raum hineingeht,
 Dann steht die Hilfe („Kreis unten links: gehen …“) klein unten über dem Kreis, nie mitten im Bild, und verblasst nach etwa vier Sekunden,
 Und hat er einmal gegangen oder sich umgesehen, kommt sie auf diesem Gerät nie wieder.
 
 ### A-78 Die kleine Karte im Rundgang zeigt die Geräte und die Ebenen
 Wenn jemand im Rundgang (3D) geht,
-Dann zeigt die kleine Karte oben rechts sein Geschoss mit jedem Gerät darauf, als dasselbe Zeichen wie in der Draufsicht, nur kleiner, und so, wie es gerade ist: eine Lampe, die an ist, leuchtet in ihrer Farbe,
+Dann zeigt die kleine Karte oben rechts sein Geschoss mit jedem Gerät darauf, als dasselbe Zeichen wie auf der Karte, nur kleiner, und so, wie es gerade ist: eine Lampe, die an ist, leuchtet in ihrer Farbe,
 Und schaltet er eine Lampe, ist sie auf der kleinen Karte gleich an oder aus,
-Und hat er unter der Karte „Roberts Karte“, „Grundriss“ oder „WLAN“ eingeschaltet, liegen diese Ebenen auch auf der kleinen Karte, die Geräte darüber.,
-Und hat er „Geräte“ ausgeschaltet, steht auf der kleinen Karte kein Gerät.
+Und hat er auf der Karte „Wo Robert war“, „Grundriss“ oder „WLAN“ eingeschaltet, liegen diese Ebenen auch auf der kleinen Karte, die Geräte darüber.
 
 ### A-79 Jedes Geschoss zeigt nur sich selbst
-Wenn jemand in der Draufsicht ein Geschoss wählt oder im Rundgang auf einem Geschoss steht,
-Dann zeichnen die Draufsicht und die kleine Karte nur dieses Geschoss: seine Räume, Wände, Treppen, Möbel und Geräte, seine gelegte Karte von Robert und sein WLAN,
+Wenn jemand auf der Karte ein Geschoss wählt oder im Rundgang auf einem Geschoss steht,
+Dann zeichnen die Karte und die kleine Karte nur dieses Geschoss: seine Räume, Wände, Treppen, Möbel und Geräte, seine gelegte Karte von Robert und sein WLAN,
 Und nichts eines anderen Geschosses: keine Wand, kein Raum, kein Dach, keine Gaube oder Terrasse darüber oder darunter, keine Karte und kein WLAN eines anderen Geschosses,
 Und das Geschoss füllt die Fläche allein; wo nur ein anderes Geschoss etwas hat, bleibt die Fläche leer,
 Und ein Raum, den zwei Geschosse aufschreiben (eine Garage ein halbes Geschoss tiefer), steht nur auf dem Geschoss, auf dessen Höhe er liegt, mit seinen Wänden,
 Und ein Raum, den man nicht betritt und der außerhalb des Hauses liegt (ein Schuppen), ist Boden mit seinem Namen, ohne Wände wie ein Zimmer; ein Hohlraum im Haus bleibt, wie er ist.
 
-### A-80 Die Seite hat eine ruhige Reihenfolge
+### A-80 Eine Karte in der Mitte, ein Blatt unten
 Wenn jemand den Rundgang auf dem Telefon öffnet,
-Dann stehen oben ein Umschalter „2D | 3D“, der die Ansicht zeigt, in der er gerade ist, und die Geschosse (Keller · Erdgeschoss · 1 OG), je einmal,
-Und darunter die Karte, so breit wie die Seite,
-Und direkt unter der Karte eine Reihe der Ebenen („Geräte“ · „Roberts Karte“ · „WLAN“), jede ein Teil derselben Reihe, das zeigt, ob sie an ist,
-Und nur solange „WLAN“ an ist, gleich darunter, was die Farben heißen,
-Und für einen Admin darunter ein Knopf „Einrichten“, sonst nirgends,
-Und im Rundgang (3D) steht dieselbe Reihe mit „Einrichten“ unten rechts,
-Und unter „Einrichten“ stehen oben die Reiter, dann die Karte, dann was der Reiter braucht, und „Fertig“ führt zurück; „Einrichten“ selbst ist bis dahin weg,
-Und auf einem neuen Gerät ist nur „Geräte“ an, „Roberts Karte“ und „WLAN“ sind aus,
-Und kein Satz erklärt, was die Karte schon zeigt („Tippe ein Gerät an …“ steht nirgends),
-Und keine Überschrift wiederholt das Geschoss, das oben schon gewählt ist,
-Und auf der Karte der Familie steht jeder Raum einmal mit seinem Namen, blass in seiner Mitte, nie auf einem Gerät, und gar nicht, wo der Raum zu klein dafür ist; die Treppe heißt „Treppe“,
+Dann füllt die Karte den Bildschirm, und oben stehen nur die Geschosse (Keller · Erdgeschoss · 1 OG, das gezeigte hervorgehoben), die Lupe und der Stapel der Ebenen,
+Und es gibt keine Reiter, keinen Umschalter „2D | 3D“, keinen Modus „Einrichten“ und keine Knopfreihe unter der Karte,
+Und was zu einem Ding gehört, steht in einem einzigen Blatt unten, wenn man es antippt; was ein Admin ändern darf, steht nur in seinem Blatt und nur für ihn,
+Und auf einem neuen Gerät sind „Wo Robert war“, „WLAN“ und „Grundriss“ aus,
+Und kein Satz erklärt, was die Karte schon zeigt, und keine Überschrift wiederholt das Geschoss,
+Und auf der Karte steht jeder Raum einmal mit seinem Namen, blass in seiner Mitte, nie auf einem Gerät, und gar nicht, wo der Raum zu klein dafür ist; die Treppe heißt „Treppe“,
 Und sonst steht dort kein Wort: Möbel sind nur ihre Formen, und den Namen eines Geräts zeigt ein Tippen darauf,
 Und ein Deckenspot oder Sensor aus dem Plan ist dort kein leerer Kreis: ein Spot leuchtet nur, solange seine Lampe an ist, ein Sensor fehlt; geschaltet wird am Zeichen des Geräts,
-Und kein Name auf der Karte ist abgeschnitten: er steht ganz da, kürzer („Tisch“ statt „Couchtisch“) oder gar nicht, und ein Tippen sagt ihn ganz; unter „Einrichten › Möbel & Geräte“ tragen auch die Möbel ihre Namen,
-Und das WLAN liegt so hell über dem Plan, dass seine Wände lesbar bleiben,
-Und unter „Einrichten“ zeigt jeder Reiter nur seine Knöpfe; was man selten braucht („Zurücksetzen“, „Als 3D-Datei speichern“), liegt hinter „Mehr …“, „Gerät suchen“ und „Fertig“ bleiben sichtbar.
+Und kein Name auf der Karte ist abgeschnitten: er steht ganz da, kürzer („Tisch“ statt „Couchtisch“) oder gar nicht, und ein Tippen sagt ihn ganz,
+Und das WLAN liegt so hell über dem Plan, dass seine Wände lesbar bleiben.
+
+### A-89 Helligkeit, Farbe, Jalousie und Robert über Homes
+Wenn jemand im Blatt einer Lampe den Regler der Helligkeit loslässt, eine Farbe tippt, im Blatt einer Jalousie ihre Höhe stellt oder „Auf“, „Stopp“, „Zu“ tippt, oder im Blatt von Robert „Alles saugen“ oder „Zur Station“,
+Dann schickt der Rundgang das als ein `tun` mit seinem `wert` an Homes, für die angemeldete Person, und Homes prüft es wie auf seinen eigenen Seiten,
+Und im Blatt steht sofort „schaltet …“, danach Homes' Satz, und Regler, Farbe und Zustand sind, wie Homes sie jetzt sagt,
+Und was es nicht gibt (ein unbekanntes `tun`, eine Helligkeit über 100, ein Raum mit falschem Namen), schickt der Rundgang gar nicht erst weiter, sondern sagt es in einem Satz; was Homes ablehnt, sagt Homes' Satz.
+
+### A-90 Suchen findet alles im Haus
+Wenn jemand oben die Lupe tippt und ein Wort schreibt („Lampe“, „Sofa“, „Küche“),
+Dann stehen darunter die Geräte, Möbel und Räume aller Geschosse, die es nennen, das Passendste zuerst, jedes mit Art, Raum und Geschoss,
+Und ein Tipp auf einen Treffer zeigt sein Geschoss, rückt ihn ins Bild und öffnet sein Blatt (eine Lampe schaltet dabei nicht),
+Und findet die Suche nichts, steht dort „Nichts gefunden für „…“.“
+
+### A-91 Mit einem Homes von vorher geht alles wie bisher
+Wenn Homes keine der neuen Angaben schickt (kein `tippen`, keine Helligkeit, keine Farben, keine Höhe, kein Akku, kein `hier_saugen`),
+Dann schaltet ein Tipp auf ein Gerät, das sich schalten lässt, es um wie bisher, auch eine Jalousie,
+Und im Blatt stehen nur Zustand und Schalter, kein Regler, keine Farbe, kein „Auf“ „Stopp“ „Zu“ und kein „Hier saugen“,
+Und nichts wirft einen Fehler.
+
+### A-93 Ein Raum hat überall einen Namen
+Wenn der Plan einen Raum anders nennt als Home Assistant („Wohnen“, in HA „Wohnzimmer“),
+Dann heißt er im ganzen Rundgang so wie auf der Karte: im Blatt des Raums, in den Blättern und Zeilen seiner Geräte und Möbel, in der Suche, unter seinen Fotos und im Rundgang drinnen,
+Und den Namen aus Home Assistant sieht man nur dort, wo man den Bereich wählt („Raum ändern“).
+
+### A-92 Robert im Blatt, und ein Raum allein gesaugt
+Wenn jemand Robert auf der Karte antippt,
+Dann zeigt sein Blatt, was er tut und wie voll sein Akku ist, mit „Alles saugen“, „Zur Station“ und „Seine Karte“ (die Ebene „Wo Robert war“; ein Admin legt sie damit auf),
+Und das Blatt eines Raums, den Robert allein saugen kann (Homes nennt ihn in `hier_saugen` des Raums), hat „Hier saugen“: ein Tipp schickt Robert in diesen Raum, mit „Robert fährt los …“ und danach Homes' Satz,
+Und ein Raum, der sich seinen Bereich in Home Assistant mit einem anderen teilt (Essen und Wohnen), hat ihn auch und schickt Robert in diesen Bereich; das Blatt eines Admins sagt dort, dass die Fotos und „Möbel erkennen“ beim anderen Raum stehen,
+Und ein Raum, den Homes nicht nennt, hat den Knopf nicht.
+

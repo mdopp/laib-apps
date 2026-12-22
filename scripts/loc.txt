@@ -111,4 +111,12 @@
 #   and back); building the list, the family's canvas painting from it and the help shown once are page script, not
 #   counted (owner 2026-12-21: Homes' Hauskarte and the Rundgang's top view were „two pictures of one house“; Rundgang
 #   growth approved by the owner via the coordinator, need + 1)
-11109 apps
+# 11,196: one map, about 86 lines (homes.go: a sheet's `tun` and `wert` relayed to Homes, each checked before it goes
+#   out, 400 with a German sentence otherwise; ausrichten.go: a map laid by hand snaps on release only where the search
+#   is clearly better and near, said in `einrasten` and logged); the map, its sheets, the search and the new-map card are
+#   page script, not counted, and draufsicht.js (1,130 lines of script) is gone (owner-approved spec „Eine Karte“,
+#   section B, via the coordinator, 2026-12-22; need + 1)
+# 11,211: a snap must be sure, about 14 lines (ausrichten.go: the near search's result as one `fund`, and einrasten keeps
+#   the hand's pose where Robert's map covers less than half of the floor's rooms, measured on the three real maps:
+#   the coordinator's review of #69, 2026-12-22: „must never pull to a wrong spot“; need + 1)
+11211 apps

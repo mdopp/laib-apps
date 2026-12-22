@@ -1,11 +1,14 @@
 // The floor's plan from above, one drawing for every top view (owner 2026-12-21: „Man hat mit Editieren und so weiter
 // viele gleiche Darstellungen und Wege. Führst du die zusammen?“): the 2D view (looking, switching, placing, laying
-// Robert's map by hand, draufsicht.js) and the small map in the 3D walk (rundgang.js) draw the rooms, the stairs, the
+// Robert's map by hand, karte.js) and the small map in the 3D walk (rundgang.js) draw the rooms, the stairs, the
 // walls, where you stand and the layers the person switched on (Robert's map, the plan picture, his Wi-Fi) with these,
 // each on its own canvas and scale; the devices on them are geraete.js'.
 
 // a room's name as the family reads it: its display name, else the plan's, capitalised
 export const raumName = (n) => (n ? String(n).charAt(0).toUpperCase() + String(n).slice(1) : '');
+// a room of the plan by the one name the Rundgang uses for it everywhere: the map's (owner 2026-12-22: „Wohnen“, not
+// Home Assistant's „Wohnzimmer“)
+export const planName = (r) => raumName(r && (r.anzeige || r.name));
 
 // grundListe: floor e from above as the one list every top view paints (zeichnung.js adds the rest for the family
 // view and for Homes): its rooms but another floor's (rundgang.js planTeilen), art 'raum' (walkable), 'zu' (not) or
